@@ -869,26 +869,39 @@ function shieldTable(chars: ShieldCharacter[]): Uint8Array {
   const table = new Uint8Array(4 + SHIELD_SLOT * SHIELD_PLAYERS + 4 + SHIELD_ENTRY_SIZE * chars.length)
   const base = 4 + SHIELD_SLOT * SHIELD_PLAYERS
   putU32be(table, base, chars.length)
+  shieldEntries(table, base + 4, chars, putU32be, putF32be)
+  return table
+}
+
+// Turlin Engine's: u32 count, then the entries
+export function shieldTableLE(chars: ShieldCharacter[]): Uint8Array {
+  const table = new Uint8Array(4 + SHIELD_ENTRY_SIZE * chars.length)
+  putU32le(table, 0, chars.length)
+  shieldEntries(table, 4, chars, putU32le, putF32le)
+  return table
+}
+
+type Put = (d: Uint8Array, o: number, v: number) => void
+function shieldEntries(table: Uint8Array, at: number, chars: ShieldCharacter[], putU32: Put, putF32: Put) {
   chars.forEach((c, i) => {
-    const o = base + 4 + SHIELD_ENTRY_SIZE * i
+    const o = at + SHIELD_ENTRY_SIZE * i
     entityNames(c.internal).forEach((name, j) => table.set(field(name), o + 0x20 * j))
     c.templates.forEach((name, j) => table.set(field(name), o + 0x40 + 0x20 * j))
     table.set(field(c.glint), o + 0x80)
     table.set([c.bone, c.flyBack ? 1 : 0, c.bone + 1, c.marker], o + 0xa0)
-    putF32be(table, o + 0xa4, c.chest)
-    putF32be(table, o + 0xa8, c.radius)
-    putU32be(table, o + 0xac, c.minMs)
-    putF32be(table, o + 0xb0, c.speed)
-    putF32be(table, o + 0xb4, c.out)
-    putU32be(table, o + 0xb8, c.outMs)
-    putU32be(table, o + 0xbc, c.lifeMs)
-    putF32be(table, o + 0xc0, c.blocking)
-    putF32be(table, o + 0xc4, c.hit)
-    c.bind.forEach((v, k) => putF32be(table, o + 0xc8 + 4 * k, v))
-    putF32be(table, o + 0xd4, c.throwSpeed)
-    putF32be(table, o + 0xd8, c.bounce)
+    putF32(table, o + 0xa4, c.chest)
+    putF32(table, o + 0xa8, c.radius)
+    putU32(table, o + 0xac, c.minMs)
+    putF32(table, o + 0xb0, c.speed)
+    putF32(table, o + 0xb4, c.out)
+    putU32(table, o + 0xb8, c.outMs)
+    putU32(table, o + 0xbc, c.lifeMs)
+    putF32(table, o + 0xc0, c.blocking)
+    putF32(table, o + 0xc4, c.hit)
+    c.bind.forEach((v, k) => putF32(table, o + 0xc8 + 4 * k, v))
+    putF32(table, o + 0xd4, c.throwSpeed)
+    putF32(table, o + 0xd8, c.bounce)
   })
-  return table
 }
 
 // batonreturn.s, then its table

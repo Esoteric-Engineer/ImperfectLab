@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { equal, f32le, u32le } from '../src/core/bytes'
+import { bankPath, catalog } from '../src/core/build/sounds'
 import * as D from '../src/core/game/dol'
 import * as asftool from '../src/core/mnroi/asftool'
 import * as abk from '../src/core/xbox/abk'
 import * as asf from '../src/core/xbox/asf'
 import { parseBig, saveBig } from '../src/core/xbox/big'
+import { xboxSound } from '../src/core/xbox/convert'
 import { XboxDisc } from '../src/core/xbox/disc'
 import { decodeDxt1, encodeDxt1 } from '../src/core/xbox/dxt'
 import * as SX from '../src/core/xbox/shpx'
@@ -46,6 +48,31 @@ describe('Xbox formats', () => {
     const back = abk.imaDecode(abk.imaEncode(pcm), pcm.length)
     const err = pcm.reduce((n, v, i) => n + Math.abs(v - back[i]), 0) / pcm.length
     expect(err).toBeLessThan(300)
+  })
+})
+
+describe('Xbox sound slots', () => {
+  it("skips the two power-ups Biohazard's Xbox bank leaves out", () => {
+    expect([40, 41, 42, 43, 78].map((i) => xboxSound('biohazard', i))).toEqual([40, null, null, 41, 76])
+    expect(xboxSound('wolverine', 79)).toBe(79)
+  })
+})
+
+describe.skipIf(!ISO || !XBOX)('Xbox sound banks against the GameCube ones', () => {
+  it('pairs every GameCube sound with an Xbox one of the same length', () => {
+    const cat = catalog(gameSource()), x = new XboxDisc(fileReader(XBOX!))
+    const tag = (s: abk.Sample, t: number) => s.tags.get(t)!.reduce((a, b) => a * 256 + b, 0)
+    for (const [base, info] of Object.entries(cat)) {
+      const xs = abk.read(x.entry(bankPath(info.bank))).samples
+      const kept = info.sounds.map((_, i) => xboxSound(base, i)).filter((i) => i !== null)
+      expect(kept.length, base).toBe(xs.length)
+      info.sounds.forEach((s, i) => {
+        const xi = xboxSound(base, i)
+        if (xi === null) return
+        const ratio = (tag(xs[xi], 0x85) / abk.rate(xs[xi])) / (s.samples / s.rate)
+        expect(Math.min(Math.abs(ratio - 1), Math.abs(ratio - 24000 / 22050)), `${base} ${i + 1}`).toBeLessThan(0.03)
+      })
+    }
   })
 })
 
