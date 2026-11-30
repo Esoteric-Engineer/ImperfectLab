@@ -1,6 +1,6 @@
 import * as dsp from '../audio/dspadpcm'
 import { ownSounds } from '../build/patch'
-import { bankName, bankPath, gameRef } from '../build/sounds'
+import { bankName, bankPath, gameRef, pcm, soundName } from '../build/sounds'
 import { LabError } from '../errors'
 import type { GameSource } from '../game/source'
 import * as gshtool from '../mnroi/gshtool'
@@ -18,6 +18,13 @@ import { gcPictures } from './tiles'
 const SAME = [/^misc\/global\.not$/, /^misc\/game\.nfx$/, /^misc\/nvblist\.txt$/, /^materials\/shaders\/shaders\.nsa$/, /^cutscenes\/.+\.cut$/, /^misc\/.+\.nvb$/, /^motions\/.+\.nms$/]
 // SFX_Roekel.abk, the largest Xbox character bank (a mirror match loads two)
 export const XBOX_MAX_BANK = 1373708
+// GameCube sounds a base's Xbox bank leaves out (power_up_1 and _2 on Biohazard's); the ones after them come that many earlier
+const XBOX_GAPS: Record<string, number[]> = { biohazard: [41, 42] }
+
+export function xboxSound(base: string, index: number): number | null {
+  const gaps = XBOX_GAPS[base] ?? []
+  return gaps.includes(index) ? null : index - gaps.filter((g) => g < index).length
+}
 
 export interface Converted { files: Map<string, Uint8Array>; done: Set<string>; notes: string[] }
 
@@ -78,7 +85,7 @@ export function convertHud(source: GameSource, xbox: XboxDisc, gc: Map<string, [
   }
 }
 
-export function convertSounds(xbox: XboxDisc, batch: Character[], out: Converted) {
+export function convertSounds(source: GameSource, xbox: XboxDisc, batch: Character[], out: Converted) {
   const put = putter(xbox, out), done = out.done, notes = out.notes
   const xbanks = new Map<string, XA.Bank>()
   const xbank = (base: string) => { if (!xbanks.has(base)) xbanks.set(base, XA.read(xbox.entry(bankPath(bankName(base))))); return xbanks.get(base)! }
@@ -86,9 +93,12 @@ export function convertSounds(xbox: XboxDisc, batch: Character[], out: Converted
     if (!ownSounds(c)) continue
     done.add(`sounds/sfx_${c.internalName}.abk`.toLowerCase())
     const bank = xbank(c.base), reps = new Map<number, XA.Replacement>()
+    const absent: string[] = []
     for (const [slot, from] of Object.entries(c.sounds)) {
-      const i = Number(slot), target = bank.samples[i]
-      if (!target) throw new LabError(`${c.displayName}: the Xbox ${bankName(c.base)} has no sound ${i + 1}`)
+      const gi = Number(slot), i = xboxSound(c.base, gi)
+      if (i === null) { absent.push(`${gi + 1} (${soundName(c.base, gi) ?? 'unnamed'})`); continue }
+      const target = bank.samples[i]
+      if (!target) throw new LabError(`${c.displayName}: the Xbox ${bankName(c.base)} has no sound ${gi + 1}`)
       const loop = XA.loops(target)
       if ('file' in from) {
         const body = c.files.get(from.file)
@@ -96,11 +106,19 @@ export function convertSounds(xbox: XboxDisc, batch: Character[], out: Converted
         const d = dsp.readDsp(body)
         reps.set(i, { pcm: dsp.decode(d), rate: d.rate, loop })
       } else {
-        const [b, k] = gameRef(from.game), s = xbank(b).samples[k]
+        const [b, k] = gameRef(from.game), xk = xboxSound(b, k)
+        if (xk === null) {
+          const [p, rate] = pcm(source, b, k)
+          reps.set(i, { pcm: p, rate, loop })
+          continue
+        }
+        const s = xbank(b).samples[xk]
         if (!s) throw new LabError(`${c.displayName}: the Xbox ${bankName(b)} has no sound ${k + 1}`)
         reps.set(i, { sample: s, loop })
       }
     }
+    if (absent.length) notes.push(`${c.displayName}: the Xbox ${bankName(c.base)} has no sound ${absent.join(', ')}, so ${absent.length > 1 ? 'those replacements are' : 'that replacement is'} left out`)
+    if (!reps.size) continue
     const data = XA.build(bank, reps)
     if (data.length > XBOX_MAX_BANK) throw new LabError(`${c.displayName}: the new sounds make the Xbox sound bank ${data.length} bytes, more than the ${XBOX_MAX_BANK} a match can load: shorten them or lower their rate`)
     put(`Sounds/SFX_${c.internalName}.abk`, data)
