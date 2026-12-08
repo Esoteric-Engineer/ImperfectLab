@@ -164,8 +164,8 @@ describe.skipIf(!ISO)("a base's animations as glTF", () => {
     const { src, base, model, sk } = setup('magneto')
     const file = new ClipFile(animGlb(exported('magneto')))
     const rt = new Retarget({ model: null, mapping: new Map(), overrides: new Map(), fit: { scale: null, flip: null } }, sk, file)
-    const travelling = moves.travelling(src, base)
-    const c = baseClips(src, base).find((x) => travelling.includes(x.move))!
+    const traveling = moves.traveling(src, base)
+    const c = baseClips(src, base).find((x) => traveling.includes(x.move))!
     const made = rt.record(c.rec, c.state, model.nodes, moves.motionFps(c.opts))
     const root = (r: ngbtool.Record) => r.tracks.find(([b, ch]) => b === 0 && ch === 1)![2]
     const end = (r: ngbtool.Record) => ngbtool.translation(root(r)[root(r).length - 1][1])

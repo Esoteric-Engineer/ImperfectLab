@@ -83,10 +83,10 @@ export function MovePreviewDialog({ move, onSave, onClose }: { move: Move; onSav
   const cat = store.moveCatalog()
   const clipPick = parseChoice(pick) !== null
   const timeable = clipPick && !!cat && hasHits(cat, c.base, move)
-  const travelling = store.moveTravels()?.has(move.id) ?? false
+  const traveling = store.moveTravels()?.has(move.id) ?? false
   // a clip tried on a move that travels starts with the base's travel, as a new pick does
   const savedTravel = c.moveAnims[move.id] ? (c.moveAnims[move.id].travel ?? null) : null
-  const [travel, setTravel] = useState<Travel | null>(() => (c.moveAnims[move.id] ? savedTravel : travelling ? 'base' : null))
+  const [travel, setTravel] = useState<Travel | null>(() => (c.moveAnims[move.id] ? savedTravel : traveling ? 'base' : null))
 
   useEffect(() => {
     view.current = new Viewport(canvas.current!)
@@ -244,7 +244,7 @@ export function MovePreviewDialog({ move, onSave, onClose }: { move: Move; onSav
               </select>
             </>
           )}
-          {clipPick && travelling && (
+          {clipPick && traveling && (
             <>
               <label>Travel</label>
               <select value={travel ?? ''} title={`Whether the move carries the character forward as ${label(c.base)}'s does, or stays where the clip puts it`} onChange={(e) => setTravel(e.target.value === 'base' ? 'base' : null)}>

@@ -95,14 +95,24 @@ export function pair(aims: Aim[], found: Strike[], k: number, length: number, le
 
 export function peaksOf(windows: { limb: Limb; from: number; to: number }[], found: Strike[]): number[] {
   return windows.map((w) => {
-    const inside = found.filter((s) => s.limb === w.limb && s.frame >= w.from - 2 && s.frame <= w.to + 2).sort((a, b) => b.height - a.height)[0]
-    return inside ? inside.frame : (w.from + w.to) / 2
+    const near = found.filter((s) => s.limb === w.limb && s.frame >= w.from - 2 && s.frame <= w.to + 2)
+    const inside = near.filter((s) => s.frame >= w.from && s.frame <= w.to)
+    const best = (inside.length ? inside : near).sort((a, b) => b.height - a.height)[0]
+    return best ? best.frame : (w.from + w.to) / 2
   })
+}
+
+// Power mode (events 0x40 to 0x41) hits with arm volumes between attachments (3, i) and (5, i).
+const POWER_INDEX: Partial<Record<Limb, number>> = { left_arm: 1, right_arm: 2 }
+
+export function powerArms(attachments: ngmtool.Attachment[]): Set<Limb> {
+  const has = (kind: number, index: number) => attachments.some(([, k, i]) => k === kind && i === index)
+  return new Set((Object.entries(POWER_INDEX) as [Limb, number][]).filter(([, i]) => has(3, i) && has(5, i)).map(([l]) => l))
 }
 
 export interface Retimed {
   events: ngbtool.Event[]
-  moved: { limb: Limb; from: number; to: number; was: { limb: Limb; from: number; to: number } }[]
+  moved: { limb: Limb; from: number; to: number; was: { limb: Limb; from: number; to: number }; struck?: Limb }[]
   matched: number
   warp: (f: number) => number
 }
@@ -110,7 +120,7 @@ export interface Retimed {
 const round = (f: number) => Math.round(f * 100) / 100
 
 // The template's events on the clip's record. Null when the template has no hit windows.
-export function retime(template: ngbtool.Record, rec: ngbtool.Record, nodes: ngmtool.Node[], sk: Skeleton): Retimed | null {
+export function retime(template: ngbtool.Record, rec: ngbtool.Record, nodes: ngmtool.Node[], sk: Skeleton, usable: (limb: Limb) => boolean = () => true): Retimed | null {
   const p = reach.plan(template.events, template.length)
   if (!p || p.kind !== 'hit' || template.length <= 0) return null
   const n = rec.length, k = n / template.length
@@ -121,7 +131,8 @@ export function retime(template: ngbtool.Record, rec: ngbtool.Record, nodes: ngm
   const moved = p.windows.map((w, i) => {
     const s = got[i]
     if (!s) return { limb: w.limb, from: w.from * k, to: Math.min(n, w.to * k), was: w }
-    return { limb: s.limb, from: clamp(s.frame - (peaks[i] - w.from) * k), to: clamp(s.frame + (w.to - peaks[i]) * k), was: w }
+    const span = { from: clamp(s.frame - (peaks[i] - w.from) * k), to: clamp(s.frame + (w.to - peaks[i]) * k), was: w }
+    return usable(s.limb) || s.limb === w.limb ? { limb: s.limb, ...span } : { limb: w.limb, ...span, struck: s.limb }
   })
   // other events follow a warp through the windows' ends
   const anchors: [number, number][] = [[0, 0]]

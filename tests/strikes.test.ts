@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as moves from '../src/core/build/moves'
 import * as reach from '../src/core/build/reach'
-import { type Curves, legLength, pair, peaksOf, reachCurves, retime, strikes, type Strike } from '../src/core/build/strikes'
+import { type Curves, legLength, pair, peaksOf, powerArms, reachCurves, retime, strikes, type Strike } from '../src/core/build/strikes'
 import { LabError } from '../src/core/errors'
 import * as R from '../src/core/game/roster'
 import * as ngbtool from '../src/core/mnroi/ngbtool'
@@ -29,6 +29,17 @@ describe('strikes', () => {
     expect(pair([{ limb: 'right_arm', peak: 4 }, { limb: 'right_arm', peak: 16 }], found, 1, 20, 1)).toEqual([found[0], found[1]])
     expect(pair([{ limb: 'right_arm', peak: 4 }], [], 1, 20, 1)).toEqual([null])
     expect(peaksOf([{ limb: 'left_arm', from: 8, to: 12 }, { limb: 'right_leg', from: 0, to: 4 }], found)).toEqual([10, 2])
+    // a stronger wind-up just before the window loses to the strike inside it
+    const windUp: Strike[] = [{ limb: 'right_arm', frame: 3, height: 0.6 }, { limb: 'right_arm', frame: 7, height: 0.5 }]
+    expect(peaksOf([{ limb: 'right_arm', from: 4.8, to: 10 }], windUp)).toEqual([7])
+    expect(peaksOf([{ limb: 'right_arm', from: 4, to: 6 }], windUp.slice(0, 1))).toEqual([3])
+  })
+
+  it("knows which arms have a power-mode volume (both ends, kinds 3 and 5)", () => {
+    const at = (node: number, kind: number, index: number): [number, number, number, number[]] => [node, kind, index, []]
+    // Daredevil: only the club
+    expect([...powerArms([at(39, 3, 2), at(39, 5, 2), at(26, 21, 1), at(26, 23, 1)])]).toEqual(['right_arm'])
+    expect([...powerArms([at(1, 3, 1), at(1, 5, 1), at(2, 3, 2)])]).toEqual(['left_arm'])
   })
 })
 
@@ -98,6 +109,10 @@ describe.skipIf(!ISO)('strikes in the shipped attacks', () => {
       if (!a || !b) continue
       const out = retime(a.rec, b.rec, model.nodes, sk)!
       expect(out.events.length).toBe(a.rec.events.length)
+      // a limb that can't be used keeps the base's volume on the strike's frames
+      const kept = retime(a.rec, b.rec, model.nodes, sk, () => false)!
+      expect(kept.moved.map((m) => [m.limb, m.from, m.to])).toEqual(out.moved.map((m) => [m.was.limb, m.from, m.to]))
+      expect(kept.moved.every((m) => (m.struck !== undefined) === (out.moved[kept.moved.indexOf(m)].limb !== m.was.limb))).toBe(true)
       expect(out.events.every(([f]) => f >= 0 && f <= b.rec.length)).toBe(true)
       expect(out.events.map(([f]) => f)).toEqual([...out.events.map(([f]) => f)].sort((x, y) => x - y))
       // the same events by type and param, in the hit pairs' limbs

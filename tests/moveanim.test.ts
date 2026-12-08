@@ -128,7 +128,7 @@ describe('animation files', () => {
     expect(parseChoice('wolverine')).toBeNull()
   })
 
-  it('drops the keys a line through their neighbours gives', () => {
+  it('drops the keys a line through their neighbors gives', () => {
     const keys: [number, number[]][] = [[0, [0]], [1, [1]], [2, [2]], [3, [3]], [4, [1]], [5, [1]], [6, [1]]]
     expect(reduce(keys, 1e-6).map(([f]) => f)).toEqual([0, 3, 4, 6])
     expect(reduce([[0, [5]], [1, [5]], [2, [5]]], 1e-6).map(([f]) => f)).toEqual([0, 2])
@@ -262,7 +262,7 @@ describe.skipIf(!ISO)('retargeting a clip', () => {
     const marker = sk.nodes.find((x) => x.name === 'Root marker')!.index
     expect(template.tracks.some(([b, ch]) => b === marker && ch === 1)).toBe(true)
     const rec = rt.record(template, 'still', model.nodes, 30)
-    expect(rt.travelled).toBeNull()
+    expect(rt.traveled).toBeNull()
     expect(rec.tracks.some(([b, ch]) => b === marker && ch === 1)).toBe(false)
     // the clip stands still: Root barely moves
     const keys = rec.tracks.find(([b, ch]) => b === 0 && ch === 1)![2]
@@ -284,7 +284,7 @@ describe.skipIf(!ISO)('retargeting a clip', () => {
     const rec = rt.record(template, 'bend', model.nodes, 30, null, 'base')
     expect(rec.length).toBe(10)
     expect(top(rec)).toBeLessThanOrEqual(top(template) * 1.5 + 0.01)
-    expect(rt.travelled?.shortened).toBe(true)
+    expect(rt.traveled?.shortened).toBe(true)
   })
 
   it('guesses the turn that faces a file\'s attacks forward, and turns its clips by it', () => {

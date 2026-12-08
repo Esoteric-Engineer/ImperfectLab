@@ -200,7 +200,7 @@ export class Service {
   }
 
   moveTravels(base: string): string[] {
-    return moves.travelling(this.src(), this.base(base))
+    return moves.traveling(this.src(), this.base(base))
   }
 
   moveCatalog(): moves.Catalog {
