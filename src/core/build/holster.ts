@@ -221,6 +221,9 @@ export function holdProp(rec: ngbtool.Record, model: Model, prop: Prop): ngbtool
   return withClub(rec, rot, pos, prop.bone)
 }
 
+// Half turn about y, so a left hand's twin points +x out past the hand, as the right's does.
+const ACROSS: Mat3 = [[-1, 0, 0], [0, 1, 0], [0, 0, -1]]
+
 // The twin follows the prop's middle where the record keys the prop, and is free with it.
 export function withTwin(rec: ngbtool.Record, model: Model, prop: Prop): ngbtool.Record {
   if (prop.twin === undefined) return rec
@@ -231,7 +234,7 @@ export function withTwin(rec: ngbtool.Record, model: Model, prop: Prop): ngbtool
   const times = [...new Set(own.flatMap(([, , keys]) => keys.map(([f]) => f)))].sort((a, b) => a - b)
   const [rot, pos] = propKeys(rec, model, prop.twin, (posed) => {
     const [R, T] = posed[prop.bone]
-    return [R, add(T, apply(R, off))]
+    return [prop.side === 'L' ? mul(R, ACROSS) : R, add(T, apply(R, off))]
   }, times)
   return withClub(rec, rot, pos, prop.twin)
 }

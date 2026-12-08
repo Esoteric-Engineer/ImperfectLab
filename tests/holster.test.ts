@@ -195,6 +195,10 @@ describe('holster', () => {
     }
     const freed = holster.withTwin(holster.free(record(10)), MODEL, prop)
     expect(freed.tracks.some(([x]) => x === 30 || x === 39)).toBe(false)
+    // the left hand's twin is half-turned about y
+    const left: holster.Prop = { ...prop, side: 'L' }
+    const turned = posed(holster.withTwin(holster.holdProp(record(10), MODEL, left), MODEL, left), 5)
+    sameRot(turned[30][0], holster.mul(turned[39][0], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]]), 5e-3)
   })
 
   it('finds the arm on either side', () => {

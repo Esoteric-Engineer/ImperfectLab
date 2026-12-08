@@ -20,7 +20,7 @@ import * as energy from './energy'
 import * as gun from './gun'
 import * as holster from './holster'
 import { Retarget, type MoveAnims } from './moveanim'
-import type { Retimed } from './strikes'
+import { powerArms, type Retimed } from './strikes'
 import type { Effects } from './effects'
 import { EFFECT_FIELDS, effectNames, OWN_EFFECTS, Slots } from './effectslots'
 import * as projectiles from './projectiles'
@@ -299,13 +299,14 @@ export const LOW_ENERGY_STUN = ['LowEnergyStun']
 // e.g. 'hits from the clip: left arm at 4-8 (was right arm at 6-13)'
 export function hitsText(t: Retimed): string {
   const span = (f: number, g: number) => `${formatG(Math.round(f * 10) / 10)}-${formatG(Math.round(g * 10) / 10)}`
-  const each = t.moved.map((m) => `${reach.LIMB_LABELS[m.limb]} at ${span(m.from, m.to)}${m.limb !== m.was.limb ? ` (was the ${reach.LIMB_LABELS[m.was.limb]})` : ''}`)
+  const each = t.moved.map((m) => `${reach.LIMB_LABELS[m.limb]} at ${span(m.from, m.to)}${m.limb !== m.was.limb ? ` (was the ${reach.LIMB_LABELS[m.was.limb]})` : ''}` +
+    (m.struck ? ` (struck by the ${reach.LIMB_LABELS[m.struck]}, which has no volume in power mode)` : ''))
   const missed = t.moved.length - t.matched
   return `hits from the clip: ${each.join(', ')}${missed ? `; ${missed} of ${t.moved.length} found no strike and keep the stretched timing` : ''}`
 }
 
 // moves whose base version travels (Root moving across the ground)
-export function travelling(src: GameSource, base: R.BaseCharacter): string[] {
+export function traveling(src: GameSource, base: R.BaseCharacter): string[] {
   const set = motionSetOf(base), stem = stemOf(set)
   const bundles = loadBundles(src, stem)
   const mine = resolved(src, nmstool.parse(src.entry(`Motions/${set}`)), holds(bundles))
@@ -840,6 +841,8 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   if (picks.length) {
     const sk = new Skeleton(plainModel, base.body)
     const now = resolved(src, own, holds(bundles))
+    const armed = powerArms(plainModel.attachments)
+    const usable = (state: string) => (holster.role(state) === 'drawn' ? (l: reach.Limb) => !l.endsWith('_arm') || armed.has(l) : undefined)
     const targets = new Map<string, Retarget>()
     for (const [id, pick] of picks) {
       const move = MOVE_IDS.get(id)
@@ -856,7 +859,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       }
       let length = 0, stretch = 1, held = ''
       let timed: Retimed | null | undefined
-      let travelled: Retarget['travelled'] | undefined
+      let traveled: Retarget['traveled'] | undefined
       for (const state of move.states) {
         const m = now.get(state.toLowerCase())
         if (!m) continue
@@ -868,9 +871,9 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
         const long = longPick?.anim === m.anim.toLowerCase() ? longPick.reach : undefined
         let flight = null as [number, number] | null, fitted = 0
         const out = found.map(([slot, rec]): [string, ngbtool.Record] => {
-          const made = sizedRec(rt.record(rec, pick.states?.[state] ?? pick.clip, plainModel.nodes, motionFps(m.opts), pick.timing ?? null, pick.travel ?? null))
+          const made = sizedRec(rt.record(rec, pick.states?.[state] ?? pick.clip, plainModel.nodes, motionFps(m.opts), pick.timing ?? null, pick.travel ?? null, usable(state)))
           if (timed === undefined) timed = rt.timed
-          if (travelled === undefined) travelled = rt.travelled
+          if (traveled === undefined) traveled = rt.traveled
           fitted ||= made.length
           if (long === undefined) return [slot, made]
           const a = Math.round(rt.warp(basemoves.RELEASE))
@@ -900,7 +903,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       }
       if (!length) throw new LabError(`${base.label} has no ${move.label.toLowerCase()} to replace`)
       const cues = `${base.label}'s timing cues ${stretch === 1 ? 'kept' : `stretched ×${formatG(Math.round(stretch * 100) / 100)}`}`
-      const travel = travelled ? `; travels ${formatG(Math.round(travelled.distance * 100) / 100)} m as ${base.label}'s does${travelled.shortened ? ', shortened to keep pace with the shorter clip' : ''}` : ''
+      const travel = traveled ? `; travels ${formatG(Math.round(traveled.distance * 100) / 100)} m as ${base.label}'s does${traveled.shortened ? ', shortened to keep pace with the shorter clip' : ''}` : ''
       const clips = [...new Set(move.states.filter((s) => now.has(s.toLowerCase())).map((s) => pick.states?.[s] ?? pick.clip))].join(' / ')
       notes.push(`moves: ${move.label} plays ${clips} (${length} frames; ${pick.timing !== 'clip' ? cues : timed ? hitsText(timed) : `no hits to time from the clip, so ${cues}`}${held}${travel})`)
     }

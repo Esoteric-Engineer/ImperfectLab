@@ -13,6 +13,7 @@ import { Joint, type Model, type Vec3 } from '../model/glb'
 import { autoMap, gameNameMap, type Mapping, type Overrides } from '../model/mapping'
 import type { Skeleton } from '../model/skeleton'
 import { mul, Scene, split, tr } from './cutanim'
+import type { Limb } from './reach'
 import { type Retimed, retime } from './strikes'
 
 type Mat3 = ngbtool.Mat3
@@ -218,7 +219,7 @@ function bindPositions(nodes: ngmtool.Node[]): Vec3[] {
   return out
 }
 
-// Drop the keys a straight line through their neighbours already gives.
+// Drop the keys a straight line through their neighbors already gives.
 export function reduce<T extends number[]>(keys: [number, T][], tol: number): [number, T][] {
   if (keys.length <= 2) return keys
   const out: [number, T][] = [keys[0]]
@@ -263,7 +264,7 @@ export class Retarget {
   timed: Retimed | null = null
   // the last record's time for a frame of its template
   warp: (f: number) => number = (f) => f
-  travelled: { distance: number; shortened: boolean } | null = null
+  traveled: { distance: number; shortened: boolean } | null = null
   // game node -> [the clip's node, the turn after the joint's world delta]
   private targets = new Map<number, [number, Mat3]>()
   // twist node -> its limb's node
@@ -352,9 +353,10 @@ export class Retarget {
   }
 
   // The template record moved by the clip.
-  record(template: ngbtool.Record, clip: string, nodes: ngmtool.Node[], fps: number, timing: Timing | null = null, travel: Travel | null = null): ngbtool.Record {
+  record(template: ngbtool.Record, clip: string, nodes: ngmtool.Node[], fps: number, timing: Timing | null = null, travel: Travel | null = null,
+    usable?: (limb: Limb) => boolean): ngbtool.Record {
     this.timed = null
-    this.travelled = null
+    this.traveled = null
     const [scene, t0, t1] = this.file.scene(clip)
     const n = Math.max(1, Math.round((t1 - t0) * fps))
     const frames = Array.from({ length: n + 1 }, (_, f) => f)
@@ -481,7 +483,7 @@ export class Retarget {
       if (!baseTravel) return tracks
       const keys = rootTrack(tracks)!
       const far = (s: number) => {
-        this.travelled = { distance: s * Math.max(...keys.map(([, v]) => Math.hypot(...sub(ngbtool.translation(v), ngbtool.translation(keys[0][1])).slice(0, 2)))), shortened: s < 1 }
+        this.traveled = { distance: s * Math.max(...keys.map(([, v]) => Math.hypot(...sub(ngbtool.translation(v), ngbtool.translation(keys[0][1])).slice(0, 2)))), shortened: s < 1 }
       }
       const was = speed(template.tracks.find(([b, ch]) => b === 0 && ch === 1)?.[2], template.length), now = speed(keys, n)
       if (!(now > was * SPEED_SLACK) || was <= 0) {
@@ -504,7 +506,7 @@ export class Retarget {
     const events = template.events.map(([f, t, p, v]): ngbtool.Event => [f > 0 ? Math.min(n, Math.round(f * k * 100) / 100) : f, t, p, v])
     const out = { ...template, head: template.head.slice(), length: n, pointers: [], tracks, events, extra: template.extra.map((x) => x.slice()) }
     if (timing !== 'clip') return out
-    this.timed = retime(template, out, nodes, this.sk)
+    this.timed = retime(template, out, nodes, this.sk, usable)
     const timed = this.timed
     if (timed) this.warp = (f) => Math.round(timed.warp(f) * 100) / 100
     // the template's tracks move with the hits, as its events do
