@@ -1919,6 +1919,28 @@ describe.skipIf(!ISO)('moves', () => {
     for (const n of ['plr_Synth', 'plr_altSynth']) expect(R.u32(t.prop(n, R.P_ABILITIES))! & 0x8000).toBe(0x8000)
   })
 
+  it('knows which knockback states main.dol never plays', () => {
+    const dol = latin1(src().dol)
+    const named = (s: string) => new RegExp(`\\0${s}\\0`).test(dol)
+    for (const s of moves.UNPLAYED) expect(named(s), s).toBe(false)
+    for (const s of moves.RECOVER) expect(named(s), s).toBe(true)
+  })
+
+  for (const [base, from] of [['daredevil', 'wolverine'], ['paradox', 'elektra'], ['roekel', 'thing']]) {
+    it(`gives ${base} ${from}'s knockdown recovery`, () => {
+      const c = tinted(base)
+      c.aura = { ...c.aura, mode: 'base' }
+      const cat = catalog()
+      for (const id of moves.RECOVER) expect(cat[base].motions[id.toLowerCase()]).toBeUndefined()
+      c.moves = Object.fromEntries(moves.RECOVER.map((id) => [id, from]))
+      expect(imperfect.problems(c).filter(([l, m]) => l === 'error' || m.includes('never'))).toEqual([])
+      const r = new Builder(src(), c).build()
+      const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions()
+      const names = new Set(moves.SLOTS.flatMap((slot) => [...records(r.adds.get(`Bundles/synth${slot}.ngb`)!).keys()]))
+      for (const id of moves.RECOVER) expect(names.has(set.get(id.toLowerCase())!.anim.toLowerCase())).toBe(true)
+    })
+  }
+
   it('builds two characters with moves in one patch', () => {
     const a = daredevil()
     a.moves = { SuperThrow: 'thing' }

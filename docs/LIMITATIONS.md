@@ -249,6 +249,15 @@ A base that can't climb walls or run on them given wall climbing (`wall_climb`) 
 - **The animations are added like swapped moves:** the same memory cost, and other body classes are approximate.
 - **No ranged attack on the wall** (`WallClimbRangedAttack`). Only Spider-Man and Venom have one, and it fires the base's own projectile.
 
+## Knockdown recovery
+
+A base without `HugeReactFloorRecover` or `HugeReactWallRecover` given them (`moves`, [`FORMAT.md`](FORMAT.md)):
+
+- **CPU use is unconfirmed.**
+- **Only the floor and wall recoveries are offered.** All flyers already have `HugeReactAirRecover`.
+
+The 20 knockback states missing from main.dol's state table (`fn_8008A8A4`), such as Wolverine's `HugeReactFloorRecover2` to `5`, are never played.
+
 ## Range grab
 
 A Daredevil-based character's `range_grab` (`base_moves`, [`FORMAT.md`](FORMAT.md)):

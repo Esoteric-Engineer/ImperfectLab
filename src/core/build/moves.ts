@@ -293,6 +293,12 @@ export const WALL_CLIMB = ['WallClimbUp', 'WallClimbDown', 'WallClimbLeft', 'Wal
 export const WALL_RUN = ['WallRunUp', 'WallRunLeft', 'WallRunRight']
 export const WALL_JUMPS = ['WallJumpOff', 'WallJumpToWall', 'WallRunJumpOff']
 export const WALL_STATES = [...WALL_CLIMB, ...WALL_RUN, ...WALL_JUMPS]
+// Played whenever the motion set has them (fn_800EE970).
+export const RECOVER = ['HugeReactFloorRecover', 'HugeReactWallRecover']
+// Missing from main.dol's state table (fn_8008A8A4), so never played.
+export const UNPLAYED = new Set(('HugeReactFloor2 HugeReactWall2 HugeReactUpFloor HugeReactUpWall HugeReactAirWall HugeReactAirFloor HugeReactFloorRecover2 ' +
+  'HugeReactWallRecover2 HugeReactUpFloorRecover HugeReactUpWallRecover HugeReactAirFloorRecover HugeReactAirWallRecover HugeReactFloorRecover3 ' +
+  'HugeReactFloorRecover4 HugeReactFloorRecover5 HugeReactWallRecover3 HugeReactWallRecover4 HugeReactWallRecover5 HugeReactUpAirRecover HugeReactAirRecover2').split(' '))
 export const RANGE_GRAB = ['WirePull']
 export const LOW_ENERGY_STUN = ['LowEnergyStun']
 

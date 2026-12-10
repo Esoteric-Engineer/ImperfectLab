@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { animChoice, clipList, parseChoice, stateClips, type Timing, type Travel, TURNS } from '../../core/build/moveanim'
 import type { Changes } from '../../core/build/moveexport'
-import { addOptions, animatable, animations, CATEGORIES, hasHits, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, WALL_JUMPS } from '../../core/build/moves'
+import { addOptions, animatable, animations, CATEGORIES, hasHits, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, RECOVER, UNPLAYED, WALL_JUMPS } from '../../core/build/moves'
 import * as basemoves from '../../core/build/basemoves'
 import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
@@ -52,7 +52,7 @@ export function MovesPage() {
   }
   const mine = cat?.[c.base]
   const cross = mine ? Object.entries(c.moves).filter(([, from]) => cat![from] && cat![from].body !== mine.body).map(([id]) => id) : []
-  const added = new Set(cat && mine ? [...wallRows(cat).map((r) => r.id), ...(c.baseMoves.range_grab ? RANGE_GRAB : []), ...(c.gameplay.low_energy_stun ? LOW_ENERGY_STUN : [])] : [])
+  const added = new Set(cat && mine ? [...wallRows(cat).map((r) => r.id), ...(c.baseMoves.range_grab ? RANGE_GRAB : []), ...(c.gameplay.low_energy_stun ? LOW_ENERGY_STUN : []), ...recoverAdded(cat)] : [])
   const swapped = Object.keys(c.moves).filter((id) => !added.has(id)).length + c.moveIdle.length + Object.keys(c.moveAnims).length
   const held = c.baseMoves.holster !== undefined
   const ownMoves = (BASE_MOVES[c.base] ?? []).length > 0
@@ -82,9 +82,10 @@ export function MovesPage() {
       <AnimationFiles />
       {!cat ? <p className="muted">Reading every character's moves...</p> : !mine ? <p className="muted">{label(c.base)}'s moves could not be read from this disc.</p> : (
         CATEGORIES.map((category) => {
-          const rows = MOVES.filter((m) => m.category === category && animations(cat, c.base, m))
+          const isChanged = (m: Move) => Boolean(c.moves[m.id] || c.moveIdle.includes(m.id) || c.moveAnims[m.id])
+          const rows = MOVES.filter((m) => m.category === category && animations(cat, c.base, m) && (!UNPLAYED.has(m.id) || isChanged(m)))
           if (!rows.length) return null
-          const changed = rows.filter((m) => c.moves[m.id] || c.moveIdle.includes(m.id) || c.moveAnims[m.id]).length
+          const changed = rows.filter(isChanged).length
           return (
             <details key={category} open={OPEN.has(category) || changed > 0}>
               <summary><b>{category}</b> <span className="muted">({rows.length}{changed ? `, ${changed} swapped` : ''})</span></summary>
@@ -98,6 +99,7 @@ export function MovesPage() {
       )}
       {(mine || ownMoves) && <h4>More move options</h4>}
       {mine && WALL.some((w) => !w.bases.includes(c.base)) && <WallMoves cat={cat!} />}
+      {mine && recoverAdded(cat!).length > 0 && <KnockdownRecovery cat={cat!} />}
       {mine && <GrabRange cat={cat!} />}
       {mine && <LowEnergyStun cat={cat!} />}
       {mine && PICKUP_BASES.includes(c.base) && <RangeGrab cat={cat!} />}
@@ -514,7 +516,7 @@ function WallMoves({ cat }: { cat: Catalog }) {
           </div>
           <table className="gameplay grid fixed">
             <thead><tr><th className="c-move">Action</th><th>Taken from</th><th className="c-fx">Effects</th></tr></thead>
-            <tbody>{rows.map((r) => <WallRow key={r.id} cat={cat} move={MOVE_IDS.get(r.id)!} required={r.required} />)}</tbody>
+            <tbody>{rows.map((r) => <AddedRow key={r.id} cat={cat} move={MOVE_IDS.get(r.id)!} required={r.required} />)}</tbody>
           </table>
         </>
       )}
@@ -522,7 +524,7 @@ function WallMoves({ cat }: { cat: Catalog }) {
   )
 }
 
-function WallRow({ cat, move, required }: { cat: Catalog; move: Move; required: boolean }) {
+function AddedRow({ cat, move, required }: { cat: Catalog; move: Move; required: boolean }) {
   const c = store.character
   const opts = addOptions(cat, c.base, move)
   const picked = c.moves[move.id]
@@ -1040,8 +1042,46 @@ function RangeGrab({ cat }: { cat: Catalog }) {
     </>}>
       <table className="gameplay grid fixed">
         <thead><tr><th className="c-move">Action</th><th>Taken from</th><th className="c-fx">Effects</th></tr></thead>
-        <tbody>{RANGE_GRAB.map((id) => <WallRow key={id} cat={cat} move={MOVE_IDS.get(id)!} required />)}</tbody>
+        <tbody>{RANGE_GRAB.map((id) => <AddedRow key={id} cat={cat} move={MOVE_IDS.get(id)!} required />)}</tbody>
       </table>
+    </ToggleCard>
+  )
+}
+
+const RECOVER_FROM: Record<string, string> = { male: 'wolverine', female: 'elektra', brute: 'thing' }
+
+const recoverAdded = (cat: Catalog) => RECOVER.filter((id) => !animations(cat, store.character.base, MOVE_IDS.get(id)!))
+
+function setRecover(cat: Catalog, on: boolean) {
+  const c = store.character
+  const ids = recoverAdded(cat)
+  if (!on) {
+    for (const id of ids) {
+      delete c.moves[id]
+      delete c.moveEffects[id]
+    }
+    return
+  }
+  const has = (k: string) => Boolean(cat[k] && animations(cat, k, MOVE_IDS.get(RECOVER[0])!))
+  const pick = RECOVER_FROM[cat[c.base].body]
+  const from = has(pick) ? pick : keys().find((k) => k !== c.base && has(k))
+  if (from) takeAll(cat, from, ids)
+}
+
+function KnockdownRecovery({ cat }: { cat: Catalog }) {
+  const c = store.character
+  const ids = recoverAdded(cat)
+  return (
+    <ToggleCard title="Knockdown recovery" checked={ids.some((id) => c.moves[id])} onChange={(v) => {
+      setRecover(cat, v)
+      store.touch('character')
+    }} note={<>Lets {label(c.base)} recover smoothly when knocked into the air, instead of hitting the ground/wall. Costs the super jump's energy.</>}>
+      {ids.some((id) => c.moves[id]) && (
+        <table className="gameplay grid fixed">
+          <thead><tr><th className="c-move">Action</th><th>Taken from</th><th className="c-fx">Effects</th></tr></thead>
+          <tbody>{ids.map((id) => <AddedRow key={id} cat={cat} move={MOVE_IDS.get(id)!} required={id === RECOVER[0]} />)}</tbody>
+        </table>
+      )}
     </ToggleCard>
   )
 }
@@ -1074,7 +1114,7 @@ function LowEnergyStun({ cat }: { cat: Catalog }) {
       {!own && (
         <table className="gameplay grid fixed">
           <thead><tr><th className="c-move">Action</th><th>Taken from</th><th className="c-fx">Effects</th></tr></thead>
-          <tbody>{LOW_ENERGY_STUN.map((id) => <WallRow key={id} cat={cat} move={MOVE_IDS.get(id)!} required />)}</tbody>
+          <tbody>{LOW_ENERGY_STUN.map((id) => <AddedRow key={id} cat={cat} move={MOVE_IDS.get(id)!} required />)}</tbody>
         </table>
       )}
     </ToggleCard>

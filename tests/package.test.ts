@@ -765,6 +765,17 @@ describe('round trip', () => {
     expect(errors().some((m) => m.includes('has no low-energy stun'))).toBe(true)
   })
 
+  it('adds knockdown recovery through moves, and warns about states the game never plays', () => {
+    const c = character()
+    c.base = 'daredevil'
+    c.moves = { HugeReactFloorRecover: 'wolverine', HugeReactWallRecover: 'wolverine' }
+    expect(imperfect.problems(c).filter(([l, m]) => l === 'error' || m.includes('never'))).toEqual([])
+    expect(imperfect.load(imperfect.save(c)).moves).toEqual(c.moves)
+    c.base = 'spiderman'
+    c.moves = { HugeReactFloorRecover2: 'wolverine' }
+    expect(imperfect.problems(c).some(([l, m]) => l === 'warning' && m.includes('never played'))).toBe(true)
+  })
+
   it('finds problems with wall running, and keeps a base\'s own wall jumps apart', () => {
     const c = character()
     const errors = () => imperfect.problems(c).filter(([l]) => l === 'error').map(([, m]) => m)
