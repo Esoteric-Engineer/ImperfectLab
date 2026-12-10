@@ -11,7 +11,7 @@ import { CLUB_MOVES, defaultDrawn } from '../build/holster'
 import { type DamageKey, KEYS as DAMAGE_KEYS } from '../build/damage'
 import { COSTS, type EnergyKey, FALLBACK, RECHARGE, type RechargeKey } from '../build/energy'
 import { BULLETS as GUN_BULLETS, DAMAGE as GUN_DAMAGE, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
-import { animatable, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
+import { animatable, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
 import { type ClipInfo, clipList } from '../build/moveanim'
 import { DISTANCE, JUMP_DISTANCE, JUMPS, type Limb, LIMBS, PULLS } from '../build/reach'
 import { envMap, type Finish, FINISH_STRENGTH } from '../build/shaders'
@@ -618,6 +618,9 @@ export function problems(c: Character): Problem[] {
     else if (from === c.base) out.push(['error', `${move.label} is taken from ${BASES[from][0]}, the base itself: set it back to the base's on the Moves page`])
   }
   for (const id of Object.keys(c.moveEffects)) if (!c.moves[id]) out.push(['error', `${MOVE_IDS.get(id)?.label ?? id} is the base's own, so its effects can't be changed`])
+  for (const id of new Set([...Object.keys(c.moves), ...Object.keys(c.moveAnims), ...c.moveIdle])) {
+    if (UNPLAYED.has(id)) out.push(['warning', `${MOVE_IDS.get(id)!.label} is never played by the game, so changing it only takes memory: set it back on the Moves page`])
+  }
   if (Object.hasOwn(BASES, c.base)) {
     for (const w of WALL) {
       const has = w.bases.includes(c.base)
