@@ -198,7 +198,7 @@ Moves that play a clip from a glTF file (`move_anims`, [`FORMAT.md`](FORMAT.md))
 - **Hit timing is the base's, stretched,** unless timed from the clip: a hit lands where the base's does in the move, not where the clip's swing does.
 - **Timed hits are found by a heuristic,** right about 84% of the time against about 32% stretched. A step forward can pass for a kick; a body blow or shoulder charge has no strike to find; a move with more hits than the clip has strikes keeps the stretched timing for the rest.
 - **Travel is the base's or the clip's, not both.** A clip that steps on its own steps on top of the base's travel, and one that stands still slides; a short clip on a long lunge travels less (at most 1.5 times the base's pace). With the clip's own, chained attacks fall short of an opponent they knock back.
-- **Projectile launches, wires and lines aren't found in the clip;** they keep the stretched timing.
+- **Projectile launches, wires and lines aren't found in the clip;** they keep the stretched timing. A launch can be set by hand, but the sounds and effects around it keep their times.
 - **The fit is approximate.** Limb lengths stay the base's, so hands may sit a little off the body and feet may slide.
 - **Fingers move only where the mapping maps them.**
 - **No throws.**

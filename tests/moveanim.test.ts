@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { animChoice, animGlb, animsOf, ClipFile, clipList, guessTurn, parseChoice, reduce, Retarget } from '../src/core/build/moveanim'
 import * as basemoves from '../src/core/build/basemoves'
 import * as moves from '../src/core/build/moves'
+import * as projectiles from '../src/core/build/projectiles'
+import * as effects from '../src/core/build/effects'
 import * as reach from '../src/core/build/reach'
 import { sha256 } from '@noble/hashes/sha2.js'
 import { toHex, utf8 } from '../src/core/bytes'
@@ -159,6 +161,9 @@ describe('the project file', () => {
     expect(imperfect.load(imperfect.save(c)).moveAnims.PowerOn).toEqual({ file: 'animations/hero.glb', clip: 'bend', timing: 'clip', travel: 'base' })
     delete c.moveAnims.PowerOn.timing
     delete c.moveAnims.PowerOn.travel
+    c.moveAnims.PowerOn.shot = 0.25
+    expect(imperfect.load(imperfect.save(c)).moveAnims.PowerOn).toEqual({ file: 'animations/hero.glb', clip: 'bend', shot: 0.25 })
+    delete c.moveAnims.PowerOn.shot
     c.moveAnimFiles = { 'animations/hero.glb': { turn: -90 } }
     expect(imperfect.load(imperfect.save(c)).moveAnimFiles).toEqual(c.moveAnimFiles)
   })
@@ -178,6 +183,8 @@ describe('the project file', () => {
     expect(reload((c) => { c.moveAnimFiles = { 'animations/hero.glb': { turn: 270 } } })).toThrow('-180 to 180')
     expect(reload((c) => { (c.moveAnims.PowerOn as { timing?: string }).timing = 'base' })).toThrow('timing')
     expect(reload((c) => { (c.moveAnims.PowerOn as { travel?: string }).travel = 'clip' })).toThrow('travel')
+    expect(reload((c) => { c.moveAnims.PowerOn.shot = 11 })).toThrow('0 to 10')
+    expect(reload((c) => { (c.moveAnims.PowerOn as { shot?: unknown }).shot = 'soon' })).toThrow('number')
   })
 
   it('finds a missing clip, and a file no move plays', () => {
@@ -186,6 +193,32 @@ describe('the project file', () => {
     expect(imperfect.problems(c).some(([k, t]) => k === 'error' && t.includes('gone'))).toBe(true)
     c.moveAnims = {}
     expect(imperfect.problems(c).some(([k, t]) => k === 'warning' && t.includes('no move plays it'))).toBe(true)
+  })
+
+  it('finds a shot time past the end of its clip', () => {
+    const c = character()
+    const late = () => imperfect.problems(c).some(([k, t]) => k === 'error' && t.includes('after its clip ends'))
+    c.moveAnims.PowerOn.shot = 0.2
+    expect(late()).toBe(false)
+    c.moveAnims.PowerOn.shot = 0.5
+    expect(late()).toBe(true)
+  })
+})
+
+describe('a shot set by hand', () => {
+  const rec = (events: ngbtool.Event[]): ngbtool.Record => ({ name: 'r', length: 40, tracks: [], events } as unknown as ngbtool.Record)
+  const { FIRE, PICK, SPAWN } = projectiles
+
+  it('moves every launch by the first one\'s shift, with the picks and spawns before it', () => {
+    const r = projectiles.retime(rec([[2, PICK, 2, 0], [10, SPAWN, 1, 0], [12, 0x17, 3, 0], [20, FIRE, 0, 0], [26, FIRE, 0, 0]]), 8)
+    expect(r.events).toEqual([[2, PICK, 2, 0], [8, SPAWN, 1, 0], [8, FIRE, 0, 0], [12, 0x17, 3, 0], [14, FIRE, 0, 0]])
+    expect(projectiles.firstShot(r)).toBe(8)
+  })
+
+  it('keeps the launches inside the record, and leaves one that launches nothing alone', () => {
+    expect(projectiles.retime(rec([[5, FIRE, 0, 0], [20, FIRE, 0, 0]]), 30).events).toEqual([[30, FIRE, 0, 0], [40, FIRE, 0, 0]])
+    const none = rec([[5, PICK, 1, 0]])
+    expect(projectiles.retime(none, 3)).toBe(none)
   })
 })
 
@@ -382,6 +415,39 @@ describe.skipIf(!ISO)('retargeting a clip', () => {
     const t = s.movePreview({ ...c, moveAnims: {} }, 'PowerOn', pick, 'clip') as MovePreview
     expect(t.notes.some((n) => n.includes('no hits to time from the clip'))).toBe(true)
     expect(Object.keys(t.hitBones).sort()).toEqual(['left_arm', 'left_leg', 'right_arm', 'right_leg'])
+  })
+
+  it('launches the shot when set, and says when it was', () => {
+    const src = gameSource()
+    const base = new R.BaseCharacter(src, 'johnnyohm')
+    const c = imperfect.newCharacter()
+    c.internalName = 'Synth'
+    c.base = 'johnnyohm'
+    c.glb = makeGlb()
+    c.materials = [imperfect.newMaterial(0, 'skin', true, '', [64, 64])]
+    const auto = mapping.autoMap(new Model(c.glb), Skeleton.ofBase(base))
+    c.mapping = auto.mapping
+    c.overrides = auto.overrides
+    c.files = new Map([['animations/hero.glb', animGlb(clipGlb())]])
+    const fired = (shot?: number) => {
+      c.moveAnims = { RangedAttack: { file: 'animations/hero.glb', clip: 'still', ...(shot !== undefined && { shot }) } }
+      const mf = moves.motionFiles(src, base, c.internalName, {}, undefined, {}, null, {}, null, 1, [], null, false, null, null, animsOf(c, new Model(c.glb!)))
+      const [p] = moves.played(src, mf, c.internalName, moves.MOVE_IDS.get('RangedAttack')!)
+      return [projectiles.firstShot(p.rec)! / moves.motionFps(p.opts), mf.notes.find((n) => n.startsWith('moves: Ranged attack plays still'))!] as const
+    }
+    const [plain, note] = fired()
+    expect(note).not.toContain('shot at')
+    const [set, setNote] = fired(0.2)
+    expect(set).toBeCloseTo(0.2, 5)
+    expect(setNote).toContain(`shot at 0.2 s (was ${Math.round(plain * 100) / 100} s)`)
+  })
+
+  it('knows which moves shoot, and where in them', () => {
+    const cat = moves.catalog(gameSource(), new effects.Effects(gameSource().entry('Misc/game.nfx')))
+    const at = (id: string) => moves.shotAt(cat, 'ironman', moves.MOVE_IDS.get(id)!)
+    expect(at('RangedAttack')).toBeCloseTo(12.78 / 30, 2)
+    expect(at('Attack1')).toBeNull()
+    expect(at('CarryTossSmall')).toBeNull()
   })
 
   it("plays a clip on Daredevil's throw moves over the long throw, held while the club flies at the base's pace", () => {

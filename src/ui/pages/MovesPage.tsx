@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { animChoice, clipList, parseChoice, stateClips, type Timing, type Travel, TURNS } from '../../core/build/moveanim'
 import type { Changes } from '../../core/build/moveexport'
-import { addOptions, animatable, animations, CATEGORIES, hasHits, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, RECOVER, UNPLAYED, WALL_JUMPS } from '../../core/build/moves'
+import { addOptions, animatable, animations, CATEGORIES, hasHits, shotAt, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, RECOVER, UNPLAYED, WALL_JUMPS } from '../../core/build/moves'
 import * as basemoves from '../../core/build/basemoves'
 import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
@@ -125,6 +125,8 @@ function MoveRow({ cat, move }: { cat: Catalog; move: Move }) {
   const more = own.filter((a) => a !== null).length - 1
   const hits = hasHits(cat, c.base, move)
   const travels = store.moveTravels()?.has(move.id) ?? false
+  const baseShot = shotAt(cat, c.base, move)
+  const seconds = clip && files.find(([m]) => m === clip.file)?.[2].find((x) => x.name === clip.clip)?.seconds
   // imported clips are listed only while the list is in use: every row listing them all is slow to draw
   const [listed, setListed] = useState(false)
   const shownFiles = listed ? files : files.flatMap(([m, name, clips]): typeof files => {
@@ -147,7 +149,9 @@ function MoveRow({ cat, move }: { cat: Catalog; move: Move }) {
       const g = travel === undefined ? (was ? was.travel : travels && !fromSet ? 'base' : undefined) : travel
       const data = store.character.files.get(anim.file)
       const states = stateClips(move.states, anim.clip, data ? clipList(data).map((x) => x.name) : [])
-      c.moveAnims[move.id] = { ...anim, ...(states && { states }), ...(t && { timing: t }), ...(g && { travel: g }) }
+      // a shot time only fits the clip it was set on
+      const shot = was && was.file === anim.file && was.clip === anim.clip ? was.shot : undefined
+      c.moveAnims[move.id] = { ...anim, ...(states && { states }), ...(t && { timing: t }), ...(g && { travel: g }), ...(shot !== undefined && { shot }) }
     } else if (v && v !== IDLE) c.moves[move.id] = v
     else {
       delete c.moves[move.id]
@@ -211,6 +215,22 @@ function MoveRow({ cat, move }: { cat: Catalog; move: Move }) {
             <option value="base">Travel: {label(c.base)}'s</option>
             <option value="">Travel: the clip's</option>
           </select>
+        )}
+        {clip && baseShot !== null && seconds !== undefined && (
+          <div className="shot-at">
+            <select value={clip.shot === undefined ? '' : 'at'} title="When the move's shot launches, in seconds from the clip's start"
+              onChange={(e) => {
+                if (e.target.value === 'at') clip.shot = Math.round(baseShot * seconds * 100) / 100
+                else delete clip.shot
+                store.touch('character')
+              }}>
+              <option value="">Shot: {label(c.base)}'s timing (about {formatG(Math.round(baseShot * seconds * 100) / 100)} s)</option>
+              <option value="at">Shot at a set time</option>
+            </select>
+            {clip.shot !== undefined && (
+              <> <NumberInput step={0.01} min={0} max={Math.floor(seconds * 100) / 100} value={clip.shot} onChange={(v) => { clip.shot = v; store.touch('character') }} /> s</>
+            )}
+          </div>
         )}
       </td>
       {c.baseMoves.holster && <td><InHand move={move} /></td>}
@@ -291,7 +311,8 @@ function AnimationFiles() {
         c.moveIdle = c.moveIdle.filter((m) => m !== id)
         const was = c.moveAnims[id]
         const states = stateClips(move.states, clip, clips)
-        c.moveAnims[id] = { file: member, clip, ...(states && { states }), ...(was?.timing && { timing: was.timing }) }
+        const shot = was && was.file === member && was.clip === clip ? was.shot : undefined
+        c.moveAnims[id] = { file: member, clip, ...(states && { states }), ...(was?.timing && { timing: was.timing }), ...(shot !== undefined && { shot }) }
       }
       const names = [...first.keys()].map((id) => MOVE_IDS.get(id)!.label)
       store.message(first.size

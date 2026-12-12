@@ -812,6 +812,10 @@ table.fixed td.fx select {
   margin-bottom: 2px;
 }
 
+table.fixed td.fx .shot-at input {
+  width: 5em;
+}
+
 .chips {
   display: flex;
   flex-wrap: wrap;

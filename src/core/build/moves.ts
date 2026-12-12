@@ -171,6 +171,7 @@ export interface BaseMotions {
   reach?: Record<string, reach.Summary>
   strikes?: Record<string, number[]>
   sounds?: Record<string, string[]>
+  shots?: Record<string, number>
 }
 export type Catalog = Record<string, BaseMotions>
 
@@ -193,6 +194,7 @@ export function catalog(src: GameSource, fx: Effects): Catalog {
       const plans: Record<string, reach.Summary> = {}
       const strikes: Record<string, number[]> = {}
       const sounds: Record<string, string[]> = {}
+      const shots: Record<string, number> = {}
       for (const slot of SLOTS) {
         if (!src.has(`Bundles/${stem}${slot}.ngb`)) continue
         for (const [n, length, events] of ngbtool.events(src.entry(`Bundles/${stem}${slot}.ngb`))) {
@@ -203,13 +205,15 @@ export function catalog(src: GameSource, fx: Effects): Catalog {
           if (p) plans[k] = reach.summary(p)
           const hits = damage.strikes(events)
           if (hits.length) strikes[k] = hits
+          const fire = events.find(([, t]) => t === projectiles.FIRE)
+          if (fire) shots[k] = length > 0 ? fire[0] / length : 0
           for (const ref of new Set(events.filter(([, t]) => t === gun.SOUND).map(([, , p, v]) => `${p}:${v}`))) (sounds[ref] ??= []).push(k)
         }
       }
       const m = resolved(src, nmstool.parse(src.entry(`Motions/${set}`)), (a) => names.has(a.toLowerCase()))
       const range = tun.num(tuning.FIELDS.super_throw_range)
       const values = damage.KEYS.map((k) => tun.num(tuning.FIELDS[k]))
-      out[key] = { body: base.body, motions: Object.fromEntries([...m].map(([k, v]) => [k, v.anim])), range, damage: values, reach: plans, strikes, sounds }
+      out[key] = { body: base.body, motions: Object.fromEntries([...m].map(([k, v]) => [k, v.anim])), range, damage: values, reach: plans, strikes, sounds, shots }
     } catch (e) {
       if (!(e instanceof LabError)) throw e
     }
@@ -325,6 +329,15 @@ export function traveling(src: GameSource, base: R.BaseCharacter): string[] {
 export function hasHits(cat: Catalog, base: string, move: Move): boolean {
   const plans = cat[base]?.reach ?? {}
   return (animations(cat, base, move) ?? []).some((a) => a !== null && plans[a.toLowerCase()]?.kind === 'hit')
+}
+
+// The base's first launch in the move, as a fraction of its length; null when it shoots none.
+export function shotAt(cat: Catalog, base: string, move: Move): number | null {
+  for (const s of move.states) {
+    const at = shoots(s) ? cat[base]?.shots?.[cat[base].motions[s.toLowerCase()]?.toLowerCase() ?? ''] : undefined
+    if (at !== undefined) return at
+  }
+  return null
 }
 
 // Whether a move can take an imported clip: one that plays only on the character, since a clip has no victim half.
@@ -866,6 +879,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       let length = 0, stretch = 1, held = ''
       let timed: Retimed | null | undefined
       let traveled: Retarget['traveled'] | undefined
+      let shotWas: number | null = null
       for (const state of move.states) {
         const m = now.get(state.toLowerCase())
         if (!m) continue
@@ -877,7 +891,13 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
         const long = longPick?.anim === m.anim.toLowerCase() ? longPick.reach : undefined
         let flight = null as [number, number] | null, fitted = 0
         const out = found.map(([slot, rec]): [string, ngbtool.Record] => {
-          const made = sizedRec(rt.record(rec, pick.states?.[state] ?? pick.clip, plainModel.nodes, motionFps(m.opts), pick.timing ?? null, pick.travel ?? null, usable(state)))
+          const fps = motionFps(m.opts)
+          let made = sizedRec(rt.record(rec, pick.states?.[state] ?? pick.clip, plainModel.nodes, fps, pick.timing ?? null, pick.travel ?? null, usable(state)))
+          const fired = pick.shot !== undefined ? projectiles.firstShot(made) : null
+          if (fired !== null) {
+            shotWas ??= fired / fps
+            made = projectiles.retime(made, pick.shot! * fps)
+          }
           if (timed === undefined) timed = rt.timed
           if (traveled === undefined) traveled = rt.traveled
           fitted ||= made.length
@@ -911,7 +931,9 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       const cues = `${base.label}'s timing cues ${stretch === 1 ? 'kept' : `stretched ×${formatG(Math.round(stretch * 100) / 100)}`}`
       const travel = traveled ? `; travels ${formatG(Math.round(traveled.distance * 100) / 100)} m as ${base.label}'s does${traveled.shortened ? ', shortened to keep pace with the shorter clip' : ''}` : ''
       const clips = [...new Set(move.states.filter((s) => now.has(s.toLowerCase())).map((s) => pick.states?.[s] ?? pick.clip))].join(' / ')
-      notes.push(`moves: ${move.label} plays ${clips} (${length} frames; ${pick.timing !== 'clip' ? cues : timed ? hitsText(timed) : `no hits to time from the clip, so ${cues}`}${held}${travel})`)
+      const shot = pick.shot === undefined ? '' : shotWas === null ? '; launches nothing, so its shot time is unused'
+        : `; shot at ${formatG(pick.shot)} s (was ${formatG(Math.round(shotWas * 100) / 100)} s)`
+      notes.push(`moves: ${move.label} plays ${clips} (${length} frames; ${pick.timing !== 'clip' ? cues : timed ? hitsText(timed) : `no hits to time from the clip, so ${cues}`}${held}${travel}${shot})`)
     }
   }
   if (idle.length) {

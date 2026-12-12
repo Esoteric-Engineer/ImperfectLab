@@ -48,6 +48,21 @@ export function respawn(rec: ngbtool.Record, index: number): ngbtool.Record {
   const same = events.length === rec.events.length && events.every((e, i) => e[2] === rec.events[i][2])
   return same ? rec : { ...rec, events }
 }
+export const firstShot = (rec: ngbtool.Record): number | null => rec.events.find(([, t]) => t === FIRE)?.[0] ?? null
+
+// Moves the launches so the first is at frame; picks and spawns before it stay before it.
+export function retime(rec: ngbtool.Record, frame: number): ngbtool.Record {
+  const first = firstShot(rec)
+  if (first === null) return rec
+  const to = Math.min(Math.max(frame, 0), rec.length), shift = to - first
+  const events = rec.events.map((e): ngbtool.Event => {
+    if (e[1] === FIRE) return [Math.min(Math.max(e[0] + shift, 0), rec.length), FIRE, e[2], e[3]]
+    if ((e[1] === PICK || e[1] === SPAWN) && e[0] <= first) return [Math.min(e[0], to), e[1], e[2], e[3]]
+    return e
+  })
+  return { ...rec, events: events.sort((a, b) => a[0] - b[0]) }
+}
+
 export function strip(rec: ngbtool.Record): ngbtool.Record {
   if (!rec.events.some(([, t]) => t === FIRE)) return rec
   return { ...rec, events: rec.events.filter(([, t]) => t !== FIRE && t !== PICK && t !== SPAWN) }

@@ -275,6 +275,7 @@ Optional, left out when empty. Move id -> a clip of an `animations/` member that
 - `states` (optional): state -> clip, the clip each of the move's states plays instead of `clip` (`Block` has `BlockStart`, `Block`, `BlockEnd`). Each key is one of the move's states.
 - `timing` (optional): `clip` to time the move's hit windows from the clip's strikes; left out, the base's timing is stretched to the clip's length.
 - `travel` (optional): `base` to keep the base move's Root travel; left out, Root takes the clip's own ground travel.
+- `shot` (optional): seconds (0-10) from the clip's start at which the move's first shot launches, the later ones keeping their spacing; left out, the base's launch time is stretched like its other cues. No later than the clip's end.
 
 The move can't be in `moves` or `move_idle`, and can't be one with a victim (a throw). It can be stretched (`move_reach`). The clip's joints are named as the model's (`model`); with no model, as the presets map them. A file whose joints are named as the game's bones drives the base's bones directly, with or without a model. An `animations/` member keeps the glTF's nodes, skin and animations; the meshes, materials and images are dropped. See [`LIMITATIONS.md`](LIMITATIONS.md).
 

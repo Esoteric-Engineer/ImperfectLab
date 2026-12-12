@@ -42,6 +42,7 @@ export interface AnimPick {
   states?: Record<string, string>
   timing?: Timing
   travel?: Travel
+  shot?: number
 }
 
 export interface FitParams {
