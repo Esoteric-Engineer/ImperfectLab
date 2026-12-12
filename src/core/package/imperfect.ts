@@ -3,6 +3,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { readDsp } from '../audio/dspadpcm'
 import { toHex, utf8 } from '../bytes'
 import { LabError } from '../errors'
+import { formatG } from '../format'
 import { decodeImage } from '../image/decode'
 import { encodePng, pngSize } from '../image/png'
 import type { RgbaImage } from '../image/rgba'
@@ -282,6 +283,7 @@ export interface MoveAnim {
   states?: Record<string, string>
   timing?: 'clip'
   travel?: 'base'
+  shot?: number
 }
 export const ANIM_FILE = /^animations\/[A-Za-z0-9_-]{1,48}\.glb$/
 // How an animation file's clips are turned to face the model's front (manifest `move_anim_files`).
@@ -717,8 +719,10 @@ export function problems(c: Character): Problem[] {
     const data = c.files.get(pick.file)
     if (!data) out.push(['error', `the animation file of ${label} (${pick.file}) is missing`])
     else {
-      const have = new Set(clipList(data).map((x) => x.name))
+      const list = clipList(data), have = new Set(list.map((x) => x.name))
       for (const clip of new Set([pick.clip, ...Object.values(pick.states ?? {})])) if (!have.has(clip)) out.push(['error', `${label} plays ${clip}, which ${pick.file} doesn't have`])
+      const seconds = list.find((x) => x.name === pick.clip)?.seconds
+      if (pick.shot !== undefined && seconds !== undefined && pick.shot > seconds) out.push(['error', `${label} shoots at ${formatG(pick.shot)} s, after its clip ends (${formatG(Math.round(seconds * 100) / 100)} s): change Shot at on the Moves page`])
     }
     if (c.moves[id] || c.moveIdle.includes(id)) out.push(['error', `${label} plays an imported animation and another one: pick one on the Moves page`])
   }
@@ -1180,7 +1184,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     if (!animatable(move)) throw new LabError(`manifest: move_anims.${id} plays on the opponent too, so it can't take an imported animation`)
     if (c.moves[id]) throw new LabError(`manifest: move_anims names ${id}, which is taken from another base`)
     if (c.moveIdle.includes(id)) throw new LabError(`manifest: move_anims names ${id}, which plays the idle`)
-    const a = keys(v, ['file', 'clip', 'states', 'timing', 'travel'], `move_anims.${id}`)
+    const a = keys(v, ['file', 'clip', 'states', 'timing', 'travel', 'shot'], `move_anims.${id}`)
     const file = str(a.file, `move_anims.${id}.file`, 80, ANIM_FILE)!
     if (!files.has(file)) throw new LabError(`manifest: move_anims.${id} names ${file}, which the file lacks`)
     c.moveAnims[id] = { file, clip: str(a.clip, `move_anims.${id}.clip`, 200)! }
@@ -1201,6 +1205,8 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
       if (a.travel !== 'base') throw new LabError(`manifest: move_anims.${id}.travel is 'base' or left out`)
       c.moveAnims[id].travel = 'base'
     }
+    const shot = num(a.shot, `move_anims.${id}.shot`, 0, 10)
+    if (shot !== null) c.moveAnims[id].shot = shot
   }
   c.moveAnimFiles = {}
   for (const [member, v] of Object.entries(typed<Record<string, unknown>>(m.move_anim_files ?? {}, 'object', 'move_anim_files'))) {
