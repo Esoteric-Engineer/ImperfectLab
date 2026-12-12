@@ -52,7 +52,7 @@ Character effect swaps, including Doctor Doom PSP (`aura.set` `doom`, [`FORMAT.m
 ### Doctor Doom PSP
 
 - **Converted, not copied.** The PSP stores effects as binary records the GameCube doesn't read, so each field was matched to its GameCube key on the effects the games share. The PSP draws energy beams thinner, so his arcs take the sizes of the GameCube's Johnny Ohm arcs, in Doom's colors, and without the PSP's beam texture, which the GameCube lacks.
-- **Two-handed shots, a projectile swap's and moves borrowed on the Moves page keep their own launch points.** Only one-handed shots move to his right hand.
+- **Two-handed shots, a projectile swap's and moves borrowed on the Moves page keep their own launch points.** Only one-handed shots move to his right hand. With a projectile swap of Johnny Ohm's bolt from his right hand, every shot leaves that hand.
 - **Effect memory.** The set takes 3,157 bytes of the effect cache, plus 6,120 more for the recolored copies on a Johnny Ohm base (which grows the cache by 3 KB). A full tint of the set and a Johnny Ohm base's effects together needs more than a match can spare, so there the base's effects keep the set's color.
 
 ## Motion trails
@@ -75,6 +75,7 @@ The `projectile` swap (manifest [`projectile`](FORMAT.md#projectile)):
 - **Damage and flight are the donor's.**
 - **Memory.** About 780 bytes of effect memory per tinted copy (one when both costumes match), plus 2 KB per costume for the explosion texture only Iron Man's bundles have.
 - **Launch bone.** The offset is fixed to the bone, so on a limb it turns with the limb during a move.
+- **Johnny Ohm's bolt draws its beam back to a hand.** From a right-side bone it is his right-hand bolt, beamed to the right hand; from any other bone his left-hand one.
 
 ## Removed projectiles
 `projectile.remove` (manifest [`projectile`](FORMAT.md#projectile)):

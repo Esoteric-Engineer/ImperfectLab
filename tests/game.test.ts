@@ -2740,6 +2740,27 @@ describe.skipIf(!ISO)('projectile swap', () => {
     }
   })
 
+  it("beams Johnny Ohm's bolt to the hand on the launch bone's side", () => {
+    const beamEnds = (bone: string) => {
+      const base = new R.BaseCharacter(src(), 'ironman')
+      const fx = new effects.Effects(src().entry('Misc/game.nfx'))
+      const p = { ...imperfect.defaultProjectile(), on: true, base: 'johnnyohm', from: 'bone' as const, bone, position: imperfect.projectileDefault(bone, 'johnnyohm') }
+      const shot = projectileswap.build(src(), base, fx, p, 'Abcdefghij', templates.namer(base.t, 'Abcdefghij'))
+      const names = shot.templates.flatMap((t) => t.props.map(([, v]) => R.text(v) ?? ''))
+      const ends = new Set<string>()
+      for (const b of fx.tree(names)) {
+        let kind = ''
+        for (const [key, value] of b.lines.slice(1).map(nfxtool.tokens)) {
+          if (key === 'endmarker') kind = value
+          else if (key === 'endmarker_id' && kind === '7') ends.add(value)
+        }
+      }
+      return [shot.label, [...ends]]
+    }
+    expect(beamEnds('R.hand')).toEqual(["Johnny Ohm's lightning bolt (right-hand)", ['0']])
+    expect(beamEnds('head')).toEqual(["Johnny Ohm's lightning bolt", ['1']])
+  })
+
   it("hides Elektra's star with a fully transparent color", () => {
     const c = beams('magneto')
     c.projectile = { ...c.projectile, base: 'elektra', alt_color: '#0040FF00' }

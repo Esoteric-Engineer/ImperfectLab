@@ -20,13 +20,14 @@ export interface Donor {
   label: string
   template: string
   bytes: number
+  right?: string // the shot whose beam ends on the right hand
 }
 
 // From the costume whose sprites tint best: Iron Man's, Heatwave's and Human Torch's costume 2 draw black-and-white or grey ones.
 export const DONORS: Record<string, Donor> = {
   thing: { label: "Thing's shock wave", template: 'proj_thingShockForce', bytes: 160 },
   elektra: { label: "Elektra's throwing star", template: 'proj_elektraThrowStar', bytes: 320 },
-  johnnyohm: { label: "Johnny Ohm's lightning bolt", template: 'proj_jOhmRangeAttL', bytes: 1200 },
+  johnnyohm: { label: "Johnny Ohm's lightning bolt", template: 'proj_jOhmRangeAttL', bytes: 1200, right: 'proj_jOhmRangeAttR' },
   spiderman: { label: "Spider-Man's web ball", template: 'proj_spidMnWebBall', bytes: 420 },
   storm: { label: "Storm's lightning", template: 'proj_strmLightning', bytes: 980 },
   venom: { label: "Venom's web ball", template: 'proj_venomWebBall', bytes: 560 },
@@ -83,6 +84,15 @@ function spawnedOf(T: R.Templates, fx: Effects, template: string): string[] {
   return out.map((n) => T.get(n).name)
 }
 
+const rightSide = (p: Projectile) => p.from === 'bone' && p.bone.startsWith('R.')
+
+export function templateOf(p: Projectile): string {
+  const d = DONORS[p.base]
+  return d.right && rightSide(p) ? d.right : d.template
+}
+
+export const labelOf = (p: Projectile): string => (DONORS[p.base].right && rightSide(p) ? `${DONORS[p.base].label} (right-hand)` : DONORS[p.base].label)
+
 const modelName = (n: string) => n.toLowerCase().replace(/\.nod$/, '')
 
 // newName: templates.namer's, shared with the aura tint's copies.
@@ -90,13 +100,14 @@ export function build(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Pr
   const donorInfo = DONORS[p.base]
   if (!donorInfo) throw new LabError(`there is no projectile ${p.base} to swap in`)
   const T = base.t
-  if (!T.has(donorInfo.template)) throw new LabError(`Global.not has no ${donorInfo.template}`)
+  const template = templateOf(p)
+  if (!T.has(template)) throw new LabError(`Global.not has no ${template}`)
   const tun = new tuning.Tuning(src, base)
   const fields = FIELDS.filter((_, i) => filled(tun)[i])
   if (!fields.length) throw new LabError(`${base.label} launches no projectiles to replace`)
-  const spawned = spawnedOf(T, fx, donorInfo.template)
-  const own = templates.chain(T, donorInfo.template).map((t) => t.name.toLowerCase())
-  const all = templates.chains(T, [donorInfo.template, ...spawned])
+  const spawned = spawnedOf(T, fx, template)
+  const own = templates.chain(T, template).map((t) => t.name.toLowerCase())
+  const all = templates.chains(T, [template, ...spawned])
   const roots = effectRoots(fx, all)
   const prefix = `${fx.prefix(internal)}pj`
   const out: nottool.Template[] = []
@@ -110,7 +121,7 @@ export function build(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Pr
     if (!made.has(key)) {
       const renamed = new Map(all.map((t) => [t.name.toLowerCase(), newName(t.name)]))
       const map = fx.tinted(roots, color, prefix, recolor, new Map(spawned.map((n) => [n.toLowerCase(), renamed.get(n.toLowerCase())!])))
-      const r = templates.retarget(T, donorInfo.template, map, (old) => renamed.get(old.toLowerCase())!, spawned)
+      const r = templates.retarget(T, template, map, (old) => renamed.get(old.toLowerCase())!, spawned)
       if (!r) throw new LabError(`${donorInfo.label} has no effects to tint`)
       const [name, copies] = r
       const shot = copies.find((t) => t.name.toLowerCase() === name.toLowerCase())!
@@ -153,7 +164,7 @@ export function build(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Pr
       return [from, m]
     })
   })
-  return { donor, label: donorInfo.label, fields, values, templates: out, borrow, models }
+  return { donor, label: labelOf(p), fields, values, templates: out, borrow, models }
 }
 
 // How far ahead of the eyes the head's spot is put to hide the shot's first-frame tail (PROJECTILE_LEAD).

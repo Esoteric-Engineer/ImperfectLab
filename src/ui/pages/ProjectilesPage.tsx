@@ -67,6 +67,7 @@ export function ProjectilesPage() {
             </div>
             <Note>
               Where the shots leave from, in meters from the bone. The dot in the view is the exact launch point. During a move, it will turn with the bone.<br />
+              {projectileswap.DONORS[p.base].right ? " From a right-side bone the bolt's beam is drawn to the right hand, from any other to the left." : ''}
               {lead ? ` The shot draws a tail about ${lead} m long behind its first frame, so from the head keep the point about that far ahead of the face, or the tail shows behind it.` : ''}
             </Note>
             <div className="row">
