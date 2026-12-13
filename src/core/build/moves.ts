@@ -90,7 +90,7 @@ const GROUPS: [string, string[]][] = [
   ['DodgeBack', ['DodgeBack', 'DodgeBackLoop']],
 ]
 const LABELS: Record<string, string> = {
-  Throw: 'Throw', SuperThrow: 'Super throw (the R + X grab)', AirThrow: 'Air throw', SuperAirThrow: 'Super air throw',
+  Throw: 'Throw', SuperThrow: 'Super throw (R + grab)', AirThrow: 'Air throw', SuperAirThrow: 'Super air throw',
   SuperAttackFar: 'Super attack far (R + attack at range)', JumpAttackDesc: 'Jump attack descending', SuperJumpAttackDesc: 'Super jump attack descending',
   WallAttackStart: 'Wall attack', SuperWallAttackStart: 'Super wall attack', Block: 'Block', DodgeForward: 'Dodge forward', DodgeBack: 'Dodge back',
 }

@@ -693,6 +693,17 @@ pre.log {
   text-align: left;
 }
 
+.bases .base-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bases .base-text small {
+  font-size: 0.8em;
+  opacity: 0.7;
+}
+
 .bases .base.selected {
   border-color: var(--accent);
   color: var(--accent);

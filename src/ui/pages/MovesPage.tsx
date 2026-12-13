@@ -594,7 +594,7 @@ function GrabRange({ cat }: { cat: Catalog }) {
       if (on) gp.super_throw_range = from ? cat[from]?.range ?? base : base
       else delete gp.super_throw_range
       edited()
-    }} note={`How far away the opponent can be for the super throw (R + X grab) to start. ${label(c.base)}'s is ${formatG(base)} m${theirs}.`}>
+    }} note={`How far away the opponent can be for the super throw (R + grab) to start. ${label(c.base)}'s is ${formatG(base)} m${theirs}.`}>
       <div className="row">
         <label>Range</label>
         <span><NumberInput min={RANGE[0]} max={RANGE[1]} step={0.5} value={gp.super_throw_range ?? base} onChange={(v) => {

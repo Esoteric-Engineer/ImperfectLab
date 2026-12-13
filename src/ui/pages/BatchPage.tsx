@@ -1,10 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { MAX_BATCH, ordinal } from '../../core/build/batch'
 import { TINT_ALL_LIMIT } from '../../core/build/effects'
-import * as effectsets from '../../core/build/effectsets'
-import * as trails from '../../core/build/trails'
-import * as R from '../../core/game/roster'
-import { auraSet, type Character, copyCharacter, load } from '../../core/package/imperfect'
+import { copyCharacter, load } from '../../core/package/imperfect'
 import { canSaveInPlace, download, downloadBlob, openCharacter, opfsFile, removeOpfs } from '../../io/files'
 import type { BatchCheckResult } from '../../worker/protocol'
 import { Note, ProblemList, Progress } from '../components/common'
@@ -14,14 +11,6 @@ import { type BatchSlot, store, useStore } from '../store'
 import { choosePatchTarget, OPFS_NAME } from '../target'
 
 const kb = (n: number) => `${Math.round(n / 1024).toLocaleString('en-US')} KB`
-
-function aura(c: Character): string {
-  const fire = (c.flames.body ? ', flames over the whole body' : c.flames.parts.length ? `, flames on ${c.flames.parts.length} part${c.flames.parts.length > 1 ? 's' : ''}` : '') +
-    (trails.hasAny(c.trails) ? `, motion trails on the ${c.trails.parts.join(', ')}` : '')
-  const set = effectsets.SETS[auraSet(c)]
-  if (c.aura.mode === 'tint') return `${set ? `${set.label}, ` : ''}tinted (${c.aura.tint === 'all' ? 'all effects' : 'idle and power-up'})${fire}`
-  return (set ? set.label : c.aura.mode === 'swap' ? 'swapped' : "the base's") + fire
-}
 
 async function chooseSlot(): Promise<BatchSlot | null> {
   try {
@@ -41,14 +30,22 @@ function SlotCard({ index, slot, count, busy }: { index: number; slot: BatchSlot
     if (next) store.setBatch(index, next)
   }
   const c = slot.character
+  const [tile, setTile] = useState<string | null>(null)
+  useEffect(() => {
+    const png = c.files.get('ui/tile.png') ?? c.files.get('ui/tile_selected.png')
+    const url = png ? URL.createObjectURL(new Blob([png as BlobPart], { type: 'image/png' })) : null
+    setTile(url)
+    return () => { if (url) URL.revokeObjectURL(url) }
+  }, [c])
   return (
     <div className="card">
       <h4>{ordinal(index)} fighter</h4>
+      <div className="credits-title">
+        {tile && <img className="credits-tile" src={tile} alt="" />}
+        <div className="credits-name" style={{ color: c.nameColor }}>{c.displayName}</div>
+      </div>
       <div className="form">
-        <label>Name:</label><span><b>{c.displayName}</b> <span className="swatch" style={{ background: c.nameColor }} title={`select-screen color ${c.nameColor}`} /></span>
         <label>Internal name:</label><span>{c.internalName}</span>
-        <label>Base:</label><span>{c.base in R.BASES ? R.label(c.base) : c.base}</span>
-        <label>Aura:</label><span>{aura(c)}</span>
         <label>Model file:</label><span>{c.glb ? kb(c.glb.length) : 'none'}</span>
         <label>From:</label><span className="muted">{slot.source}</span>
       </div>
