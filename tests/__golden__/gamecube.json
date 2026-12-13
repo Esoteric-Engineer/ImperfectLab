@@ -58,7 +58,7 @@
    "HUD/hudGER.1.gsh 7eadaa7293a47368813216ce1118ed2acaf61c78ff911e02804f8b5b14500afd",
    "HUD/hudITA.1.gsh a6f8b373282904f4c9988a44034effb8bcc014758b99ff93ba4d130c341c909f",
    "Materials/Shaders/shaders.nsa b8ee007ebb072c2b9c4c89123ee6879dec187e79eebd72fdef29c06f70a9d29d",
-   "Misc/game.nfx 3f3d409fa3d8b37e566fd330c90fbb1b3bd853a86789ca2357ecb68425a3b55d",
+   "Misc/game.nfx f720ad340cae90cf4b059d378cef90a951ef9a3a2b7599469d3a77115b24e3c6",
    "Misc/Global.not a0f7915c98552a368ac3ae803c531c5e156dbe05cdc3ddfb4f51bbd59d4d5082",
    "Misc/nvblist.txt ddddfae8db3e7a2f18f7bf60db13f84ff8d347bbe066b70132d3c3af49710fe2"
   ],
@@ -70,19 +70,19 @@
    "Bundles/doomza-t0.ngb 937edff804934fc130fd35633f635179ecd749441e7d1c2142fc496b23caa192",
    "Bundles/doomza-t1.ngb 23ac7305b3a85f00761a3713b14cd0865129bae3fc0395ab72aab0c075b30ec2",
    "Bundles/doomza-t2.ngb b76e9c778a4d1296cc357f7e9ecf8a305f48549d828a1bcc72e7ef47c97dc305",
-   "Bundles/doomza.ngb 8b387c79b9eb071ee036c66a7ac49229972810c3d620e5d6de548aaf3df9e1a4",
+   "Bundles/doomza.ngb 4f93592bd59a9895fb25324e337afaea3f11209c3659db54c36f8afceeacc25f",
    "Bundles/doomza.ngm 67e5462ec3080ed24a62dd7b776c27403812bfc5e25064e313c6a119b6dc5f68",
    "Bundles/doomza.ngt 82df5109cada8a4c9e3a4c8585ee8e167b137e486c44b7f977892bab48fffbe7",
    "Bundles/doomza.tpl 0fe9da49c137781b96f2f7d34cb87c08c467acce32d206d867a1e18cf24d6206",
    "Misc/PLAYER_Doomza.nvb 56413d655ba192f2bcfc0e70849f093502f36e8a943d21eac5496ec205f79869",
-   "Motions/Doomza.nms 3e441f768dd261ba737a7a998577608246a261110ad411d16c88a3678242cfd6"
+   "Motions/Doomza.nms 59c0339da57988bf5b88d7c23571f66fc0b7962f334328d7b4ce845ececd85af"
   ],
   "notes": [
    "DOOMZA: aura: Johnny Ohm's other effects (jOhmPowerOff, jOhmShockL, jOhmShockR, jOhmHandChargeL, jOhmHandChargeR, jOhmDodge, jOhmSupJumpFX, jOhmPwrStand, jOhmPowerOn, joVicElec, jOhmArcToSkyL, jOhmArcToSkyR, joVicElecSmoke, jOhmRangeAttL, jOhmRangeAttR, jOhmRangeAttLrg) recolored #DA3C00: 48 effect blocks added",
    "DOOMZA: aura: Doctor Doom's (PSP) effects (an orange glow on the forearms and palms in power mode, a full-body glow while super-blocking, side jets in flight, electric arcs on the forearms in block, ranged and super attacks, a mask glow); Johnny Ohm's own power aura is off",
    "DOOMZA: effects: 9277 bytes added, 300248 of 303104 bytes of effect cache used",
    "DOOMZA: model: 2 parts, 120 positions, 120 vertices, 40 triangles; scale 1.078; .ngm 64719 bytes, .tpl 6464 bytes",
-   "DOOMZA: aura: the effect set's events in 36 moves",
+   "DOOMZA: aura: the effect set's events in 35 moves",
    "DOOMZA: HUD portraits not supplied (plr_altdoomza, plr_altdoomza_rage, plr_doomza, plr_doomza_rage): Johnny Ohm's are used",
    "DOOMZA: no select-screen portrait: Johnny Ohm's portraits are used"
   ],

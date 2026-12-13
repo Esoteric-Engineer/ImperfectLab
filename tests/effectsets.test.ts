@@ -42,6 +42,18 @@ describe('effect sets', () => {
     }
   })
 
+  it('draws its beams as GC lightning, not with the PSP type flags', () => {
+    const fx = new Effects(new Uint8Array())
+    effectsets.add(fx, DOOM)
+    const beams = nfxtool.blocks(fx.items).filter((b) => nfxtool.tokens(b.lines[0])[0] === 'energybeam')
+    expect(beams.length).toBe(2)
+    for (const b of beams) {
+      const flags = Number(b.lines.map(nfxtool.tokens).find(([k]) => k === 'type_flags')?.[1])
+      expect(flags & 0x80, b.name).toBe(0x80)
+      expect(flags & 0x8000, b.name).toBe(0)
+    }
+  })
+
   it('places its markers on the bones every one of its effects uses', () => {
     const fx = new Effects(new Uint8Array())
     effectsets.add(fx, DOOM)
@@ -61,6 +73,7 @@ describe('effect sets', () => {
   it("times its events on GC states, replacing the record's own effects", () => {
     const states = new Set([...MOVE_IDS.values()].flatMap((m) => m.states.map((s) => s.toLowerCase())))
     for (const [state] of DOOM.events) expect(states.has(state.toLowerCase()), state).toBe(true)
+    expect(DOOM.events.some(([state]) => state === 'RunJump')).toBe(false)
     const rec = { name: 'x.nad', length: 90, head: new Uint8Array(), pointers: [], tracks: [], extra: [],
       events: [[3, 0x48, 5, 0], [9, 0x49, 5, 0], [12, 0x04, 0, 0]] as ngbtool.Event[] } as unknown as ngbtool.Record
     const ks = new Map([['doomblock', 20], ['doomhandcharger', 21]])
