@@ -113,7 +113,7 @@ describe('round trip', () => {
     expect(withStages([{ enabled: true, health: 100 }, { health: 50 }, { health: 25 }])).toThrow(/from 1 to 99/)
     expect(withStages([{ enabled: true, health: 50.5 }, { health: 50 }, { health: 25 }])).toThrow(/must be a number/)
     expect(withStages([{ health: 50 }])).toThrow(/3 stages/)
-    expect(withStages([{ health: 50, colour: 'red' }, { health: 50 }, { health: 25 }])).toThrow(/unknown key/)
+    expect(withStages([{ health: 50, color: 'red' }, { health: 50 }, { health: 25 }])).toThrow(/unknown key/)
     expect(withStages([{ health: 25 }, { health: 50 }, { health: 75 }])).not.toThrow()
     const withDamage = (damage: unknown) => () => imperfect.fromManifest({ ...m, model: { ...m.model, materials: [{ ...m.model.materials[0], damage }] } }, files)
     expect(withDamage({ normal: ['hue:999', 'prev', 'prev'] })).toThrow(/from -360 to 360/)

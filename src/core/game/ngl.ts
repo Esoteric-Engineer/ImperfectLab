@@ -37,7 +37,7 @@ class Reader {
   }
 }
 
-// Vertex streams, then the position, texture coordinate and colour arrays.
+// Vertex streams, then the position, texture coordinate and color arrays.
 function streams(r: Reader, w: ByteWriter | null) {
   const n = r.u8()
   w?.byte(n)
@@ -195,7 +195,7 @@ const LIGHT: Vec3 = (() => {
   return [v[0] / l, v[1] / l, v[2] / l]
 })()
 
-// One stream and one mesh, flat-shaded into the vertex colours.
+// One stream and one mesh, flat-shaded into the vertex colors.
 function drawTriangles(tris: Vec3[][], normals: Vec3[], grey = 150): Uint8Array {
   const pos: Vec3[] = [], posIndex = new Map<string, number>()
   const recs: number[][] = []
