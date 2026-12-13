@@ -24,7 +24,7 @@ export const SECRET_OPTIONS: SecretOption[] = [
     label: 'Debug mode',
     description: "Turns on the game's own debug flag. Button press options are ready directly from the code and may not all be functional.",
     effects: [
-      'Main menu: Y opens LEVEL SELECT. A loads a level.  Start opens a debug colour screen (allegedly, but crashes).',
+      'Main menu: Y opens LEVEL SELECT. A loads a level.  Start opens a debug color screen (allegedly, but crashes).',
       'Mission select: Y completes the highlighted mission immediately, which is saved.',
       "Menus: the L1 button switches the menu language (allegedly, but I didn't see a change).",
       'Reward comics: a panel counter is shown.',

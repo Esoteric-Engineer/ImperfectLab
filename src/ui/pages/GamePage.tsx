@@ -50,7 +50,7 @@ export function GamePage() {
         {s.game ? (
           <>
             <div className="disc-name"><b>{s.game.name}</b> <span className="muted">· {describeDisc(s.game.details)}</span></div>
-            <div className="good">✔ An unmodified GVLE69 disc. Next: the Character step.</div>
+            <div className="good">✔ An unmodified GVLE69 disc.</div>
           </>
         ) : s.restoringDisc && s.rememberedDisc ? (
           <div>Reopening {s.rememberedDisc.name}...</div>

@@ -10,13 +10,13 @@ import { store, useStore } from '../store'
 
 const ASSET_KEYS: (keyof Credit)[] = ['what', 'by', 'license', 'url']
 
+const bodyLabel = (body: string) => body.charAt(0).toUpperCase() + body.slice(1).toLowerCase()
+
 export function CharacterPage() {
   useStore()
   const s = store
   const c = s.character
   const edited = () => s.touch('character')
-  const base = s.base()
-  const sk = s.skeleton()
 
   const changeBase = async (key: string) => {
     if (key === c.base) return
@@ -117,15 +117,15 @@ export function CharacterPage() {
             <button key={key} className={`base ${key === c.base ? 'selected' : ''}`} onClick={() => changeBase(key)}
               title={supported ? '' : `${b?.body ?? ''}: not supported yet`}>
               {b?.icon ? <ImageView image={b.icon} side={40} checker={false} fill /> : <span className="icon-placeholder" />}
-              <span>{R.label(key)}{supported ? '' : ' (not supported yet)'}</span>
+              <span className="base-text">
+                <span>{R.label(key)}</span>
+                {b && <small>{bodyLabel(b.body)} · {b.skeleton ? `${b.skeleton.nodes.length} bones` : 'not supported yet'}</small>}
+              </span>
             </button>
           )
         })}
       </div>
-      <p className="base-info">
-        {!base ? "Choose your game disc to see the base characters' details."
-          : `${base.body.charAt(0).toUpperCase() + base.body.slice(1).toLowerCase()} body, ${sk ? `${sk.nodes.length} bones` : 'skeleton not supported yet'}${sk ? '' : '. Pick another base'}`}
-      </p>
+      {!s.game && <Note>Choose your game disc to see the base characters' details.</Note>}
 
       <h3>Credits</h3>
       <Note>Add credits for assets used. Shown to everyone who opens or patches the file.</Note>

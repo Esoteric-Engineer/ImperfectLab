@@ -248,7 +248,7 @@ export function MovePreviewDialog({ move, onSave, onClose }: { move: Move; onSav
             <>
               <label>Travel</label>
               <select value={travel ?? ''} title={`Whether the move carries the character forward as ${label(c.base)}'s does, or stays where the clip puts it`} onChange={(e) => setTravel(e.target.value === 'base' ? 'base' : null)}>
-                <option value="base">{label(c.base)}'s (closes in on the opponent)</option>
+                <option value="base">{label(c.base)}'s</option>
                 <option value="">The clip's own</option>
               </select>
             </>
