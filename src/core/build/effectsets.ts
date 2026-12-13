@@ -379,7 +379,7 @@ energybeam doomElecArc
 part_size0 1
 part_size1 1
 turbulence 0.005
-type_flags 0x30a88410
+type_flags 0x30a80490
 renderradius 5
 height 0.03
 max_particles 6
@@ -414,7 +414,6 @@ end
     ['SuperJumpAttack', 80, peak],
     ['SuperJumpAttackDesc', 80, peak],
     ['SuperAirRangedAttack', 30, [charge(60, true), charge(660, false)]],
-    ['RunJump', 36, [charge(150, true), charge(780, false)]],
   ],
   castid: ['DRDOOM', 'ALT_DRDOOM'],
   markers: [
