@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { Catalog as CutsceneCatalog, EffectFit } from '../core/build/cutscenes'
+import type { Catalog as CutsceneCatalog, EffectChoices, EffectFit } from '../core/build/cutscenes'
 import type { Catalog, MoveEffectFit } from '../core/build/moves'
 import type { Catalog as SoundCatalog } from '../core/build/sounds'
 import type { Joint, JointModel } from '../core/model/glb'
@@ -96,6 +96,8 @@ class Store {
   private cutscenes: CutsceneCatalog | Promise<CutsceneCatalog> | null = null
   private effectFits = new Map<string, EffectFit | 'loading'>()
   private moveFits = new Map<string, Record<string, MoveEffectFit> | 'loading'>()
+  private lastMoveFit: { base: string; moves: Record<string, string>; fits: Record<string, MoveEffectFit> } | null = null
+  private opened = 0
   private sounds: SoundCatalog | 'loading' | null = null
   private statusTimer = 0
   private fit: { key: string; problem: string | null } | null = null
@@ -146,6 +148,8 @@ class Store {
     this.fileHandle = handle
     this.dirty = false
     this.history.reset(snapshotCharacter(c))
+    this.lastMoveFit = null
+    this.opened++
     await this.loadModel()
     for (const k of Object.keys(this.versions) as Change[]) this.versions[k]++
     this.emit()
@@ -279,6 +283,7 @@ class Store {
     this.cutscenes = null
     this.effectFits.clear()
     this.moveFits.clear()
+    this.lastMoveFit = null
     this.sounds = null
     this.touch('game', false)
   }
@@ -388,24 +393,40 @@ class Store {
     return d === 'loading' ? null : d
   }
 
-  // The swapped moves whose animations fire effects, and how many of those fit.
+  private moveFitKey(): [string, EffectChoices] {
+    const c = this.character
+    const picked = { moves: c.moves, moveEffects: c.moveEffects, moveLines: c.moveLines, cutscenes: { ...c.cutscenes, audio: {}, animation: {} } }
+    return [JSON.stringify([c.base, picked]), picked]
+  }
+
+  // The swapped moves whose animations fire effects, and how many of those fit; the last ones while new ones load.
   moveEffectFit(): Record<string, MoveEffectFit> | null {
     const c = this.character
     if (!this.game || !Object.keys(c.moves).length) return null
-    const picked = { moves: c.moves, moveEffects: c.moveEffects, moveLines: c.moveLines, cutscenes: { ...c.cutscenes, audio: {}, animation: {} } }
-    const key = JSON.stringify([c.base, picked])
+    const [key, picked] = this.moveFitKey()
     const d = this.moveFits.get(key)
+    const kept = this.lastMoveFit?.base === c.base ? this.lastMoveFit : null
+    // drop moves whose donor changed
+    const last = kept && Object.fromEntries(Object.entries(kept.fits).filter(([id]) => kept.moves[id] === c.moves[id]))
     if (d === undefined) {
       this.moveFits.set(key, 'loading')
-      const game = this.game
-      engine.call<Record<string, MoveEffectFit>>('moveEffects', [c.base, picked]).then((v) => {
+      const game = this.game, base = c.base, opened = this.opened, moves = { ...c.moves }
+      engine.call<Record<string, MoveEffectFit>>('moveEffects', [base, picked]).then((v) => {
         if (this.game !== game) return
         this.moveFits.set(key, v)
+        if (this.opened === opened && this.character.base === base) this.lastMoveFit = { base, moves, fits: v }
         this.emit()
       }, (e) => this.fail(e))
-      return null
+      return last
     }
-    return d === 'loading' ? null : d
+    if (d === 'loading') return last
+    this.lastMoveFit = { base: c.base, moves: { ...c.moves }, fits: d }
+    return d
+  }
+
+  // True while a changed move's fit is loading.
+  moveEffectFitLoading(id: string): boolean {
+    return this.lastMoveFit?.moves[id] !== this.character.moves[id] && this.moveFits.get(this.moveFitKey()[0]) === 'loading'
   }
 
   cutsceneCatalog(): CutsceneCatalog | null {

@@ -450,9 +450,30 @@ function source(src: GameSource, base: R.BaseCharacter, from: string): Source {
 
 const effectKs = (recs: ngbtool.Record[]) => recs.flatMap((r) => r.events.filter(([, t]) => OWN_EFFECTS.has(t)).map(([, , k]) => k))
 
+interface Donor {
+  other: R.BaseCharacter
+  motions: Map<string, nmstool.Motion>
+  records: [string, number[]][]
+}
+
+// Cached per disc and donor; callers must not edit it.
+const donors = new WeakMap<GameSource, Map<string, Donor>>()
+
+function donor(src: GameSource, base: R.BaseCharacter, from: string): Donor {
+  let byKey = donors.get(src)
+  if (!byKey) donors.set(src, (byKey = new Map()))
+  let d = byKey.get(from)
+  if (!d) {
+    const s = source(src, base, from)
+    d = { other: s.other, motions: s.motions, records: [...s.bundles.values()].flat().map((r) => [r.name.toLowerCase(), effectKs([r])]) }
+    byKey.set(from, d)
+  }
+  return d
+}
+
 // Every k the base's own animations fire.
 export function baseEffects(src: GameSource, base: R.BaseCharacter): number[] {
-  return effectKs([...loadBundles(src, stemOf(motionSetOf(base))).values()].flat())
+  return donor(src, base, base.key).records.flatMap(([, ks]) => ks)
 }
 
 export interface Moved {
@@ -471,9 +492,9 @@ export function movedEffects(src: GameSource, base: R.BaseCharacter, moves: Reco
   for (const [id, from] of Object.entries(moves)) {
     const move = MOVE_IDS.get(id)
     if (!move) continue
-    const s = source(src, base, from)
-    const anims = new Set(move.states.filter((st) => !VICTIM.test(st)).flatMap((st) => s.motions.get(st.toLowerCase())?.anim.toLowerCase() ?? []))
-    out.moves.set(id, { from: s.other, ks: [...new Set(effectKs([...s.bundles.values()].flat().filter((r) => anims.has(r.name.toLowerCase()))))] })
+    const d = donor(src, base, from)
+    const anims = new Set(move.states.filter((st) => !VICTIM.test(st)).flatMap((st) => d.motions.get(st.toLowerCase())?.anim.toLowerCase() ?? []))
+    out.moves.set(id, { from: d.other, ks: [...new Set(d.records.flatMap(([name, ks]) => (anims.has(name) ? ks : [])))] })
   }
   return out
 }
