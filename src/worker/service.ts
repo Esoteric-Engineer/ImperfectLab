@@ -218,8 +218,8 @@ export class Service {
 
   moveEffects(base: string, c: cutscenes.EffectChoices): Record<string, moves.MoveEffectFit> {
     const src = this.src(), b = this.base(base)
-    return moves.effectFit(src, b, c.moveEffects, c.moveLines, cutscenes.effectKs(src, b, c.cutscenes), () => new effects.Effects(src.entry('Misc/game.nfx')),
-      moves.movedEffects(src, b, c.moves))
+    const fx = new effects.Effects(src.entry('Misc/game.nfx'))
+    return moves.effectFit(src, b, c.moveEffects, c.moveLines, cutscenes.effectKs(src, b, c.cutscenes), () => fx.clone(), moves.movedEffects(src, b, c.moves))
   }
 
   cutscenePcm(base: string, kind: imperfect.CutsceneKind, key: string): [Int16Array[], number] {

@@ -445,7 +445,7 @@ function MoveEffects({ id, from }: { id: string; from: string }) {
   const fits = store.moveEffectFit()
   if (!fits) return <span className="muted">...</span>
   const fit = fits[id]
-  if (!fit) return <span className="muted">-</span>
+  if (!fit) return <span className="muted">{store.moveEffectFitLoading(id) ? '...' : '-'}</span>
   const how = c.moveEffects[id] ?? ''
   const missing = how === 'theirs' && fit.fit < fit.total
   return (
