@@ -17,12 +17,12 @@ import { buildSecret } from '../src/core/build/secret'
 import * as shaders from '../src/core/build/shaders'
 import * as shield from '../src/core/build/shield'
 import { buildBatch, checkBatch, ordinal } from '../src/core/build/batch'
-import { Builder, report } from '../src/core/build/patch'
+import { Builder, report, tuningFields } from '../src/core/build/patch'
 import * as templates from '../src/core/build/templates'
 import * as trails from '../src/core/build/trails'
 import * as tuning from '../src/core/build/tuning'
 import * as ui from '../src/core/build/ui'
-import { equal, f32be, latin1, u32be } from '../src/core/bytes'
+import { equal, f32be, f32le, latin1, u32be } from '../src/core/bytes'
 import { LabError } from '../src/core/errors'
 import * as D from '../src/core/game/dol'
 import { menuCity } from '../src/core/game/menuart'
@@ -157,7 +157,7 @@ describe.skipIf(!ISO)('main.dol', () => {
     const entry = (internal: string): D.ShieldCharacter => ({ internal, templates: [`proj_${internal}Shield`, `proj_${internal}AltShield`], glint: 'sysh0',
       bone: 39, flyBack: internal === 'Cap', marker: 4, chest: 1.1, radius: 1, minMs: 200, speed: 30, out: 20, outMs: 600, lifeMs: 3000, blocking: 0.8,
       hit: 0.9, bind: [0.5, 0, 1.4], throwSpeed: 70, bounce: 0.7 })
-    const out = D.daredevil(dol, [{ internal: 'Synth', drop: 0.85 }], [entry('Synth'), entry('Cap')])
+    const out = D.moveHooks(dol, [{ internal: 'Synth', drop: 0.85 }], [entry('Synth'), entry('Cap')])
     const word = (d: Uint8Array, va: number) => u32be(d, D.fileOffset(d, va))
     const target = (va: number) => va + (((word(out, va) & 0x3fffffc) << 6) >> 6)
     const air = target(0x800de74c)
@@ -182,13 +182,13 @@ describe.skipIf(!ISO)('main.dol', () => {
     expect(f32be(out, cap + 0xc0)).toBeCloseTo(0.8, 5)
     expect(f32be(out, cap + 0xc8 + 8)).toBeCloseTo(1.4, 5)
     expect(f32be(out, cap + 0xd8)).toBeCloseTo(0.7, 5)
-    expect(equal(D.daredevil(dol, [{ internal: 'Synth', drop: 0.85 }], []), D.airThrow(dol, [{ internal: 'Synth', drop: 0.85 }]))).toBe(true)
-    expect(() => D.daredevil(out, [], [entry('Synth')])).toThrow(LabError)
+    expect(equal(D.moveHooks(dol, [{ internal: 'Synth', drop: 0.85 }], []), D.airThrow(dol, [{ internal: 'Synth', drop: 0.85 }]))).toBe(true)
+    expect(() => D.moveHooks(out, [], [entry('Synth')])).toThrow(LabError)
   })
 
   it('sends listed characters\' fighter hits to the prop hit\'s baton return', () => {
     const dol = gameSource().dol
-    const out = D.daredevil(dol, [], [], ['Synth', 'Cap'])
+    const out = D.moveHooks(dol, [], [], ['Synth', 'Cap'])
     const word = (d: Uint8Array, va: number) => u32be(d, D.fileOffset(d, va))
     expect(word(dol, 0x800e7ee0)).toBe(0x480003c8)
     expect(word(out, 0x800e7ee0) & 0xfc000003).toBe(0x48000000)
@@ -198,10 +198,36 @@ describe.skipIf(!ISO)('main.dol', () => {
     const names = latin1(out.subarray(at, at + 0x400))
     for (const n of ['plr_synth', 'plr_altSynth', 'plr_cap', 'plr_altCap']) expect(names).toContain(n)
     expect(u32be(out, at + names.indexOf('plr_synth') - 4)).toBe(2)
-    const both = D.daredevil(dol, [{ internal: 'Synth', drop: 0.85 }], [], ['Synth'])
+    const both = D.moveHooks(dol, [{ internal: 'Synth', drop: 0.85 }], [], ['Synth'])
     expect(word(both, 0x800de74c)).toBe(word(D.airThrow(dol, [{ internal: 'Synth', drop: 0.85 }]), 0x800de74c))
-    expect(() => D.daredevil(out, [], [], ['Synth'])).toThrow(LabError)
-    expect(() => D.daredevil(dol, [], [], [])).toThrow(LabError)
+    expect(() => D.moveHooks(out, [], [], ['Synth'])).toThrow(LabError)
+    expect(() => D.moveHooks(dol, [], [], [])).toThrow(LabError)
+  })
+
+  it('hooks the flight state for gliders, after the other move hooks', () => {
+    const dol = gameSource().dol
+    const out = D.moveHooks(dol, [], [], [], true)
+    const word = (d: Uint8Array, va: number) => u32be(d, D.fileOffset(d, va))
+    const target = (d: Uint8Array, va: number) => va + (((word(d, va) & 0x3fffffc) << 6) >> 6)
+    const sites: [number, number][] = [[0x800c16f8, 0x38000001], [0x800d3508, 0x801f004c], [0x800d3608, 0x7ee3bb78], [0x800d3810, 0xc03700dc], [0x800d4798, 0x801f000c], [0x800cbfd0, 0x81610000]]
+    for (const [va, old] of sites) {
+      expect(word(dol, va)).toBe(old)
+      expect(word(out, va) & 0xfc000003).toBe(0x48000001)
+      const code = target(out, va), at = D.fileOffset(out, code)
+      const body = Array.from({ length: 64 }, (_, i) => u32be(out, at + 4 * i))
+      expect(body).toContain(old)
+    }
+    // gl_super takes Flying's call to fn_800BE638 and passes it on except for the super shot
+    expect(target(dol, 0x800d402c)).toBe(0x800be638)
+    expect(word(out, 0x800d402c) & 0xfc000003).toBe(0x48000001)
+    const shot = D.fileOffset(out, target(out, 0x800d402c))
+    const body = Array.from({ length: 96 }, (_, i) => u32be(out, shot + 4 * i))
+    expect(body).toEqual(expect.arrayContaining([0x2c030063, 0x388000c9, 0x3d80800c, 0x398ce638, 0x4e800420]))
+    const both = D.moveHooks(dol, [{ internal: 'Synth', drop: 0.85 }], [], ['Synth'], true)
+    const alone = D.moveHooks(dol, [{ internal: 'Synth', drop: 0.85 }], [], ['Synth'])
+    for (const va of [0x800de74c, 0x800e7ee0]) expect(word(both, va)).toBe(word(alone, va))
+    expect(target(both, 0x800c16f8)).toBeGreaterThan(target(both, 0x800e7ee0))
+    expect(() => D.moveHooks(out, [], [], [], true)).toThrow(LabError)
   })
 
   it('binds Z to its actions', () => {
@@ -1570,7 +1596,7 @@ describe.skipIf(!ISO)('base moves', () => {
       expect(events(state).some(([t]) => t === 0x56)).toBe(true)
     }
     expect(r.shield).toMatchObject({ internal: 'Synth', bone: basemoves.CLUB, flyBack: false })
-    expect(equal(r.dol!, D.daredevil(plain, [], [r.shield!]))).toBe(true)
+    expect(equal(r.dol!, D.moveHooks(plain, [], [r.shield!]))).toBe(true)
     delete c.baseMoves.grip
     expect(imperfect.problems(c).some(([l, m]) => l === 'error' && m.includes('Baton held in'))).toBe(true)
   })
@@ -1924,6 +1950,7 @@ describe.skipIf(!ISO)('moves', () => {
     const named = (s: string) => new RegExp(`\\0${s}\\0`).test(dol)
     for (const s of moves.UNPLAYED) expect(named(s), s).toBe(false)
     for (const s of moves.RECOVER) expect(named(s), s).toBe(true)
+    for (const s of moves.GLIDE) expect(named(s), s).toBe(true)
   })
 
   for (const [base, from] of [['daredevil', 'wolverine'], ['paradox', 'elektra'], ['roekel', 'thing']]) {
@@ -1940,6 +1967,56 @@ describe.skipIf(!ISO)('moves', () => {
       for (const id of moves.RECOVER) expect(names.has(set.get(id.toLowerCase())!.anim.toLowerCase())).toBe(true)
     })
   }
+
+  it('finds the glide bit on no base, and flight on the flyers', () => {
+    const t = new R.Templates(src().entry('Misc/Global.not'))
+    const holding = (bit: number) => R.keys().filter((k) => new R.BaseCharacter(src(), k, t).abilities & bit)
+    expect(holding(D.GLIDE_BIT)).toEqual([])
+    expect(holding(0x1).sort()).toEqual([...imperfect.FLYERS].sort())
+    // imperfect.addedState takes every glide state as added to a non-flyer
+    const cat = catalog()
+    for (const k of Object.keys(cat)) if (!imperfect.FLYERS.includes(k)) for (const id of moves.GLIDE) expect(cat[k].motions[id.toLowerCase()], `${k} ${id}`).toBeUndefined()
+  })
+
+  for (const [base, from] of [['thing', 'roekel'], ['elektra', 'storm'], ['storm', null]] as const) {
+    it(`lets ${base} glide${from ? ` with ${from}'s flight moves` : ''}`, () => {
+      const c = tinted(base)
+      c.aura = { ...c.aura, mode: 'base' }
+      c.gameplay = { glide: true, glide_sink: 2.5, glide_speed: 9 }
+      const cat = catalog()
+      const has = (k: string, id: string) => Boolean(cat[k].motions[id.toLowerCase()])
+      if (from) c.moves = Object.fromEntries(moves.GLIDE.filter((id) => has(from, id) && !has(base, id)).map((id) => [id, from]))
+      expect(imperfect.problems(c).filter(([l, m]) => l === 'error' || m.includes('never'))).toEqual([])
+      const r = new Builder(src(), c).build()
+      const t = new R.Templates(r.sets.get('Misc/Global.not')!)
+      const bits = D.GLIDE_BIT | 0x1
+      for (const n of ['plr_Synth', 'plr_altSynth']) expect(R.u32(t.prop(n, R.P_ABILITIES))! & bits).toBe(bits)
+      if (from) {
+        expect(c.moves.FlyDown).toBe(from)
+        const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions()
+        const names = new Set(moves.SLOTS.flatMap((slot) => [...records(r.adds.get(`Bundles/synth${slot}.ngb`)!).keys()]))
+        for (const id of Object.keys(c.moves)) expect(names.has(set.get(id.toLowerCase())!.anim.toLowerCase())).toBe(true)
+      }
+      const nvb = nvbtool.parseNvb(r.adds.get('Misc/PLAYER_Synth.nvb')!)
+      const fields = nvbtool.parseNdb(src().entry('Misc/defaults.ndb')).fields('PLAYER')
+      const value = (fid: number) => f32le(nvb.slots(fid, fields[fid][1])![0], 0)
+      expect(value(40)).toBeCloseTo(2.5, 5)
+      expect(value(201)).toBeCloseTo(9, 5)
+      expect(u32be(r.dol!, D.fileOffset(r.dol!, 0x800d3810)) & 0xfc000003).toBe(0x48000001)
+      expect(report(c, r)).toContain('into a glide')
+    })
+  }
+
+  it('keeps main.dol\'s flight for a character that doesn\'t glide', () => {
+    const r = new Builder(src(), tinted('storm')).build()
+    expect(u32be(r.dol!, D.fileOffset(r.dol!, 0x800d3810))).toBe(0xc03700dc)
+    expect(u32be(r.dol!, D.fileOffset(r.dol!, 0x800d402c))).toBe(0x4bfea60d)
+    const c = tinted('storm')
+    c.gameplay = { glide_sink: 3, glide_speed: 25 }
+    expect(tuningFields(c)).toEqual({})
+    c.gameplay.glide = true
+    expect(tuningFields(c)).toEqual({ glide_sink: 3, glide_speed: 25 })
+  })
 
   it('builds two characters with moves in one patch', () => {
     const a = daredevil()

@@ -4,7 +4,7 @@ import { addOptions, animatable, animations, hasHits, type Move, options } from 
 import * as reach from '../../core/build/reach'
 import { label } from '../../core/game/roster'
 import * as ngbtool from '../../core/mnroi/ngbtool'
-import { animFiles, copyCharacter } from '../../core/package/imperfect'
+import { addedState, animFiles, copyCharacter } from '../../core/package/imperfect'
 import { posedBones, skin } from '../../core/preview'
 import type { MovePreview } from '../../worker/protocol'
 import { Modal, Note } from './common'
@@ -38,7 +38,7 @@ function choices(move: Move): { list: Choice[]; current: string | null } {
     const approx = o.body !== cat[c.base].body ? ` (${o.body}, approximate)` : ''
     list.push({ value: o.from[0], from: o.from, text: `${o.from.map(label).join(', ')}: ${stem(o.anims.find((a) => a !== null) ?? null)}${approx}` })
   }
-  if (own && animatable(move)) {
+  if ((own || addedState(c, move.id)) && animatable(move)) {
     for (const [member, name, clips] of animFiles(c)) {
       for (const x of clips) list.push({ value: animChoice({ file: member, clip: x.name }), from: [], text: `${name}: ${x.name} (imported)` })
     }

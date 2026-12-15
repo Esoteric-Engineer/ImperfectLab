@@ -303,6 +303,8 @@ export const RECOVER = ['HugeReactFloorRecover', 'HugeReactWallRecover']
 export const UNPLAYED = new Set(('HugeReactFloor2 HugeReactWall2 HugeReactUpFloor HugeReactUpWall HugeReactAirWall HugeReactAirFloor HugeReactFloorRecover2 ' +
   'HugeReactWallRecover2 HugeReactUpFloorRecover HugeReactUpWallRecover HugeReactAirFloorRecover HugeReactAirWallRecover HugeReactFloorRecover3 ' +
   'HugeReactFloorRecover4 HugeReactFloorRecover5 HugeReactWallRecover3 HugeReactWallRecover4 HugeReactWallRecover5 HugeReactUpAirRecover HugeReactAirRecover2').split(' '))
+// FlyUp plays for a frame as a glide starts (fn_800D2DA8)
+export const GLIDE = ['FlyDown', 'FlyUp', 'FlyIdle', 'AirAttack', 'AirAttackFar', 'SuperAirRangedAttack', 'IKFlyLeft', 'IKFlyRight', 'HugeReactAirRecover']
 export const RANGE_GRAB = ['WirePull']
 export const LOW_ENERGY_STUN = ['LowEnergyStun']
 
@@ -845,6 +847,11 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
           into.push(copy)
           copied++
         }
+        // an added state's imported clip is fitted over the donor's record
+        if (!old && anims?.picks[id]) {
+          if (!plainBundles.has(slot)) plainBundles.set(slot, [])
+          plainBundles.get(slot)!.push({ ...(size !== 1 ? scaleRecord(moved, 1 / size) : moved), name: anim })
+        }
       }
       own.set({ state: m.state, anim, opts: m.opts })
     }
@@ -854,7 +861,8 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
     if (how === 'none') fx = '; no effects'
     else if (how === 'theirs' && fit?.total) fx = `; ${fit.fit} of ${other.label}'s effects${fit.total > fit.fit ? `, ${fit.total - fit.fit} more left as ${base.label}'s (no free effect slot)` : ''}`
     if (blank) shot = `; ${other.label}'s projectile has nothing to launch on ${base.label}`
-    notes.push(`moves: ${move.label} from ${other.label} (${copied} animation${copied === 1 ? '' : 's'} copied${cross}${fx}${shot})`)
+    if (anims?.picks[id]) notes.push(`moves: ${move.label} from ${other.label}, played with an imported clip (${other.label}'s events and timing${fx})`)
+    else notes.push(`moves: ${move.label} from ${other.label} (${copied} animation${copied === 1 ? '' : 's'} copied${cross}${fx}${shot})`)
   }
   const picks = Object.entries(anims?.picks ?? {})
   if (picks.length) {
@@ -866,7 +874,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
     for (const [id, pick] of picks) {
       const move = MOVE_IDS.get(id)
       if (!move) throw new LabError(`there is no move ${id}`)
-      if (moves[id]) throw new LabError(`${move.label} takes both ${moves[id]}'s animation and an imported one`)
+      if (moves[id] && move.states.some((s) => mine.has(s.toLowerCase()))) throw new LabError(`${move.label} takes both ${moves[id]}'s animation and an imported one`)
       if (!animatable(move)) throw new LabError(`${move.label} plays on the opponent too, so it can't take an imported animation`)
       const file = anims!.files.get(pick.file)
       if (!file) throw new LabError(`${move.label}: the project has no animation file ${pick.file}`)

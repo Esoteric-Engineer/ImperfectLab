@@ -127,4 +127,8 @@ describe('moves', () => {
     expect(moves.addOptions(cat, 'thing', up).map((o) => [o.from, o.anims])).toEqual([[['spiderman'], ['sp_up.nad']], [['venom'], ['vn_up.nad']]])
     expect(moves.addOptions(cat, 'venom', up).map((o) => o.from)).toEqual([['spiderman']])
   })
+
+  it('names a move for each state gliding adds', () => {
+    for (const id of moves.GLIDE) expect(moves.MOVE_IDS.has(id), id).toBe(true)
+  })
 })

@@ -23,7 +23,7 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, shieldThrows, throwReturns, type Character, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraSet, FLYERS, glides, shieldThrows, throwReturns, type Character, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
 import * as cutscenes from './cutscenes'
 import * as damage from './damage'
 import * as effects from './effects'
@@ -55,6 +55,7 @@ export const WIRE = 0x80
 const WALL_BITS: Record<WallKey, number> = { wall_climb: 0x2, wall_run: 0x4000000 }
 const RANGE_GRAB_BIT = 0x2000
 const FLIGHT = 0x100001
+const FLY_UNCARRIED = 0x1 // flight while carrying nothing (fn_800CBF20)
 const LOW_ENERGY_STUN = 0x8000
 
 export type Progress = (stage: string, done?: number, total?: number) => void
@@ -167,7 +168,9 @@ export class Builder {
     if (this.r.cache !== null) this.r.dol = D.growEffectCache(this.r.dol, this.r.cache)
     if (mirrors(c)) this.r.dol = D.mirrorSkip(this.r.dol)
     if (splitsCharge(c)) this.r.dol = D.chargeRate(this.r.dol)
-    if (airThrows(c) || this.r.shield || throwReturns(c)) this.r.dol = D.daredevil(this.r.dol, airThrows(c) ? [airThrowCharacter(c)] : [], this.r.shield ? [this.r.shield] : [], throwReturns(c) ? [c.internalName] : [])
+    if (airThrows(c) || this.r.shield || throwReturns(c) || glides(c)) {
+      this.r.dol = D.moveHooks(this.r.dol, airThrows(c) ? [airThrowCharacter(c)] : [], this.r.shield ? [this.r.shield] : [], throwReturns(c) ? [c.internalName] : [], glides(c))
+    }
     if (throwsDamage(c)) this.r.dol = D.throwDamage(this.r.dol)
     if (ownSounds(c)) this.r.dol = D.soundBanks(this.r.dol, [c.internalName])
     if (c.zButton) this.r.dol = D.zActions(this.r.dol, zCharacters([c]))
@@ -745,6 +748,7 @@ export class Builder {
     if (gp.low_energy_stun) on |= LOW_ENERGY_STUN
     else if (gp.low_energy_stun === false) off |= LOW_ENERGY_STUN
     for (const w of WALL) if (gp[w.key]) on |= WALL_BITS[w.key]
+    if (gp.glide) on |= D.GLIDE_BIT | (FLYERS.includes(c.base) ? 0 : FLY_UNCARRIED)
     if (c.baseMoves.range_grab) on |= RANGE_GRAB_BIT
     if (stretchReturns(c)) on |= reach.RETURN_ABILITY
     if (shieldThrows(c)) on |= shield.RANGED_ABILITY
@@ -961,7 +965,7 @@ export function healthCharacters(chars: Character[], target: BuildTarget = GAMEC
 
 // The gameplay fields that go in the character's own tuning file.
 export function tuningFields(c: Character): Record<string, unknown> {
-  const out: Record<string, unknown> = Object.fromEntries(Object.entries(c.gameplay).filter(([k]) => k in tuning.FIELDS || k === 'damage_taken' || k === 'energy_charge' || k === damage.THROW_KEY))
+  const out: Record<string, unknown> = Object.fromEntries(Object.entries(c.gameplay).filter(([k]) => (k in tuning.FIELDS && (glides(c) || !(k in tuning.GLIDE_FIELDS))) || k === 'damage_taken' || k === 'energy_charge' || k === damage.THROW_KEY))
   if (c.baseMoves.throw_reach !== undefined) out.throw_reach = c.baseMoves.throw_reach
   const far = c.moveReach.SuperAttackFar?.distance
   if (far !== undefined) out.throw_reach = far
@@ -1022,6 +1026,7 @@ export function report(characters: Character | Character[], result: Result): str
   else lines.push(`main.dol: roster records 19 to ${18 + chars.length} in a new data section, select-screen limits 18 -> ${18 + chars.length}`, `main.dol: arena starts at 0x${D.arenaLo(result.dol!).toString(16).toUpperCase()}`)
   if (chars.some(mirrors)) lines.push('main.dol: fn_8019DB24 mirrors a long throw\'s or stretch\'s return on a hit')
   if (chars.some(throwReturns)) lines.push('main.dol: fn_800E7A4C brings a thrown club back on a fighter hit, as on a prop')
+  if (chars.some(glides)) lines.push('main.dol: fn_800C0F48, fn_800CBF20, fn_800D3398 and fn_800D3DC0 turn flight into a glide for actors with ability 0x80000: no take-off from the ground or while rising, no climb, a steady sink, flying on through the super air ranged attack, and a landing')
   if (chars.some(airThrows)) lines.push('main.dol: fn_800DDCB4 aims the air throw\'s super jump attack at the opponent\'s height, and event 0x7F clears that aim')
   if (chars.some(splitsCharge)) lines.push('main.dol: fn_8009D71C adds tuning field 245 to the energy recharge rate while holding R')
   if (chars.some(throwsDamage)) lines.push('main.dol: fn_800E1788 reads tuning field 217 for an animation\'s damage event with param 5 (the baton throw)')

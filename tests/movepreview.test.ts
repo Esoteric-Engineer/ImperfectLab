@@ -8,6 +8,7 @@ import { Skeleton } from '../src/core/model/skeleton'
 import * as imperfect from '../src/core/package/imperfect'
 import * as shaders from '../src/core/build/shaders'
 import * as moves from '../src/core/build/moves'
+import { animChoice, animGlb } from '../src/core/build/moveanim'
 import { baseMeshes, envImage, skin } from '../src/core/preview'
 import { previewScope, Service } from '../src/worker/service'
 import type { MovePreview } from '../src/worker/protocol'
@@ -114,6 +115,18 @@ describe.skipIf(!ISO)('move preview', () => {
     expect(theirs).not.toBe(own)
     expect(c.moves).toEqual({})
     expect(ok(s.movePreview(c, 'Attack1', 'daredevil')).variants[0].rec.name).toBe(own)
+  })
+
+  it('plays an imported clip on a glide state over its donor', () => {
+    const s = service()
+    const c = character('daredevil')
+    c.gameplay.glide = true
+    c.moves = { FlyDown: 'heatwave' }
+    c.files = new Map([['animations/dd.glb', animGlb(s.moveAnimations('daredevil'))]])
+    const clip = animChoice({ file: 'animations/dd.glb', clip: 'Stand' })
+    const r = ok(s.movePreview(c, 'FlyDown', clip))
+    expect(r.notes.join(' ')).toContain('played with an imported clip')
+    expect(c.moves).toEqual({ FlyDown: 'heatwave' })
   })
 
   it('shows the glowing eyes on the head, framed on them', async () => {

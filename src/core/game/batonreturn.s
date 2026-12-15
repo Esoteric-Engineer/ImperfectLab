@@ -1,4 +1,4 @@
-# The baton's return off a fighter (`base_moves.throw_return`), after airthrow.s in the Daredevil text section (game/dol.ts, daredevil).
+# The baton's return off a fighter (`base_moves.throw_return`), after airthrow.s in the Daredevil text section (game/dol.ts, moveHooks).
 # Position-independent like airthrow.s: game functions are called through ctr and `data` is found from the pc.
 #   powerpc-eabi-as -mgekko -mregnames -o batonreturn.o batonreturn.s
 #   powerpc-eabi-ld -Ttext=0x80700000 -e br_hit \

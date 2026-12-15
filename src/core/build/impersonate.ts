@@ -4,7 +4,7 @@ import { loadTable } from '../model/skeleton'
 import { THROW_FIELD } from './damage'
 import { boneMap, throwStates } from './moves'
 import * as energy from './energy'
-import { FIELDS, RESISTANCE } from './tuning'
+import { FIELDS, GLIDE_FIELDS, RESISTANCE } from './tuning'
 
 // The body classes in actor +0x200 (SKELETONID) order.
 export const CLASSES = ['male', 'female', 'brute'] as const
@@ -14,8 +14,10 @@ const UNMAPPED = 0xff
 // Nodes without a role that every class has under the same name.
 const SHARED = ['Root', 'Jaw', 'Jaw 2', 'Jaw 3', 'Hips', 'Ground marker', 'Root marker', 'Center marker']
 
+// glide speeds are flight's, so they go with the moves
 export function statFields(): number[] {
-  return [...new Set([...Object.values(FIELDS), ...RESISTANCE, ...HEALTH_REGEN, energy.CHARGE, THROW_FIELD])].sort((a, b) => a - b)
+  const stats = Object.entries(FIELDS).filter(([k]) => !(k in GLIDE_FIELDS)).map(([, fid]) => fid)
+  return [...new Set([...stats, ...RESISTANCE, ...HEALTH_REGEN, energy.CHARGE, THROW_FIELD])].sort((a, b) => a - b)
 }
 
 function baseNodes(body: string): number {

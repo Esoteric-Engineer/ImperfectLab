@@ -1,11 +1,11 @@
-import { airThrows, type Character, damageStages, gunOf, longThrows, shieldThrows, throwReturns } from '../package/imperfect'
+import { airThrows, type Character, damageStages, glides, gunOf, longThrows, shieldThrows, throwReturns } from '../package/imperfect'
 import { laserOf, ownSounds, splitsCharge, stretchReturns, throwsDamage } from './patch'
 
 // What a character needs from main.dol patches, for targets that have to provide it another way.
 export type DolFeature =
   | 'long_throw' | 'stretch_return' | 'charge_rate' | 'air_throw' | 'shield_throw' | 'throw_return' | 'throw_damage' | 'sounds'
   | 'z_energy' | 'z_stealth' | 'z_costume' | 'z_stats' | 'z_size' | 'z_bullet_time' | 'damage_stages' | 'gun' | 'laser'
-  | 'impersonate_moves' | 'impersonate_model' | 'impersonate_stats'
+  | 'impersonate_moves' | 'impersonate_model' | 'impersonate_stats' | 'glide'
 
 export function dolFeatures(c: Character): DolFeature[] {
   const z = c.zButton
@@ -30,6 +30,7 @@ export function dolFeatures(c: Character): DolFeature[] {
     ['impersonate_moves', Boolean(z?.impersonate?.moves)],
     ['impersonate_model', Boolean(z?.impersonate?.model)],
     ['impersonate_stats', Boolean(z?.impersonate?.stats)],
+    ['glide', glides(c)],
   ]
   return out.flatMap(([f, on]) => (on ? [f] : []))
 }

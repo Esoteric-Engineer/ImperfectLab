@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { animChoice, clipList, parseChoice, stateClips, type Timing, type Travel, TURNS } from '../../core/build/moveanim'
 import type { Changes } from '../../core/build/moveexport'
-import { addOptions, animatable, animations, CATEGORIES, hasHits, shotAt, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, RECOVER, UNPLAYED, WALL_JUMPS } from '../../core/build/moves'
+import { addOptions, animatable, animations, CATEGORIES, GLIDE, hasHits, shotAt, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, RECOVER, UNPLAYED, WALL_JUMPS } from '../../core/build/moves'
 import * as basemoves from '../../core/build/basemoves'
 import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
 import { formatG } from '../../core/format'
 import { keys, label } from '../../core/game/roster'
-import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHolster, GAMEPLAY, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, type MoveEffect, type NoThrow, PICKUP_BASES, shieldThrows, type ShieldReturn, STUN_BASES, THROW_REACH, throwReachName, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
+import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHolster, FLYERS, GAMEPLAY, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, type MoveEffect, type NoThrow, PICKUP_BASES, shieldThrows, type ShieldReturn, STUN_BASES, THROW_REACH, throwReachName, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
 import type { BoneLine, MeshData } from '../../core/preview'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { MovePreviewDialog } from '../components/MovePreviewDialog'
@@ -52,8 +52,8 @@ export function MovesPage() {
   }
   const mine = cat?.[c.base]
   const cross = mine ? Object.entries(c.moves).filter(([, from]) => cat![from] && cat![from].body !== mine.body).map(([id]) => id) : []
-  const added = new Set(cat && mine ? [...wallRows(cat).map((r) => r.id), ...(c.baseMoves.range_grab ? RANGE_GRAB : []), ...(c.gameplay.low_energy_stun ? LOW_ENERGY_STUN : []), ...recoverAdded(cat)] : [])
-  const swapped = Object.keys(c.moves).filter((id) => !added.has(id)).length + c.moveIdle.length + Object.keys(c.moveAnims).length
+  const added = new Set(cat && mine ? [...wallRows(cat).map((r) => r.id), ...(c.baseMoves.range_grab ? RANGE_GRAB : []), ...(c.gameplay.low_energy_stun ? LOW_ENERGY_STUN : []), ...recoverAdded(cat), ...(c.gameplay.glide ? glideAdded(cat) : [])] : [])
+  const swapped = Object.keys(c.moves).filter((id) => !added.has(id)).length + c.moveIdle.length + Object.keys(c.moveAnims).filter((id) => !added.has(id)).length
   const held = c.baseMoves.holster !== undefined
   const ownMoves = (BASE_MOVES[c.base] ?? []).length > 0
 
@@ -76,7 +76,7 @@ export function MovesPage() {
       {swapped > 0 && <div className="row"><span>{swapped} move{swapped === 1 ? '' : 's'} swapped</span><button onClick={() => {
         for (const id of Object.keys(c.moves)) if (!added.has(id)) delete c.moves[id]
         c.moveIdle = []
-        c.moveAnims = {}
+        for (const id of Object.keys(c.moveAnims)) if (!added.has(id)) delete c.moveAnims[id]
         edited()
       }}>Set all back to {label(c.base)}'s</button></div>}
       <AnimationFiles />
@@ -100,6 +100,7 @@ export function MovesPage() {
       {(mine || ownMoves) && <h4>More move options</h4>}
       {mine && WALL.some((w) => !w.bases.includes(c.base)) && <WallMoves cat={cat!} />}
       {mine && recoverAdded(cat!).length > 0 && <KnockdownRecovery cat={cat!} />}
+      {mine && <Gliding cat={cat!} />}
       {mine && <GrabRange cat={cat!} />}
       {mine && <LowEnergyStun cat={cat!} />}
       {mine && PICKUP_BASES.includes(c.base) && <RangeGrab cat={cat!} />}
@@ -481,7 +482,7 @@ function takeAll(cat: Catalog, from: string, ids: string[]) {
   const c = store.character
   for (const id of ids) {
     if (animations(cat, from, MOVE_IDS.get(id)!)) c.moves[id] = from
-    else {
+    else if (!c.moveAnims[id]) {
       delete c.moves[id]
       delete c.moveEffects[id]
     }
@@ -498,6 +499,7 @@ function setWall(cat: Catalog, w: Wall, on: boolean) {
     if (after.includes(id)) continue
     delete c.moves[id]
     delete c.moveEffects[id]
+    delete c.moveAnims[id]
   }
   if (!on) return
   const pick = WALL_FROM[w.key][cat[c.base].body]
@@ -549,33 +551,84 @@ function AddedRow({ cat, move, required }: { cat: Catalog; move: Move; required:
   const c = store.character
   const opts = addOptions(cat, c.base, move)
   const picked = c.moves[move.id]
+  const clip = c.moveAnims[move.id]
+  const files = animatable(move) ? animFiles(c) : []
   const at = picked ? opts.findIndex((o) => o.from.includes(picked)) : -1
+  // imported clips are listed only while the list is in use, as in MoveRow
+  const [listed, setListed] = useState(false)
+  const shownFiles = listed && opts.length ? files : files.flatMap(([m, name, clips]): typeof files => {
+    const now = clips.filter((x) => clip?.file === m && x.name === clip.clip)
+    return now.length ? [[m, name, now]] : []
+  })
   const choose = (v: string) => {
-    if (v) c.moves[move.id] = v
-    else {
-      delete c.moves[move.id]
-      delete c.moveEffects[move.id]
+    const anim = parseChoice(v)
+    if (anim) {
+      if (!c.moves[move.id] && opts.length) c.moves[move.id] = opts[0].from[0]
+      const data = c.files.get(anim.file)
+      const states = stateClips(move.states, anim.clip, data ? clipList(data).map((x) => x.name) : [])
+      c.moveAnims[move.id] = { ...anim, ...(states && { states }) }
+    } else {
+      delete c.moveAnims[move.id]
+      if (v) c.moves[move.id] = v
+      else {
+        delete c.moves[move.id]
+        delete c.moveEffects[move.id]
+      }
     }
     store.touch('character')
   }
+  const option = (o: (typeof opts)[number]) => (
+    <option key={o.from[0]} value={o.from[0]}>
+      {o.from.map(label).join(', ')}: {stem(o.anims.find((a) => a !== null) ?? null)}{o.body !== cat[c.base].body ? ` (${o.body}, approximate)` : ''}
+    </option>
+  )
   return (
     <tr>
       <td>{move.label}</td>
       <td>
         <div className="move-pick">
-          <select value={at >= 0 ? opts[at].from[0] : (picked ?? '')} onChange={(e) => choose(e.target.value)}>
+          <select value={clip ? animChoice(clip) : at >= 0 ? opts[at].from[0] : (picked ?? '')} onChange={(e) => choose(e.target.value)}
+            onMouseDown={() => setListed(true)} onFocus={() => setListed(true)} onBlur={() => setListed(false)}>
             {(!required || !picked) && <option value="">{required ? '(pick one)' : 'None'}</option>}
-            {opts.map((o) => (
-              <option key={o.from[0]} value={o.from[0]}>
-                {o.from.map(label).join(', ')}: {stem(o.anims.find((a) => a !== null) ?? null)}{o.body !== cat[c.base].body ? ` (${o.body}, approximate)` : ''}
-              </option>
+            {opts.map(option)}
+            {picked && at < 0 && !clip && <option value={picked}>{label(picked)} (has no {move.label.toLowerCase()})</option>}
+            {shownFiles.map(([member, name, clips]) => (
+              <optgroup key={member} label={`Imported: ${name}`}>
+                {clips.map((x) => <option key={x.name} value={animChoice({ file: member, clip: x.name })}>{x.name} ({formatG(Math.round(x.seconds * 100) / 100)} s)</option>)}
+              </optgroup>
             ))}
-            {picked && at < 0 && <option value={picked}>{label(picked)} (has no {move.label.toLowerCase()})</option>}
+            {clip && !files.some(([m, , clips]) => m === clip.file && clips.some((x) => x.name === clip.clip)) && <option value={animChoice(clip)}>{clip.clip} (missing)</option>}
           </select>
           <PreviewButton move={move} disabled={!picked} onSave={choose} />
         </div>
+        {clip && (
+          <div className="muted" title="The imported clip replaces this move's animation; the move keeps its sounds, effects and timing">
+            over <select value={at >= 0 ? opts[at].from[0] : (picked ?? '')} onChange={(e) => {
+              c.moves[move.id] = e.target.value
+              store.touch('character')
+            }}>
+              {!picked && <option value="">(pick one)</option>}
+              {opts.map(option)}
+              {picked && at < 0 && <option value={picked}>{label(picked)} (has no {move.label.toLowerCase()})</option>}
+            </select>
+            {clip.states && <> plays {move.states.map((st) => clip.states![st] ?? clip.clip).join(' / ')}</>}
+          </div>
+        )}
       </td>
-      <td className="fx">{picked && <MoveEffects id={move.id} from={picked} />}</td>
+      <td className="fx">
+        {picked && <MoveEffects id={move.id} from={picked} />}
+        {clip && picked && hasHits(cat, picked, move) && (
+          <select value={clip.timing ?? ''} title="When the move's hits are live, and on which limb"
+            onChange={(e) => {
+              if (e.target.value === 'clip') clip.timing = 'clip'
+              else delete clip.timing
+              store.touch('character')
+            }}>
+            <option value="">Hits: {label(picked)}'s timing</option>
+            <option value="clip">Hits: from the clip</option>
+          </select>
+        )}
+      </td>
     </tr>
   )
 }
@@ -1037,6 +1090,7 @@ function setRangeGrab(cat: Catalog, on: boolean) {
     delete c.moves[id]
     delete c.moveEffects[id]
     delete c.moveReach[id]
+    delete c.moveAnims[id]
   }
 }
 
@@ -1080,6 +1134,7 @@ function setRecover(cat: Catalog, on: boolean) {
     for (const id of ids) {
       delete c.moves[id]
       delete c.moveEffects[id]
+      delete c.moveAnims[id]
     }
     return
   }
@@ -1107,6 +1162,88 @@ function KnockdownRecovery({ cat }: { cat: Catalog }) {
   )
 }
 
+const GLIDE_FROM: Record<string, string> = { male: 'magneto', female: 'storm', brute: 'roekel' }
+
+const glideAdded = (cat: Catalog) => (FLYERS.includes(store.character.base) ? [] : GLIDE.filter((id) => !animations(cat, store.character.base, MOVE_IDS.get(id)!)))
+const glideFroms = (cat: Catalog) => FLYERS.filter((k) => cat[k] && animations(cat, k, MOVE_IDS.get(GLIDE[0])!))
+
+function setGlide(cat: Catalog, on: boolean) {
+  const c = store.character, gp = c.gameplay
+  const ids = glideAdded(cat)
+  if (!on) {
+    delete gp.glide
+    delete gp.glide_sink
+    delete gp.glide_speed
+    for (const id of ids) {
+      delete c.moves[id]
+      delete c.moveEffects[id]
+      delete c.moveAnims[id]
+    }
+    return
+  }
+  gp.glide = true
+  if (gp.flight === false) delete gp.flight
+  if (gp.glide_sink === undefined && store.baseDetails()?.gameplay.glide_sink !== GLIDE_SINK_DEFAULT) gp.glide_sink = GLIDE_SINK_DEFAULT
+  const froms = glideFroms(cat)
+  const pick = GLIDE_FROM[cat[c.base].body]
+  const from = froms.includes(pick) ? pick : froms[0]
+  if (ids.length && from) takeAll(cat, from, ids)
+}
+
+function Gliding({ cat }: { cat: Catalog }) {
+  const c = store.character, gp = c.gameplay
+  const edited = () => store.touch('character')
+  const base = store.baseDetails()?.gameplay
+  const flyer = FLYERS.includes(c.base)
+  const ids = glideAdded(cat)
+  const froms = glideFroms(cat)
+  const picked = new Set(ids.flatMap((id) => c.moves[id] ?? []))
+  const speed = (key: 'glide_sink' | 'glide_speed', name: string, [lo, hi]: [number, number]) => (
+    <div className="row">
+      <label>{name}</label>
+      <span><NumberInput min={lo} max={hi} step={0.5} value={gp[key] ?? base?.[key] ?? null} onChange={(v) => {
+        gp[key] = Math.round(v * 10) / 10
+        edited()
+      }} /> m/s{base?.[key] !== undefined && <span className="muted"> ({label(c.base)}'s flight: {formatG(base[key])})</span>}</span>
+    </div>
+  )
+  return (
+    <ToggleCard title="Gliding" checked={Boolean(gp.glide)} onChange={(v) => {
+      setGlide(cat, v)
+      edited()
+    }} note={<>
+      {flyer ? `Turns ${label(c.base)}'s flight into a glide` : `Lets ${label(c.base)} glide`}: hold L in the air to glide down at a steady speed, at the same energy cost as flight. A glider can't take off from the ground or gain height.
+    </>}>
+      {gp.glide && (
+        <>
+          {speed('glide_sink', 'Sink speed', GLIDE_SINK)}
+          {speed('glide_speed', 'Forward speed', GLIDE_SPEED)}
+          {ids.length > 0 && (
+            <>
+              <Note>{label(c.base)} has no flight moves, so each one is copied in from a flyer.</Note>
+              <div className="row">
+                <label>Take all from</label>
+                <select value={picked.size === 1 ? [...picked][0] : ''} onChange={(e) => {
+                  if (!e.target.value) return
+                  takeAll(cat, e.target.value, ids)
+                  edited()
+                }}>
+                  {picked.size !== 1 && <option value="">(mixed)</option>}
+                  {froms.map((k) => <option key={k} value={k}>{label(k)}{cat[k].body !== cat[c.base].body ? ` (${cat[k].body}, approximate)` : ''}</option>)}
+                </select>
+              </div>
+              <table className="gameplay grid fixed">
+                <thead><tr><th className="c-move">Action</th><th>Taken from</th><th className="c-fx">Effects</th></tr></thead>
+                <tbody>{ids.map((id) => <AddedRow key={id} cat={cat} move={MOVE_IDS.get(id)!} required={id === GLIDE[0]} />)}</tbody>
+              </table>
+            </>
+          )}
+        </>
+      )}
+    </ToggleCard>
+  )
+}
+
 function setStun(cat: Catalog, on: boolean) {
   const c = store.character
   const own = STUN_BASES.includes(c.base)
@@ -1119,6 +1256,7 @@ function setStun(cat: Catalog, on: boolean) {
     for (const id of LOW_ENERGY_STUN) {
       delete c.moves[id]
       delete c.moveEffects[id]
+      delete c.moveAnims[id]
     }
   }
 }
