@@ -31,7 +31,7 @@ export const OTHER: Cost[] = [
   { key: 'energy_super_run', field: 30, label: 'Super run (per second) and wire swing', moves: ['SuperRun', 'WireSwing'] },
   { key: 'energy_super_jump', field: 34, label: 'Super jump', moves: ['SuperJump'] },
   { key: 'energy_flight', field: 158, label: 'Flying up (per second)', moves: ['FlyUp'], flight: true },
-  { key: 'energy_flight_min', field: 41, label: 'Needed to take off', moves: ['FlyTakeoff'], flight: true },
+  { key: 'energy_flight_min', field: 41, label: 'Flying (per second, and needed to take off)', moves: ['FlyTakeoff'], flight: true },
   { key: 'energy_wire_extend', field: 196, label: 'Wire extend', moves: ['WireExtend'] },
 ]
 

@@ -30,6 +30,7 @@ const CASES: [DolFeature, (c: imperfect.Character) => void][] = [
   ['impersonate_moves', (c) => { c.zButton = z({ impersonate: { moves: true, model: false, stats: false } }) }],
   ['impersonate_model', (c) => { c.zButton = z({ impersonate: { moves: false, model: true, stats: false } }) }],
   ['impersonate_stats', (c) => { c.zButton = z({ impersonate: { moves: false, model: false, stats: true } }) }],
+  ['glide', (c) => { c.gameplay = { glide: true } }],
 ]
 
 describe('main.dol features', () => {

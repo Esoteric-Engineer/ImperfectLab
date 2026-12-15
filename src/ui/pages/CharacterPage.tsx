@@ -1,5 +1,5 @@
 import { dropAnimations, dropUnfitAudio } from '../../core/build/cutscenes'
-import { RANGE_GRAB, WALL_JUMPS } from '../../core/build/moves'
+import { GLIDE, RANGE_GRAB, WALL_JUMPS } from '../../core/build/moves'
 import * as R from '../../core/game/roster'
 import * as mapping from '../../core/model/mapping'
 import { type Credit, BASE_MOVES, type BaseMoves, CUTSCENE_KINDS, defaultStats, FLYERS, PICKUP_BASES, STUN_BASES, WALL } from '../../core/package/imperfect'
@@ -23,6 +23,7 @@ export function CharacterPage() {
     await store.edit(async () => {
       const old = s.game ? s.skeleton(c.base) : null
       const shown = Object.fromEntries(CUTSCENE_KINDS.map((k) => [k, c.cutscenes[k] ?? c.base]))
+      const was = c.base
       c.base = key
       const grabbed = c.baseMoves.range_grab
       for (const k of Object.keys(c.baseMoves) as (keyof BaseMoves)[]) if (!(BASE_MOVES[key] ?? []).includes(k)) delete c.baseMoves[k]
@@ -31,6 +32,7 @@ export function CharacterPage() {
           delete c.moves[id]
           delete c.moveEffects[id]
           delete c.moveReach[id]
+          delete c.moveAnims[id]
         }
       }
       for (const [id, from] of Object.entries(c.moves)) if (from === key) delete c.moves[id]
@@ -43,6 +45,12 @@ export function CharacterPage() {
       for (const id of ids) {
         delete c.moves[id]
         delete c.moveEffects[id]
+      }
+      if (c.gameplay.glide && FLYERS.includes(key) && !FLYERS.includes(was)) {
+        for (const id of GLIDE) {
+          delete c.moves[id]
+          delete c.moveEffects[id]
+        }
       }
       for (const kind of CUTSCENE_KINDS) if (c.cutscenes[kind] === key) delete c.cutscenes[kind]
       for (const kind of CUTSCENE_KINDS) if (c.cutscenes[kind] === undefined) delete c.cutscenes.effects[kind]

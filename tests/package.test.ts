@@ -745,6 +745,36 @@ describe('round trip', () => {
     expect(() => imperfect.fromManifest({ ...imperfect.manifest(c), stats: { gameplay: { flight: true } } }, new Map())).toThrow(/can only be false/)
   })
 
+  it('finds problems with gliding, and saves and loads it', () => {
+    const c = character()
+    const errors = () => imperfect.problems(c).filter(([l]) => l === 'error').map(([, m]) => m)
+    const warned = (part: string) => imperfect.problems(c).some(([l, m]) => l === 'warning' && m.includes(part))
+    c.base = 'thing'
+    c.gameplay = { glide: true, glide_sink: 3, glide_speed: 12 }
+    expect(errors().some((m) => m.startsWith('gliding needs fly'))).toBe(true)
+    c.moves = { FlyDown: 'roekel' }
+    expect(errors()).toEqual([])
+    expect(warned('no air attack')).toBe(true)
+    c.moves = Object.fromEntries(moves.GLIDE.map((id) => [id, 'roekel']))
+    expect(warned('no air attack')).toBe(false)
+    const back = imperfect.load(imperfect.save(c))
+    expect(back.gameplay).toEqual(c.gameplay)
+    expect(back.moves).toEqual(c.moves)
+    c.gameplay = { glide_sink: 3 }
+    expect(warned('gliding is off, so they never play')).toBe(true)
+    expect(warned('glide speeds are set')).toBe(true)
+    c.base = 'storm'
+    c.moves = {}
+    c.gameplay = { glide: true }
+    expect(errors()).toEqual([])
+    expect(warned('flying up energy cost')).toBe(false)
+    c.gameplay = { glide: true, energy_flight: 5 }
+    expect(warned('flying up energy cost')).toBe(true)
+    c.gameplay = { glide: true, flight: false }
+    expect(errors().some((m) => m.startsWith('gliding needs flight'))).toBe(true)
+    expect(() => imperfect.fromManifest({ ...imperfect.manifest(c), stats: { gameplay: { glide_sink: 0.5 } } }, new Map())).toThrow(/glide_sink/)
+  })
+
   it('turns the low-energy stun off for Megalith and on for other bases', () => {
     const c = character()
     const errors = () => imperfect.problems(c).filter(([l]) => l === 'error').map(([, m]) => m)

@@ -244,8 +244,10 @@ function Energy() {
   const c = store.character
   const cat = store.moveCatalog()
   const users = cat?.[c.base] ? energyMoves(cat, c.base, c.moves) : null
-  const flies = FLYERS.includes(c.base) && c.gameplay.flight !== false
-  const other = energy.OTHER.filter((e) => c.gameplay[e.key] !== undefined || (e.flight ? flies : !users || users[e.key].length > 0))
+  const glides = Boolean(c.gameplay.glide)
+  const flies = (FLYERS.includes(c.base) || glides) && c.gameplay.flight !== false
+  const climbs = (e: energy.Cost) => e.key !== 'energy_flight' || !glides // gliders never fly up
+  const other = energy.OTHER.filter((e) => c.gameplay[e.key] !== undefined || (e.flight ? flies && climbs(e) : !users || users[e.key].length > 0))
   return (
     <>
       <h4>Costs</h4>

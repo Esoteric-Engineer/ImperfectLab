@@ -181,6 +181,9 @@ Or, to take the shots out instead ([`LIMITATIONS.md`](LIMITATIONS.md#removed-pro
   - `low_energy_stun`: `false` stops Megalith being stunned when his energy runs low. `true` gives the stun to another base (`moves` then names `LowEnergyStun`, taken from Megalith).
   - `wall_climb`: `true` lets a base that can't climb walls climb them (`moves` then names their animations). Not allowed on a base that already climbs.
   - `wall_run`: `true` lets a base that can't run on walls run on them, the same way. Not allowed on a base that already runs on walls.
+  - `glide`: `true` turns flight into a glide (hold L in the air), on any base (a base that doesn't fly takes its flight animations from `moves`). Not with `flight: false`.
+  - `glide_sink`: 1.5-10, the glide's sink in meters per second.
+  - `glide_speed`: 3-25, the forward speed in flight, in meters per second.
   - `super_throw_range`: 1-20, how far away, in meters, the opponent can be for the super throw (R + grab) to start.
   - `attack_damage_1` to `attack_damage_5`: 1-1000, the character's five damage values. Every attack hits with one of them.
   - `attack_damage_throw`: 1-1000, a Daredevil base's baton throw (`Daredevil_RangedAttack.nad`: super attack far, ranged attack and dodge exit super attack) hits with this instead of `attack_damage_3`.
@@ -188,7 +191,7 @@ Or, to take the shots out instead ([`LIMITATIONS.md`](LIMITATIONS.md#removed-pro
     `energy_super_stomp`, `energy_super_rise`, `energy_super_jump_attack`, `energy_super_jump_desc`, `energy_super_wall`,
     `energy_super_swing` (super swing and wire attacks), `energy_dodge_super`, `energy_super_throw`, `energy_super_air_throw` and
     `energy_super_ranged`; all but `energy_super_attack`, `energy_super_throw` and `energy_super_ranged` start at 0.1. Other use: `energy_super_run` (per second, and the wire swing),
-    `energy_super_jump`, `energy_flight` (per second flying up), `energy_flight_min` (needed to take off) and `energy_wire_extend`.
+    `energy_super_jump`, `energy_flight` (per second flying up), `energy_flight_min` (per second flying or gliding, and needed to take off) and `energy_wire_extend`.
   - Energy recharge, 0-100 per second out of a full bar of 100. 0 turns either off. `energy_regen` (on its own) or `energy_charge` (while holding R).
   - `health`: integer 10-1000.
   - `run_speed`: 1-30. `sprint_speed`: 1-40.
@@ -245,6 +248,7 @@ Moves taken from other bases: move id -> the base (not the character's own) whos
 `SuperAttackFar` cannot be combined with `base_moves.throw_reach`. Older ImperfectLab builds refuse a non-empty `moves`.
 With `stats.gameplay.wall_climb` or `wall_run`, `moves` also adds states the base has none of. `wall_climb` requires `WallClimbUp`, `WallClimbDown`, `WallClimbLeft`, `WallClimbRight` and `WallClimbStand`, `wall_run` requires `WallRunUp`, `WallRunLeft` and `WallRunRight`, and `WallJumpOff`, `WallJumpToWall` and `WallRunJumpOff` are optional for both.
 `moves` also adds `HugeReactFloorRecover` and `HugeReactWallRecover` to a base without them, with no other key.
+With `stats.gameplay.glide` on a base that doesn't fly, `moves` adds the flight states: `FlyDown` is required, and `FlyUp`, `FlyIdle`, `AirAttack`, `AirAttackFar`, `SuperAirRangedAttack`, `IKFlyLeft`, `IKFlyRight` and `HugeReactAirRecover` are optional (`GLIDE` in `moves.ts`).
 Knockback states the game never plays (`UNPLAYED` in `moves.ts`) are accepted with a warning.
 
 ### `move_effects`
@@ -277,7 +281,7 @@ Optional, left out when empty. Move id -> a clip of an `animations/` member that
 - `travel` (optional): `base` to keep the base move's Root travel; left out, Root takes the clip's own ground travel.
 - `shot` (optional): seconds (0-10) from the clip's start at which the move's first shot launches, the later ones keeping their spacing; left out, the base's launch time is stretched like its other cues. No later than the clip's end.
 
-The move can't be in `moves` or `move_idle`, and can't be one with a victim (a throw). It can be stretched (`move_reach`). The clip's joints are named as the model's (`model`); with no model, as the presets map them. A file whose joints are named as the game's bones drives the base's bones directly, with or without a model. An `animations/` member keeps the glTF's nodes, skin and animations; the meshes, materials and images are dropped. See [`LIMITATIONS.md`](LIMITATIONS.md).
+The move can't be in `move_idle`, and can't be one with a victim (a throw). It can't be in `moves` either, except for a state the base lacks and `moves` adds (gliding, wall climbing and running, the recoveries, the low-energy stun, the range grab): there it must be, and the clip plays over that base's version. It can be stretched (`move_reach`). The clip's joints are named as the model's (`model`); with no model, as the presets map them. A file whose joints are named as the game's bones drives the base's bones directly, with or without a model. An `animations/` member keeps the glTF's nodes, skin and animations; the meshes, materials and images are dropped. See [`LIMITATIONS.md`](LIMITATIONS.md).
 
 ### `move_anim_files`
 Optional, left out when no file is turned. `animations/` member -> `turn`: degrees (-180 to 180) its clips are turned about the up axis, counter-clockwise seen from above, before they are fitted. A file left out takes 0.

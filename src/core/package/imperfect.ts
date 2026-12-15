@@ -12,7 +12,7 @@ import { CLUB_MOVES, defaultDrawn } from '../build/holster'
 import { type DamageKey, KEYS as DAMAGE_KEYS } from '../build/damage'
 import { COSTS, type EnergyKey, FALLBACK, RECHARGE, type RechargeKey } from '../build/energy'
 import { BULLETS as GUN_BULLETS, DAMAGE as GUN_DAMAGE, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
-import { animatable, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
+import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RECOVER, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
 import { type ClipInfo, clipList } from '../build/moveanim'
 import { DISTANCE, JUMP_DISTANCE, JUMPS, type Limb, LIMBS, PULLS } from '../build/reach'
 import { envMap, type Finish, FINISH_STRENGTH } from '../build/shaders'
@@ -54,8 +54,13 @@ export const EYE_X: [number, number] = [0, 0.3]
 export const EYE_YZ: [number, number] = [-0.3, 0.3]
 export const SIZE: [number, number] = [0.1, 3.0]
 export const LIFT = ['light', 'medium', 'heavy']
+// m/s; a sink of 1 or less plays FlyIdle, not FlyDown (fn_800D3398)
+export const GLIDE_SINK: [number, number] = [1.5, 10]
+export const GLIDE_SPEED: [number, number] = [3, 25]
+export const GLIDE_SINK_DEFAULT = 2
 export const GAMEPLAY: Record<string, [number, number, boolean]> = {
-  damage_taken: [0.1, 3.0, false], health: [10, 1000, true], run_speed: [1.0, 30.0, false],
+  damage_taken: [0.1, 3.0, false], health: [10, 1000, true], run_speed: [1.0, 30.0, false], glide_sink: [GLIDE_SINK[0], GLIDE_SINK[1], false],
+  glide_speed: [GLIDE_SPEED[0], GLIDE_SPEED[1], false],
   sprint_speed: [1.0, 40.0, false], rage_per_super: [0.0, 100.0, false], rage_duration: [1000, 120000, true],
   super_throw_range: [1.0, 20.0, false],
   attack_damage_1: [1, 1000, false], attack_damage_2: [1, 1000, false], attack_damage_3: [1, 1000, false],
@@ -176,7 +181,7 @@ export interface Credit {
   url: string
 }
 
-export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'run_speed' | 'sprint_speed' | 'rage_per_super' | 'rage_duration' | 'super_throw_range' | DamageKey | 'attack_damage_throw' | EnergyKey | RechargeKey, number>> & {
+export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'run_speed' | 'sprint_speed' | 'rage_per_super' | 'rage_duration' | 'super_throw_range' | 'glide_sink' | 'glide_speed' | DamageKey | 'attack_damage_throw' | EnergyKey | RechargeKey, number>> & {
   lift?: string
   wire_swing?: boolean
   flight?: boolean
@@ -184,6 +189,7 @@ export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'run_speed' | 
   range_grab?: boolean
   wall_climb?: boolean
   wall_run?: boolean
+  glide?: boolean
 }
 
 export interface Holster {
@@ -554,6 +560,15 @@ export type Problem = ['error' | 'warning' | 'note', string]
 export const airThrows = (c: Character) => Boolean(c.baseMoves.air_throw)
 export const shieldThrows = (c: Character) => Boolean(c.baseMoves.shield_throw)
 export const throwReturns = (c: Character) => Boolean(c.baseMoves.throw_return)
+export const glides = (c: Character) => Boolean(c.gameplay.glide)
+export function addedState(c: Character, id: string): boolean {
+  if (GLIDE.includes(id)) return glides(c) && !FLYERS.includes(c.base)
+  const wall = WALL.find((w) => w.states.includes(id))
+  if (wall) return !wall.bases.includes(c.base)
+  if (LOW_ENERGY_STUN.includes(id)) return !STUN_BASES.includes(c.base)
+  if (RANGE_GRAB.includes(id)) return !PICKUP_BASES.includes(c.base)
+  return WALL_JUMPS.includes(id) || RECOVER.includes(id)
+}
 // the moves whose thrown club the game brings back on a hit (motions 0x33 and 0x36)
 export const RETURN_MOVES = ['SuperAttackFar', 'SuperRiseAttack']
 // a throw flying further than the base's
@@ -632,9 +647,16 @@ export function problems(c: Character): Problem[] {
       } else if (!has && w.states.some((id) => c.moves[id])) out.push(['warning', `${w.label} animations are picked but ${w.label} is off, so they never play`])
     }
     if (c.gameplay.flight === false && !FLYERS.includes(c.base)) out.push(['error', `${BASES[c.base][0]} can't fly: untick flight on the Stats page`])
-    if (COSTS.some((e) => e.flight && c.gameplay[e.key] !== undefined) && (c.gameplay.flight === false || !FLYERS.includes(c.base))) {
+    const glide = glides(c), flyer = FLYERS.includes(c.base)
+    if (COSTS.some((e) => e.flight && c.gameplay[e.key] !== undefined) && !glide && (c.gameplay.flight === false || !flyer)) {
       out.push(['warning', "flight energy costs are set but the character can't fly, so they do nothing"])
     }
+    if (glide && c.gameplay.energy_flight !== undefined) out.push(['warning', "a glider can't fly up, so the flying up energy cost does nothing"])
+    if (glide && c.gameplay.flight === false) out.push(['error', 'gliding needs flight: tick flight on the Stats page, or untick gliding on the Moves page'])
+    if (glide && !flyer && !c.moves[GLIDE[0]]) out.push(['error', `gliding needs ${MOVE_IDS.get(GLIDE[0])!.label.toLowerCase()}: pick it on the Moves page`])
+    if (glide && !flyer && !c.moves.AirAttack) out.push(['warning', 'gliding has no air attack picked: pick one on the Moves page'])
+    if (!glide && !flyer && GLIDE.some((id) => c.moves[id])) out.push(['warning', 'gliding animations are picked but gliding is off, so they never play'])
+    if (!glide && (c.gameplay.glide_sink !== undefined || c.gameplay.glide_speed !== undefined)) out.push(['warning', 'glide speeds are set but gliding is off, so they do nothing'])
     if (c.gameplay.range_grab === false) {
       if (!PICKUP_BASES.includes(c.base)) out.push(['error', `${BASES[c.base][0]} has no range grab to turn off: set it back on the Moves page`])
       else if (PULLS.some((id) => c.moves[id] || c.moveAnims[id] || c.moveReach[id])) out.push(['warning', 'ranged pickup animations are picked but the range grab is off, so they never play'])
@@ -724,7 +746,10 @@ export function problems(c: Character): Problem[] {
       const seconds = list.find((x) => x.name === pick.clip)?.seconds
       if (pick.shot !== undefined && seconds !== undefined && pick.shot > seconds) out.push(['error', `${label} shoots at ${formatG(pick.shot)} s, after its clip ends (${formatG(Math.round(seconds * 100) / 100)} s): change Shot at on the Moves page`])
     }
-    if (c.moves[id] || c.moveIdle.includes(id)) out.push(['error', `${label} plays an imported animation and another one: pick one on the Moves page`])
+    if ((c.moves[id] && !addedState(c, id)) || c.moveIdle.includes(id)) out.push(['error', `${label} plays an imported animation and another one: pick one on the Moves page`])
+    else if (!c.moves[id] && addedState(c, id) && !WALL_JUMPS.includes(id) && !RECOVER.includes(id) && Object.hasOwn(BASES, c.base)) {
+      out.push(['error', `${label} is added to ${BASES[c.base][0]}, so its imported animation needs a move to play over: pick who it's taken from on the Moves page`])
+    }
   }
   for (const member of Object.keys(c.moveAnimFiles)) if (!c.files.has(member)) out.push(['error', `the animation file ${member} is missing`])
   const usedAnims = new Set(Object.values(c.moveAnims).map((p) => p.file))
@@ -1051,7 +1076,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     if (v.length !== 6) throw new LabError('manifest: six display stats per costume')
     c.stats[k] = v.map((x) => num(x, 'a display stat', STAT_RANGE[0], STAT_RANGE[1], false, true)!)
   }
-  const gp = keys(st.gameplay ?? {}, [...Object.keys(GAMEPLAY), 'lift', 'wire_swing', 'flight', 'low_energy_stun', 'range_grab', ...WALL.map((w) => w.key)], 'stats.gameplay')
+  const gp = keys(st.gameplay ?? {}, [...Object.keys(GAMEPLAY), 'lift', 'wire_swing', 'flight', 'low_energy_stun', 'range_grab', 'glide', ...WALL.map((w) => w.key)], 'stats.gameplay')
   c.gameplay = {}
   for (const [k, [lo, hi, integer]] of Object.entries(GAMEPLAY)) {
     if (gp[k] !== null && gp[k] !== undefined) (c.gameplay as Record<string, number>)[k] = num(gp[k], k, lo, hi, true, integer)!
@@ -1071,6 +1096,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
   }
   if (gp.low_energy_stun !== null && gp.low_energy_stun !== undefined) c.gameplay.low_energy_stun = typed<boolean>(gp.low_energy_stun, 'boolean', 'low_energy_stun')
   for (const { key } of WALL) if (gp[key] !== null && gp[key] !== undefined && typed<boolean>(gp[key], 'boolean', key)) c.gameplay[key] = true
+  if (gp.glide !== null && gp.glide !== undefined && typed<boolean>(gp.glide, 'boolean', 'glide')) c.gameplay.glide = true
   const ui = keys(m.ui ?? {}, ['select', 'fade', 'strip_scale', 'ready_voice', 'banner'], 'ui')
   const sel = keys(ui.select ?? {}, [...POSES], 'ui.select')
   c.ui = {
@@ -1182,7 +1208,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     const move = MOVE_IDS.get(id)
     if (!move) throw new LabError(`manifest: unknown move ${JSON.stringify(id.slice(0, 40))} in move_anims`)
     if (!animatable(move)) throw new LabError(`manifest: move_anims.${id} plays on the opponent too, so it can't take an imported animation`)
-    if (c.moves[id]) throw new LabError(`manifest: move_anims names ${id}, which is taken from another base`)
+    if (c.moves[id] && !addedState(c, id)) throw new LabError(`manifest: move_anims names ${id}, which is taken from another base`)
     if (c.moveIdle.includes(id)) throw new LabError(`manifest: move_anims names ${id}, which plays the idle`)
     const a = keys(v, ['file', 'clip', 'states', 'timing', 'travel', 'shot'], `move_anims.${id}`)
     const file = str(a.file, `move_anims.${id}.file`, 80, ANIM_FILE)!

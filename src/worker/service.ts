@@ -580,7 +580,8 @@ export class Service {
       delete c.moveAnims[moveId]
       const clip = parseChoice(from)
       if (clip) {
-        delete c.moves[moveId]
+        // a state the base lacks keeps its donor: the clip plays over it
+        if (!imperfect.addedState(c, moveId)) delete c.moves[moveId]
         const data = c.files.get(clip.file)
         const states = data ? stateClips(move.states, clip.clip, this.clipFile(data).clips.map((x) => x.name)) : undefined
         c.moveAnims[moveId] = { ...clip, ...(states && { states }), ...(timing && { timing }), ...(travel && { travel }) }

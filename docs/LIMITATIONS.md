@@ -195,6 +195,7 @@ Moves that play a clip from a glTF file (`move_anims`, [`FORMAT.md`](FORMAT.md))
 - **A base's exported animations are large:** about 6 MB (2.5 MB compressed) in the `.imperfect` file once imported.
 - **Assign changed clips** finds a clip only if a body bone is more than 1 cm or 2° off, or a frame count differs; a smaller edit has to be picked on its move by hand.
 - **Facing is guessed.** A file whose clips face another way than its rest pose needs a turn (`move_anim_files`); the import guesses it in steps of 90° and can guess wrong.
+- **An added move's clip keeps the donor's events, sounds and timing** (gliding, wall climbing and running, the recoveries), though its hits can be timed from the clip. Its travel is the clip's.
 - **Hit timing is the base's, stretched,** unless timed from the clip: a hit lands where the base's does in the move, not where the clip's swing does.
 - **Timed hits are found by a heuristic,** right about 84% of the time against about 32% stretched. A step forward can pass for a kick; a body blow or shoulder charge has no strike to find; a move with more hits than the clip has strikes keeps the stretched timing for the rest.
 - **Travel is the base's or the clip's, not both.** A clip that steps on its own steps on top of the base's travel, and one that stands still slides; a short clip on a long lunge travels less (at most 1.5 times the base's pace). With the clip's own, chained attacks fall short of an opponent they knock back.
@@ -258,6 +259,17 @@ A base without `HugeReactFloorRecover` or `HugeReactWallRecover` given them (`mo
 - **Only the floor and wall recoveries are offered.** All flyers already have `HugeReactAirRecover`.
 
 The 20 knockback states missing from main.dol's state table (`fn_8008A8A4`), such as Wolverine's `HugeReactFloorRecover2` to `5`, are never played.
+
+## Gliding
+
+Flight turned into a glide (`glide`, [`FORMAT.md`](FORMAT.md)), for any base:
+
+- **Only from the air, going down.** L is also the super run and the wall run, so a jump or wall run with L held turns into a glide only at its top.
+- **The energy is flight's.** Gliding costs `energy_flight_min` per second and needs that much to start.
+- **A base that doesn't fly can't glide while carrying something.**
+- **The CPU may try to fly up** to an opponent above it, and gets no higher.
+- **Air attacks and the shot in flight are the donor's animations;** what they do stays the base's.
+- **The super air ranged attack flies on** at the glide's forward speed, where a flyer stops to fire. The other air attacks move as their animations do.
 
 ## Range grab
 

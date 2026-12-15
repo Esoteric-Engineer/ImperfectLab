@@ -788,7 +788,7 @@ export interface AirThrowCharacter {
 }
 
 export function airThrow(dol: Uint8Array, chars: AirThrowCharacter[]): Uint8Array {
-  return daredevil(dol, chars, [])
+  return moveHooks(dol, chars, [])
 }
 
 function airTable(chars: AirThrowCharacter[]): Uint8Array {
@@ -921,16 +921,34 @@ function returnTable(internals: string[]): Uint8Array {
   return table
 }
 
-// airthrow.s, shield.s and batonreturn.s, each followed by its table, in one text section
-export function daredevil(dol: Uint8Array, air: AirThrowCharacter[], shields: ShieldCharacter[], returns: string[] = []): Uint8Array {
+// glide.s: no table, the actor's +0x308 says who glides
+const GLIDE_CODE =
+  '9421fff07d8802a691810014807f00c8480002dd380000014182000838000000818100147d8803a6382100104e8000209421fff07d8802a6918100147ee3bb78480002ad3800000040820008801f004c818100147d8803a6382100104e8000209421fff07d8802a691810014' +
+  '7ee3bb784800027d4182001038000000901f0018901f0044818100147d8803a6382100107ee3bb784e800020c03700dc81940308558c03194d820020ec410828fc0110004c810020fc2010904e8000209421fff07d8802a6918100147e038378480002213800000040820008' +
+  '801f000c818100147d8803a6382100104e8000209421ffd07d8802a691810034906100082c0300004182008c7fc3f378480001e5418200807fc3f3783d80800d398cc5e07d8903a64e8004219061000c388100103d808006398c70507d8903a64e8004212c03000041820014' +
+  'c0210018ec410828fc011000418100348061000c81630198396b01d0a92b00007c634a14818b00047d8903a63d208049c029d1944e8004212c0300004182000c380000009001000880610008818100347d8803a638210030816100004e8000209421ffc07d8802a691810044' +
+  '90610008dbe10038480001354182010c806100083d80800d398cc5e07d8903a64e8004219061000c3d80800a398cb04c7d8903a64e8004212c030063408200dc806100083880000038a100103d80800d398cc1d47d8903a64e8004213d208049c049d178ec021028fc011000' +
+  '40810008fc201090fc01000040800008fc200090ffe008908061000c388000c93d80800b398c18847d8903a64e800421efff00728061000c388100203d808006398c70507d8903a64e8004212c030000418200488061000c3d80800b398c17507d8903a64e800421c0030000' +
+  'ec0007f2d0010020c0030004ec0007f2d00100248061000c388100203d808006398c5cb07d8903a64e800421cbe10038818100447d8803a6382100404e800020cbe1003880610008818100447d8803a6382100403d80800c398ce6387d8903a64e8004209421fff07d8802a6' +
+  '918100143d80800d398cc5e07d8903a64e8004212c0300004182000c8063030854630318818100147d8803a6382100102c0300004e800020'
+export const GLIDE_BIT = 0x80000
+// each site and the offset of its hook in GLIDE_CODE
+const GLIDE_HOOKS: [[number, string], number][] = [
+  [[0x800c16f8, '38000001'], 0x0], [[0x800d3508, '801f004c'], 0x30], [[0x800d3608, '7ee3bb78'], 0x60],
+  [[0x800d3810, 'c03700dc'], 0x98], [[0x800d4798, '801f000c'], 0xbc], [[0x800cbfd0, '81610000'], 0xec],
+  [[0x800d402c, '4bfea60d'], 0x1a4],
+]
+
+// airthrow.s, shield.s, batonreturn.s (each followed by its table) and glide.s in one text section
+export function moveHooks(dol: Uint8Array, air: AirThrowCharacter[], shields: ShieldCharacter[], returns: string[] = [], glide = false): Uint8Array {
   if (air.length > MAX_NEW) throw new LabError(`main.dol has room for ${MAX_NEW} characters' air throws, not ${air.length}`)
   if (shields.length > MAX_NEW) throw new LabError(`main.dol has room for ${MAX_NEW} characters' shield throws, not ${shields.length}`)
   if (returns.length > MAX_NEW) throw new LabError(`main.dol has room for ${MAX_NEW} characters' baton returns, not ${returns.length}`)
-  if (!air.length && !shields.length && !returns.length) throw new LabError('nothing to add for the Daredevil base')
+  if (!air.length && !shields.length && !returns.length && !glide) throw new LabError('no move hooks to add')
   const airPart = air.length ? concat([fromHex(AIR_THROW_CODE), airTable(air)]) : new Uint8Array(0)
   const shieldPart = shields.length ? concat([fromHex(SHIELD_CODE), shieldTable(shields)]) : new Uint8Array(0)
   const returnPart = returns.length ? concat([fromHex(RETURN_CODE), returnTable(returns)]) : new Uint8Array(0)
-  const [out, lo] = textSection(dol, concat([airPart, shieldPart, returnPart]))
+  const [out, lo] = textSection(dol, concat([airPart, shieldPart, returnPart, glide ? fromHex(GLIDE_CODE) : new Uint8Array(0)]))
   const hooks: [[number, string], number, boolean][] = []
   if (air.length) hooks.push([AIR_GATE_SITE, lo + AIR_GATE, true], [AIR_ELEV_SITE, lo + AIR_ELEV, true], [AIR_EVENT_SITE, lo + AIR_EVENT, false])
   const sh = lo + airPart.length
@@ -939,6 +957,8 @@ export function daredevil(dol: Uint8Array, air: AirThrowCharacter[], shields: Sh
       [SHIELD_DAMAGE_SITE, sh + SHIELD_DAMAGE, true], [SHIELD_PLAY_SITE, sh + SHIELD_PLAY, true], [SHIELD_HIT_SITE, sh + SHIELD_HIT, true])
   }
   if (returns.length) hooks.push([RETURN_SITE, sh + shieldPart.length, false])
+  const gl = sh + shieldPart.length + returnPart.length
+  if (glide) for (const [site, at] of GLIDE_HOOKS) hooks.push([site, gl + at, true])
   for (const [[site, old], to, link] of hooks) put(out, fileOffset(out, site), fromHex(old), word(branch(site, to, link)))
   if (shields.length) put(out, fileOffset(out, SHIELD_FREEZE[0]), fromHex(SHIELD_FREEZE[1]), fromHex(SHIELD_FREEZE[2]))
   return out

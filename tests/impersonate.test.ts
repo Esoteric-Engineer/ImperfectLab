@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CLASSES, CLIP_BONES, clipMap, impersonationData, nodeMap, statFields } from '../src/core/build/impersonate'
 import { boneMap, throwStates } from '../src/core/build/moves'
 import * as energy from '../src/core/build/energy'
-import { FIELDS } from '../src/core/build/tuning'
+import { FIELDS, GLIDE_FIELDS } from '../src/core/build/tuning'
 import { latin1, u32be } from '../src/core/bytes'
 import { LabError } from '../src/core/errors'
 import * as D from '../src/core/game/dol'
@@ -19,7 +19,7 @@ const nodeName = (body: string, i: number) => loadTable(body).nodes[String(i)]?.
 describe('impersonation tables', () => {
   it("takes every Stats page field and the cached regen ones as stats, and nothing a move fires", () => {
     const stats = statFields()
-    for (const f of Object.values(FIELDS)) expect(stats).toContain(f)
+    for (const [k, f] of Object.entries(FIELDS)) expect(stats.includes(f), k).toBe(!(k in GLIDE_FIELDS))
     for (const f of [134, 138, 43, 44, energy.CHARGE, 217]) expect(stats).toContain(f)
     for (const f of [90, 91, 92, 93, 168]) expect(stats).not.toContain(f)
     expect(stats.every((f) => f < 256)).toBe(true)

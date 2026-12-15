@@ -417,6 +417,42 @@ describe.skipIf(!ISO)('retargeting a clip', () => {
     expect(Object.keys(t.hitBones).sort()).toEqual(['left_arm', 'left_leg', 'right_arm', 'right_leg'])
   })
 
+  it("plays a clip over a flight move added from a donor, which keeps the donor's events", () => {
+    const src = gameSource()
+    const base = new R.BaseCharacter(src, 'wolverine')
+    const c = imperfect.newCharacter()
+    c.internalName = 'Synth'
+    c.base = 'wolverine'
+    c.glb = makeGlb()
+    c.materials = [imperfect.newMaterial(0, 'skin', true, '', [64, 64])]
+    const auto = mapping.autoMap(new Model(c.glb), Skeleton.ofBase(base))
+    c.mapping = auto.mapping
+    c.overrides = auto.overrides
+    c.files = new Map([['animations/hero.glb', animGlb(clipGlb())]])
+    c.gameplay = { glide: true }
+    c.moves = { FlyDown: 'magneto' }
+    c.moveAnims = { FlyDown: { file: 'animations/hero.glb', clip: 'bend' } }
+    const errors = () => imperfect.problems(c).filter(([k]) => k === 'error').map(([, t]) => t)
+    expect(errors()).toEqual([])
+    const flyDown = moves.MOVE_IDS.get('FlyDown')!
+    const mf = moves.motionFiles(src, base, c.internalName, c.moves, undefined, {}, null, {}, null, 1, [], null, false, null, null, animsOf(c, new Model(c.glb)))
+    const played = moves.played(src, mf, c.internalName, flyDown)
+    expect(played.length).toBeGreaterThan(0)
+    const fps = moves.motionFps(played[0].opts)
+    expect(played.every((p) => p.rec.length === Math.round(fps / 3))).toBe(true)
+    expect(mf.notes).toContain("moves: Fly down from Magneto, played with an imported clip (Magneto's events and timing)")
+    expect(mf.notes.some((n) => n.startsWith('moves: Fly down plays bend'))).toBe(true)
+    const donor = moves.played(src, moves.motionFiles(src, base, c.internalName, c.moves), c.internalName, flyDown)[0].rec
+    expect(played[0].rec.events.map(([, t, k, v]) => [t, k, v])).toEqual(donor.events.map(([, t, k, v]) => [t, k, v]))
+    const back = imperfect.load(imperfect.save(c))
+    expect([back.moves, back.moveAnims]).toEqual([c.moves, c.moveAnims])
+    delete c.moves.FlyDown
+    expect(errors().some((t) => t.includes('needs a move to play over'))).toBe(true)
+    c.base = 'storm'
+    c.moves = { FlyDown: 'magneto' }
+    expect(errors().some((t) => t.includes('plays an imported animation and another one'))).toBe(true)
+  })
+
   it('launches the shot when set, and says when it was', () => {
     const src = gameSource()
     const base = new R.BaseCharacter(src, 'johnnyohm')
