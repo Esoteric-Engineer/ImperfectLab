@@ -3,11 +3,13 @@ import { animChoice, clipList, parseChoice, stateClips, type Timing, type Travel
 import type { Changes } from '../../core/build/moveexport'
 import { addOptions, animatable, animations, CATEGORIES, GLIDE, hasHits, shotAt, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, RECOVER, UNPLAYED, WALL_JUMPS } from '../../core/build/moves'
 import * as basemoves from '../../core/build/basemoves'
+import * as projectileswap from '../../core/build/projectileswap'
+import { clubTip, giveProjectile, launchable, launchMoves, rangedAdded, shooters, takeShots } from '../projectiles'
 import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
 import { formatG } from '../../core/format'
 import { keys, label } from '../../core/game/roster'
-import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHolster, FLYERS, GAMEPLAY, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, type MoveEffect, type NoThrow, PICKUP_BASES, shieldThrows, type ShieldReturn, STUN_BASES, THROW_REACH, throwReachName, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
+import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHolster, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, type MoveEffect, NO_SHOTS, type NoThrow, PICKUP_BASES, shieldThrows, type ShieldReturn, STUN_BASES, THROW_REACH, throwReachName, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
 import type { BoneLine, MeshData } from '../../core/preview'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { MovePreviewDialog } from '../components/MovePreviewDialog'
@@ -52,7 +54,7 @@ export function MovesPage() {
   }
   const mine = cat?.[c.base]
   const cross = mine ? Object.entries(c.moves).filter(([, from]) => cat![from] && cat![from].body !== mine.body).map(([id]) => id) : []
-  const added = new Set(cat && mine ? [...wallRows(cat).map((r) => r.id), ...(c.baseMoves.range_grab ? RANGE_GRAB : []), ...(c.gameplay.low_energy_stun ? LOW_ENERGY_STUN : []), ...recoverAdded(cat), ...(c.gameplay.glide ? glideAdded(cat) : [])] : [])
+  const added = new Set(cat && mine ? [...wallRows(cat).map((r) => r.id), ...(c.baseMoves.range_grab ? RANGE_GRAB : []), ...(c.gameplay.low_energy_stun ? LOW_ENERGY_STUN : []), ...recoverAdded(cat), ...(c.gameplay.glide ? glideAdded(cat) : []), ...(givesShot(c) ? rangedAdded(cat).map((m) => m.id) : [])] : [])
   const swapped = Object.keys(c.moves).filter((id) => !added.has(id)).length + c.moveIdle.length + Object.keys(c.moveAnims).filter((id) => !added.has(id)).length
   const held = c.baseMoves.holster !== undefined
   const ownMoves = (BASE_MOVES[c.base] ?? []).length > 0
@@ -101,6 +103,7 @@ export function MovesPage() {
       {mine && WALL.some((w) => !w.bases.includes(c.base)) && <WallMoves cat={cat!} />}
       {mine && recoverAdded(cat!).length > 0 && <KnockdownRecovery cat={cat!} />}
       {mine && <Gliding cat={cat!} />}
+      {mine && NO_SHOTS.includes(c.base) && <ProjectileMoves cat={cat!} />}
       {mine && <GrabRange cat={cat!} />}
       {mine && <LowEnergyStun cat={cat!} />}
       {mine && PICKUP_BASES.includes(c.base) && <RangeGrab cat={cat!} />}
@@ -111,7 +114,7 @@ export function MovesPage() {
   )
 }
 
-function MoveRow({ cat, move }: { cat: Catalog; move: Move }) {
+function MoveRow({ cat, move, shotCell }: { cat: Catalog; move: Move; shotCell?: boolean }) {
   const c = store.character
   const own = animations(cat, c.base, move)!
   const opts = options(cat, c.base, move)
@@ -127,6 +130,8 @@ function MoveRow({ cat, move }: { cat: Catalog; move: Move }) {
   const hits = hasHits(cat, c.base, move)
   const travels = store.moveTravels()?.has(move.id) ?? false
   const baseShot = shotAt(cat, c.base, move)
+  const given = baseShot === null && givesShot(c) && launchable(cat, move)
+  const shotFrom = baseShot ?? (given ? 0.5 : null)
   const seconds = clip && files.find(([m]) => m === clip.file)?.[2].find((x) => x.name === clip.clip)?.seconds
   // imported clips are listed only while the list is in use: every row listing them all is slow to draw
   const [listed, setListed] = useState(false)
@@ -217,15 +222,15 @@ function MoveRow({ cat, move }: { cat: Catalog; move: Move }) {
             <option value="">Travel: the clip's</option>
           </select>
         )}
-        {clip && baseShot !== null && seconds !== undefined && (
+        {clip && shotFrom !== null && seconds !== undefined && (
           <div className="shot-at">
             <select value={clip.shot === undefined ? '' : 'at'} title="When the move's shot launches, in seconds from the clip's start"
               onChange={(e) => {
-                if (e.target.value === 'at') clip.shot = Math.round(baseShot * seconds * 100) / 100
+                if (e.target.value === 'at') clip.shot = Math.round(shotFrom * seconds * 100) / 100
                 else delete clip.shot
                 store.touch('character')
               }}>
-              <option value="">Shot: {label(c.base)}'s timing (about {formatG(Math.round(baseShot * seconds * 100) / 100)} s)</option>
+              <option value="">{baseShot !== null ? `Shot: ${label(c.base)}'s timing (about ${formatG(Math.round(baseShot * seconds * 100) / 100)} s)` : 'Shot: none'}</option>
               <option value="at">Shot at a set time</option>
             </select>
             {clip.shot !== undefined && (
@@ -235,6 +240,7 @@ function MoveRow({ cat, move }: { cat: Catalog; move: Move }) {
         )}
       </td>
       {c.baseMoves.holster && <td><InHand move={move} /></td>}
+      {shotCell && <td>{(clip ? clip.shot !== undefined : shotAt(cat, picked ?? c.base, move) !== null) ? 'Yes' : 'No'}</td>}
     </tr>
   )
 }
@@ -1238,6 +1244,55 @@ function Gliding({ cat }: { cat: Catalog }) {
               </table>
             </>
           )}
+        </>
+      )}
+    </ToggleCard>
+  )
+}
+
+function ProjectileMoves({ cat }: { cat: Catalog }) {
+  const c = store.character, p = c.projectile
+  const ids = launchMoves(cat), added = rangedAdded(cat)
+  const froms = shooters(cat)
+  const picked = new Set([...ids, ...added].flatMap((m) => c.moves[m.id] ?? []))
+  const fires = ids.filter((m) => (c.moveAnims[m.id] ? c.moveAnims[m.id].shot !== undefined : shotAt(cat, c.moves[m.id] ?? c.base, m) !== null)).length
+    + added.filter((m) => c.moves[m.id]).length
+  return (
+    <ToggleCard title="Projectile moves" checked={p.on} onChange={(v) => {
+      giveProjectile(cat, v)
+      store.touch('character')
+    }} note={<>
+      {label(c.base)} has no projectile of its own. Ticked, it launches {projectileswap.labelOf(p)} from the moves below; the projectile, its color and where it leaves from are set on the Projectiles page.
+      {c.base === 'daredevil' && <><br />{clubTip(`${label(c.base)}-specific moves below`)}</>}
+    </>}>
+      {p.on && (
+        <>
+          <Note>
+            Each move launches the projectile when it's taken from a character whose version shoots, or plays an imported clip with a shot time. {fires} of {ids.length + added.length} do.
+          </Note>
+          <div className="row">
+            <label>Take all from</label>
+            <select value={picked.size === 1 ? [...picked][0] : ''} onChange={(e) => {
+              if (!e.target.value) return
+              takeShots(cat, e.target.value, false)
+              store.touch('character')
+            }}>
+              {picked.size !== 1 && <option value="">{picked.size ? '(mixed)' : '(choose)'}</option>}
+              {froms.map((k) => <option key={k} value={k}>{label(k)}{cat[k].body !== cat[c.base].body ? ` (${cat[k].body}, approximate)` : ''}</option>)}
+            </select>
+          </div>
+          {added.length > 0 && (
+            <>
+              <table className="gameplay grid fixed">
+                <thead><tr><th className="c-move">Action</th><th>Taken from</th><th className="c-fx">Effects</th></tr></thead>
+                <tbody>{added.map((m) => <AddedRow key={m.id} cat={cat} move={m} required={false} />)}</tbody>
+              </table>
+            </>
+          )}
+          <table className="gameplay grid fixed">
+            <thead><tr><th className="c-move">Move</th><th className="c-anim">{label(c.base)}'s animation</th><th>Taken from</th><th className="c-fx">Effects</th>{c.baseMoves.holster && <th className="c-held">Prop in hand?</th>}<th className="c-held">Shoots?</th></tr></thead>
+            <tbody>{ids.map((m) => <MoveRow key={m.id} cat={cat} move={m} shotCell />)}</tbody>
+          </table>
         </>
       )}
     </ToggleCard>

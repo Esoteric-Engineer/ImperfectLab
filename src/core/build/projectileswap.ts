@@ -7,7 +7,7 @@ import type { GameSource } from '../game/source'
 import * as nfxtool from '../mnroi/nfxtool'
 import * as ngmtool from '../mnroi/ngmtool'
 import type * as nottool from '../mnroi/nottool'
-import type { Skeleton } from '../model/skeleton'
+import { Skeleton } from '../model/skeleton'
 import { PROJECTILE_LEAD, type Projectile } from '../package/imperfect'
 import { type Effects, hexAlpha, recolor, spawnedBy } from './effects'
 import { attachment, GREY_BUNDLE } from './flames'
@@ -55,6 +55,29 @@ export interface Shot {
   templates: nottool.Template[]
   borrow: [string, string][][]
   models: ngmtool.Model[][]
+  given: boolean
+  ends: EndMarker[]
+}
+
+// nfx endmarker/endmarker_id, placed as on the donor's model
+export interface EndMarker {
+  kind: number
+  index: number
+  role: string
+  mat: number[]
+}
+
+function endsOf(fx: Effects, roots: string[]): [number, number][] {
+  const out = new Map<string, [number, number]>()
+  for (const b of fx.tree(roots)) {
+    const t = b.lines.slice(1).map(nfxtool.tokens)
+    const kind = t.find((x) => x[0]?.toLowerCase() === 'endmarker')
+    if (!kind) continue
+    const id = t.find((x) => x[0]?.toLowerCase() === 'endmarker_id')
+    const pair: [number, number] = [Number(kind[1]), id ? Number(id[1]) : 0]
+    out.set(pair.join(), pair)
+  }
+  return [...out.values()]
 }
 
 const textureNames = (src: GameSource, bundle: string) =>
@@ -103,8 +126,10 @@ export function build(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Pr
   const template = templateOf(p)
   if (!T.has(template)) throw new LabError(`Global.not has no ${template}`)
   const tun = new tuning.Tuning(src, base)
-  const fields = FIELDS.filter((_, i) => filled(tun)[i])
-  if (!fields.length) throw new LabError(`${base.label} launches no projectiles to replace`)
+  const has = filled(tun)
+  const given = !has.some(Boolean)
+  // any pick a copied move carries launches the shot
+  const fields = given ? FIELDS : FIELDS.filter((_, i) => has[i])
   const spawned = spawnedOf(T, fx, template)
   const own = templates.chain(T, template).map((t) => t.name.toLowerCase())
   const all = templates.chains(T, [template, ...spawned])
@@ -164,7 +189,29 @@ export function build(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Pr
       return [from, m]
     })
   })
-  return { donor, label: labelOf(p), fields, values, templates: out, borrow, models }
+  const donorModel = ngmtool.read(donor.bundleFiles()[0])[1][0]
+  const donorSk = new Skeleton(donorModel, donor.body)
+  const ends = endsOf(fx, effectRoots(fx, out)).flatMap(([kind, index]): EndMarker[] => {
+    const a = donorModel.attachments.find(([, k, i]) => k === kind && i === index)
+    const role = a && donorSk.nodes[a[0]]?.role
+    return a && role ? [{ kind, index, role, mat: [...a[3]] }] : []
+  })
+  return { donor, label: labelOf(p), fields, values, templates: out, borrow, models, given, ends }
+}
+
+export function endMarkers(render: ngmtool.Model, sk: Skeleton, shot: Shot): [EndMarker[], string[]] {
+  const placed: EndMarker[] = [], missing: string[] = []
+  for (const e of shot.ends) {
+    if (render.attachments.some(([, k, i]) => k === e.kind && i === e.index)) continue
+    const node = sk.node(e.role)
+    if (node === undefined) {
+      missing.push(e.role)
+      continue
+    }
+    render.attachments.push([node, e.kind, e.index, e.mat])
+    placed.push(e)
+  }
+  return [placed, missing]
 }
 
 // How far ahead of the eyes the head's spot is put to hide the shot's first-frame tail (PROJECTILE_LEAD).

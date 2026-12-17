@@ -23,7 +23,7 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, FLYERS, glides, shieldThrows, throwReturns, type Character, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraSet, FLYERS, givesShot, glides, shieldThrows, throwReturns, type Character, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
 import * as cutscenes from './cutscenes'
 import * as damage from './damage'
 import * as effects from './effects'
@@ -383,6 +383,11 @@ export class Builder {
         if (!alt && missing.length) this.note(`aura: ${base.label} has no ${missing.join(', ')} bone, so ${set.label} effects there have no marker`)
       }
       if (boneShots(c)) projectileswap.marker(render, sk, c.projectile)
+      if (this.shot) {
+        const [placed, missing] = projectileswap.endMarkers(render, sk, this.shot)
+        if (!alt && placed.length) this.note(`projectile: its beams end on ${placed.map((e) => `the ${e.role} bone`).join(' and ')}, as on ${this.shot.donor.label}, where ${base.label}'s model had no marker for them`)
+        if (!alt && missing.length) this.note(`projectile: ${base.label} has no ${missing.join(', ')} bone, so the beams that end there start at the feet`)
+      }
       const shieldModels: ngmtool.Model[] = []
       if (shieldThrows(c)) {
         const bone = shieldBone(c), prop = shield.propTris(copy, bone)
@@ -499,7 +504,7 @@ export class Builder {
       const colors = c.projectile.color.toUpperCase() === c.projectile.alt_color.toUpperCase() ? c.projectile.color : `${c.projectile.color} and ${c.projectile.alt_color}`
       const borrowed = [...new Set(shot.borrow.flat().map(([b, t]) => `${t} (${b})`))]
       const copied = [...new Set(shot.models.flat().map((m) => m.name))]
-      this.note(`projectile: ${shot.label} tinted ${colors} in place of ${this.base.label}'s, in tuning field${shot.fields.length === 1 ? '' : 's'} ${shot.fields.join(', ')}, from ${boneShots(c) ? `the ${c.projectile.bone} bone at (${c.projectile.position.map((v) => formatG(v)).join(', ')})` : `${this.base.label}'s own launch points`}${borrowed.length ? `; textures ${borrowed.join(', ')} borrowed` : ''}${copied.length ? `; ${copied.join(', ')} copied from ${shot.donor.label}'s models` : ''}`)
+      this.note(`projectile: ${shot.label} tinted ${colors} ${shot.given ? `as ${this.base.label}'s projectile (it had none)` : `in place of ${this.base.label}'s`}, in tuning field${shot.fields.length === 1 ? '' : 's'} ${shot.fields.join(', ')}, from ${boneShots(c) ? `the ${c.projectile.bone} bone at (${c.projectile.position.map((v) => formatG(v)).join(', ')})` : `${this.base.label}'s own launch points`}${borrowed.length ? `; textures ${borrowed.join(', ')} borrowed` : ''}${copied.length ? `; ${copied.join(', ')} copied from ${shot.donor.label}'s models` : ''}`)
     }
     if (shielded) {
       const how = c.baseMoves.shield_throw!.return
@@ -713,7 +718,7 @@ export class Builder {
       const out = effectsets.withEvents(set, state, rec, this.setKs, borrowed)
       return shots && !borrowed && moves.shoots(state) ? effectsets.handShot(out, shots, !boneShots(c)) : out
     } : null
-    const m = moves.motionFiles(this.src, this.base, c.internalName, c.moves, thrown, c.moveEffects, this.moveFx, c.moveReach, fx, c.size, c.moveIdle, this.onBack(), throwsDamage(c), shooter, boneShots(c) ? projectiles.LAUNCH_INDEX : null, anims, noShots(c), noThrow(c), airThrowPlan(c), this.gripProp(), shieldThrows(c), fxEvents)
+    const m = moves.motionFiles(this.src, this.base, c.internalName, c.moves, thrown, c.moveEffects, this.moveFx, c.moveReach, fx, c.size, c.moveIdle, this.onBack(), throwsDamage(c), shooter, boneShots(c) ? projectiles.LAUNCH_INDEX : null, anims, noShots(c), noThrow(c), airThrowPlan(c), this.gripProp(), shieldThrows(c), fxEvents, null, givesShot(c))
     if (shooter) this.r.gun = this.gunEntry(shooter)
     for (const [k, v] of m.files) this.r.adds.set(k, v)
     if (thrown !== undefined) this.note(`baton throw: reaches ${thrown} m (${this.base.label}'s about 8)`)
@@ -751,7 +756,7 @@ export class Builder {
     if (gp.glide) on |= D.GLIDE_BIT | (FLYERS.includes(c.base) ? 0 : FLY_UNCARRIED)
     if (c.baseMoves.range_grab) on |= RANGE_GRAB_BIT
     if (stretchReturns(c)) on |= reach.RETURN_ABILITY
-    if (shieldThrows(c)) on |= shield.RANGED_ABILITY
+    if (shieldThrows(c) || (givesShot(c) && moves.RANGED.some((id) => c.moves[id]))) on |= shield.RANGED_ABILITY
     const mode = c.aura.mode === 'swap' ? 'swap' : 'base'
     this.r.sets.set('Misc/Global.not', templates.build(this.src.entry('Misc/Global.not'), this.base, c.internalName, mode, effect1, description,
       on || off ? [on, off] : null, gp.health ?? null, extra, motionSet, (c.baseMoves.throw_cable ?? true) && c.flames.base_effect && !this.eyesReplace, effect2, c.size,

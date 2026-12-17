@@ -607,7 +607,7 @@ export class Service {
     }
     const animFiles = [...new Set(Object.values(c.moveAnims).map((p) => p.file))].map((f) => [f, c.files.has(f) ? this.clipKey(c.files.get(f)!) : null])
     const reworked = move.states.map((st) => st.toLowerCase())
-    const key = JSON.stringify([reworked, c.base, c.internalName, c.moves, c.moveIdle, c.moveReach, c.moveAnims, c.moveAnimFiles, animFiles, c.size, c.baseMoves, imperfect.gunOf(c), c.projectile.remove, c.projectile.melee, [...c.mapping], [...c.overrides], c.fit, c.materials])
+    const key = JSON.stringify([reworked, c.base, c.internalName, c.moves, c.moveIdle, c.moveReach, c.moveAnims, c.moveAnimFiles, animFiles, c.size, c.baseMoves, imperfect.gunOf(c), c.projectile.remove, c.projectile.melee, imperfect.givesShot(c), [...c.mapping], [...c.overrides], c.fit, c.materials])
     if (this.motionModel !== this.model) {
       this.motionCache.clear()
       this.motionModel = this.model
@@ -621,7 +621,7 @@ export class Service {
       const fx = Object.keys(c.moveReach).length ? new effects.Effects(src.entry('Misc/game.nfx')) : null
       try {
         const anims = animsOf(c, this.model, (d) => this.clipFile(d))
-        mf = moves.motionFiles(src, base, c.internalName, c.moves, c.baseMoves.throw_reach, {}, null, c.moveReach, fx, c.size, c.moveIdle, onBackPlan(c, center, grip), false, shooter, null, anims, noShots(c), null, airThrowPlan(c), grip, false, null, new Set(reworked))
+        mf = moves.motionFiles(src, base, c.internalName, c.moves, c.baseMoves.throw_reach, {}, null, c.moveReach, fx, c.size, c.moveIdle, onBackPlan(c, center, grip), false, shooter, null, anims, noShots(c), null, airThrowPlan(c), grip, false, null, new Set(reworked), imperfect.givesShot(c))
       } catch (e) {
         if (!(e instanceof LabError)) throw e
         return e.message

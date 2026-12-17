@@ -8,7 +8,7 @@ import * as nfxtool from '../mnroi/nfxtool'
 import { Model } from '../model/glb'
 import * as mapping from '../model/mapping'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, glides, throwReturns, type Character, gunOf, hasCutscenes, NO_SHOTS, problems as characterProblems, type Problem } from '../package/imperfect'
+import { airThrows, auraSet, glides, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
 import * as effects from './effects'
 import * as effectsets from './effectsets'
 import { impersonationData } from './impersonate'
@@ -48,7 +48,7 @@ export function batchTints(source: GameSource, chars: Batch, target: BuildTarget
   const tries = rounds(asked)
   if (tries[tries.length - 1].includes(effects.SET_LEVEL)) tries.push(...rounds(tries[tries.length - 1]).slice(1))
   const lines = (fx: effects.Effects) => chars.forEach((c, i) => {
-    if (c.projectile.on && !NO_SHOTS.includes(c.base)) projectileswap.build(source, bases[i], fx, c.projectile, `x${i}`, templates.namer(bases[i].t, `x${i}`))
+    if (c.projectile.on) projectileswap.build(source, bases[i], fx, c.projectile, `x${i}`, templates.namer(bases[i].t, `x${i}`))
     if (c.zButton?.laser) laser.build(fx, c.zButton.laser, `x${i}`)
     if (c.moveLines.color === null && c.moveLines.alt_color === null) return
     const prefixes: [string, string] = [`x${i}f`, `x${i}a`]

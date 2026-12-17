@@ -8,6 +8,7 @@ export const FIRE = 0x04
 export const SPAWN = 0x4f
 export const SPAWN_KIND = 21
 export const LAUNCH_INDEX = 4
+export const HAND_INDEX = 1
 export const FIELDS = [90, 91, 92, 93]
 
 const index = (k: number) => Math.min(Math.max(k - 1, 0), FIELDS.length - 1)
@@ -60,6 +61,12 @@ export function retime(rec: ngbtool.Record, frame: number): ngbtool.Record {
     if ((e[1] === PICK || e[1] === SPAWN) && e[0] <= first) return [Math.min(e[0], to), e[1], e[2], e[3]]
     return e
   })
+  return { ...rec, events: events.sort((a, b) => a[0] - b[0]) }
+}
+
+export function addShot(rec: ngbtool.Record, frame: number, spawn: number): ngbtool.Record {
+  const at = Math.min(Math.max(Math.round(frame), 0), rec.length)
+  const events: ngbtool.Event[] = [...rec.events, [at, SPAWN, spawn, 0], [at, FIRE, 0, 0]]
   return { ...rec, events: events.sort((a, b) => a[0] - b[0]) }
 }
 

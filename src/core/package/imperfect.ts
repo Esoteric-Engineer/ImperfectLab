@@ -12,7 +12,7 @@ import { CLUB_MOVES, defaultDrawn } from '../build/holster'
 import { type DamageKey, KEYS as DAMAGE_KEYS } from '../build/damage'
 import { COSTS, type EnergyKey, FALLBACK, RECHARGE, type RechargeKey } from '../build/energy'
 import { BULLETS as GUN_BULLETS, DAMAGE as GUN_DAMAGE, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
-import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RECOVER, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
+import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RANGED, RECOVER, SHOT_STATES, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
 import { type ClipInfo, clipList } from '../build/moveanim'
 import { DISTANCE, JUMP_DISTANCE, JUMPS, type Limb, LIMBS, PULLS } from '../build/reach'
 import { envMap, type Finish, FINISH_STRENGTH } from '../build/shaders'
@@ -275,6 +275,11 @@ export interface Projectile {
 }
 
 export const NO_SHOTS = ['wolverine', 'paradox', 'daredevil', 'aftershock']
+export const givesShot = (c: Character): boolean => c.projectile.on && NO_SHOTS.includes(c.base)
+const launches = (c: Character): boolean => {
+  const fires = (id: string) => Boolean(MOVE_IDS.get(id)?.states.some((st) => SHOT_STATES.includes(st)))
+  return Object.entries(c.moves).some(([id, from]) => !NO_SHOTS.includes(from) && fires(id)) || Object.entries(c.moveAnims).some(([id, a]) => a.shot !== undefined && fires(id))
+}
 
 export const MOVE_EFFECTS = ['theirs', 'none'] as const
 export type MoveEffect = (typeof MOVE_EFFECTS)[number]
@@ -563,6 +568,7 @@ export const throwReturns = (c: Character) => Boolean(c.baseMoves.throw_return)
 export const glides = (c: Character) => Boolean(c.gameplay.glide)
 export function addedState(c: Character, id: string): boolean {
   if (GLIDE.includes(id)) return glides(c) && !FLYERS.includes(c.base)
+  if (RANGED.includes(id) && NO_SHOTS.includes(c.base)) return c.projectile.on
   const wall = WALL.find((w) => w.states.includes(id))
   if (wall) return !wall.bases.includes(c.base)
   if (LOW_ENERGY_STUN.includes(id)) return !STUN_BASES.includes(c.base)
@@ -670,7 +676,8 @@ export function problems(c: Character): Problem[] {
       out.push(['warning', 'wall jump animations are picked but neither wall climbing nor wall running is on, so they never play'])
     }
   }
-  if (c.projectile.on && NO_SHOTS.includes(c.base)) out.push(['error', `${BASES[c.base][0]} launches no projectiles to replace: untick the projectile on the Projectiles page`])
+  if (givesShot(c) && c.base !== 'daredevil' && !launches(c)) out.push(['warning', 'the projectile has no move to launch it: pick some under Projectile moves on the Moves page'])
+  if (NO_SHOTS.includes(c.base) && !c.projectile.on && RANGED.some((id) => c.moves[id])) out.push(['warning', 'a super ranged attack is picked but the character has no projectile, so it never plays'])
   if (c.projectile.remove && NO_SHOTS.includes(c.base)) out.push(['error', `${BASES[c.base][0]} launches no projectiles to remove: untick the removal on the Projectiles page`])
   if (c.projectile.on && c.projectile.remove) out.push(['error', 'projectiles are both replaced and removed: untick one on the Projectiles page'])
   if (c.baseMoves.range_grab) {

@@ -727,13 +727,17 @@ export interface NoShots {
 // Ground moves that may play Attack far once their shot is gone.
 export const MELEE_SWAP = ['SuperAttack1', 'SuperAttack2', 'SuperAttack3', 'SuperAttack4', 'SuperAttackFar', 'SuperAttackStomp', 'SuperLowAttack',
   'SuperRiseAttack', 'RangedAttack', 'SuperRangedAttack', 'DodgeExitSuperAttack']
+export const RANGED = ['SuperRangedAttack']
+// States some shooter launches a shot from.
+export const SHOT_STATES = [...MELEE_SWAP, 'SuperJumpAttack', 'SuperJumpAttackDesc', 'SuperJumpAttackDescLand', 'SuperSwingAttack', 'SuperWireAttack',
+  'SuperAirRangedAttack', 'WallClimbRangedAttack', 'SuperWallAttackStart', 'SuperWallAttackEnd']
 
 export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: string, moves: Record<string, string>, throwReach?: number,
   choice: Record<string, MoveEffect> = {}, plan: EffectPlan | null = null, stretches: Record<string, MoveReach> = {}, fx: Effects | null = null,
   size = 1, idle: string[] = [], onBack: holster.Plan | null = null, throwDamage = false, shooter: gun.Plan | null = null,
   spawn: number | null = null, anims: MoveAnims | null = null, noShots: NoShots | null = null, noThrow: NoShots | null = null, airThrow: AirThrow | null = null,
   grip: holster.Prop | null = null, shield = false, fxEvents: ((state: string, rec: ngbtool.Record, borrowed: boolean) => ngbtool.Record) | null = null,
-  reworked: Set<string> | null = null): MotionFiles {
+  reworked: Set<string> | null = null, given = false): MotionFiles {
   const set = motionSetOf(base), stem = stemOf(set), name = internal.toLowerCase()
   const own = nmstool.parse(src.entry(`Motions/${set}`))
   const bundles = loadBundles(src, stem)
@@ -822,7 +826,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       notes.push(`air throw: the super jump attack throws the club${reach !== undefined ? ` ${formatG(reach)} m` : ''}, at the nearest opponent`)
     }
   }
-  const shots = Object.keys(moves).length ? projectiles.filled(new tuning.Tuning(src, base)) : []
+  const shots = given ? projectiles.FIELDS.map(() => true) : Object.keys(moves).length ? projectiles.filled(new tuning.Tuning(src, base)) : []
   for (const [id, from] of Object.entries(moves)) {
     const move = MOVE_IDS.get(id)
     if (!move) throw new LabError(`there is no move ${id}`)
@@ -850,7 +854,8 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
           return rec
         }
         const out = projectiles.repick(rec, to)
-        if (out !== rec) shot = `; launches ${base.label}'s projectile`
+        if (given) shot = '; launches the projectile'
+        else if (out !== rec) shot = `; launches ${base.label}'s projectile`
         return out
       }
       const found = SLOTS.flatMap((slot): [string, ngbtool.Record, ngbtool.Record][] => {
@@ -908,7 +913,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       let length = 0, stretch = 1, held = ''
       let timed: Retimed | null | undefined
       let traveled: Retarget['traveled'] | undefined
-      let shotWas: number | null = null
+      let shotWas: number | null = null, added = false
       for (const state of move.states) {
         const m = now.get(state.toLowerCase())
         if (!m) continue
@@ -926,6 +931,9 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
           if (fired !== null) {
             shotWas ??= fired / fps
             made = projectiles.retime(made, pick.shot! * fps)
+          } else if (given && pick.shot !== undefined && shoots(state)) {
+            made = projectiles.addShot(made, pick.shot * fps, spawn ?? projectiles.HAND_INDEX)
+            added = true
           }
           if (timed === undefined) timed = rt.timed
           if (traveled === undefined) traveled = rt.traveled
@@ -960,7 +968,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       const cues = `${base.label}'s timing cues ${stretch === 1 ? 'kept' : `stretched ×${formatG(Math.round(stretch * 100) / 100)}`}`
       const travel = traveled ? `; travels ${formatG(Math.round(traveled.distance * 100) / 100)} m as ${base.label}'s does${traveled.shortened ? ', shortened to keep pace with the shorter clip' : ''}` : ''
       const clips = [...new Set(move.states.filter((s) => now.has(s.toLowerCase())).map((s) => pick.states?.[s] ?? pick.clip))].join(' / ')
-      const shot = pick.shot === undefined ? '' : shotWas === null ? '; launches nothing, so its shot time is unused'
+      const shot = pick.shot === undefined ? '' : added ? `; shot at ${formatG(pick.shot)} s (added)` : shotWas === null ? '; launches nothing, so its shot time is unused'
         : `; shot at ${formatG(pick.shot)} s (was ${formatG(Math.round(shotWas * 100) / 100)} s)`
       notes.push(`moves: ${move.label} plays ${clips} (${length} frames; ${pick.timing !== 'clip' ? cues : timed ? hitsText(timed) : `no hits to time from the clip, so ${cues}`}${held}${travel}${shot})`)
     }

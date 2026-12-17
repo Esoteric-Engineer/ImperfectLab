@@ -159,8 +159,8 @@ Optional; left out when off. Iron Man's eye glow on two eye markers on the head 
 - `position` (default `[0.033, 0.129, 0.046]`): meters from the head bone. X (0-0.3) is each eye's distance from the middle; Y (forward) and Z (up) are -0.3-0.3.
 
 ### `projectile`
-Optional; left out when off. Another base's shot, recolored, in place of the shots the character's moves launch ([`LIMITATIONS.md`](LIMITATIONS.md#projectile-swap)). Refused on a base none of whose moves shoot (`wolverine paradox daredevil aftershock`).
-- `base` (default `ironman`): whose shot. Only `ironman` so far.
+Optional; left out when off. Another base's shot, recolored, in place of the shots the character's moves launch ([`LIMITATIONS.md`](LIMITATIONS.md#projectile-swap)). A base with none (`wolverine paradox daredevil aftershock`) is given it instead, launched by the moves changed on the Moves page ([`LIMITATIONS.md`](LIMITATIONS.md#given-projectile)).
+- `base` (default `ironman`): whose shot: `thing elektra johnnyohm spiderman storm venom heatwave humantorch ironman megalith magneto biohazard defcon roekel`.
 - `color`, `alt_color` (default `#FF2000`): `#RRGGBB` or `#RRGGBBAA`; fully transparent hides the shot, which still hits.
 - `from` (default `bone`): `own` (the base's own launch point) or `bone`.
 - `bone` (default `head`; left out when `from` is `own`): `pelvis spine chest neck head`, or `R.` or `L.` followed by `clavicle upper_arm upper_twist forearm forearm_twist hand thigh calf foot toe`.
@@ -249,11 +249,12 @@ Moves taken from other bases: move id -> the base (not the character's own) whos
 With `stats.gameplay.wall_climb` or `wall_run`, `moves` also adds states the base has none of. `wall_climb` requires `WallClimbUp`, `WallClimbDown`, `WallClimbLeft`, `WallClimbRight` and `WallClimbStand`, `wall_run` requires `WallRunUp`, `WallRunLeft` and `WallRunRight`, and `WallJumpOff`, `WallJumpToWall` and `WallRunJumpOff` are optional for both.
 `moves` also adds `HugeReactFloorRecover` and `HugeReactWallRecover` to a base without them, with no other key.
 With `stats.gameplay.glide` on a base that doesn't fly, `moves` adds the flight states: `FlyDown` is required, and `FlyUp`, `FlyIdle`, `AirAttack`, `AirAttackFar`, `SuperAirRangedAttack`, `IKFlyLeft`, `IKFlyRight` and `HugeReactAirRecover` are optional (`GLIDE` in `moves.ts`).
+With `projectile` on a base given one, `moves` may add `SuperRangedAttack` (`RANGED` in `moves.ts`).
 Knockback states the game never plays (`UNPLAYED` in `moves.ts`) are accepted with a warning.
 
 ### `move_effects`
 Optional, and left out when every taken move plays the base's effects. Move id (one in `moves`) -> `theirs` (the effects that base's version of the move starts, such as Daredevil's cable on his super throw) or `none` (no effects). A move left out starts the base's effects in their place.
-Whatever the choice, a taken move that shoots launches the base's projectile: the one the base's own version of the move launches, or else the base's first one.
+Whatever the choice, a taken move that shoots launches the base's projectile: the one the base's own version of the move launches, or else the base's first one. On a base given a projectile, that one.
 
 ### `move_lines`
 Optional. `color` and `alt_color` (each `null` or `#RRGGBB`/`#RRGGBBAA`, AA scaling the opacity, so `00` hides the line): the color, per costume, of the lines (`constraint` effects such as Daredevil's cable or Spider-Man's web) that `theirs` and stretched (`move_reach`) moves draw. `null` keeps the line as it is.
@@ -279,9 +280,9 @@ Optional, left out when empty. Move id -> a clip of an `animations/` member that
 - `states` (optional): state -> clip, the clip each of the move's states plays instead of `clip` (`Block` has `BlockStart`, `Block`, `BlockEnd`). Each key is one of the move's states.
 - `timing` (optional): `clip` to time the move's hit windows from the clip's strikes; left out, the base's timing is stretched to the clip's length.
 - `travel` (optional): `base` to keep the base move's Root travel; left out, Root takes the clip's own ground travel.
-- `shot` (optional): seconds (0-10) from the clip's start at which the move's first shot launches, the later ones keeping their spacing; left out, the base's launch time is stretched like its other cues. No later than the clip's end.
+- `shot` (optional): seconds (0-10) from the clip's start at which the move's first shot launches, the later ones keeping their spacing; left out, the base's launch time is stretched like its other cues. No later than the clip's end. On a base given a projectile, a move that launches nothing gets a launch here.
 
-The move can't be in `move_idle`, and can't be one with a victim (a throw). It can't be in `moves` either, except for a state the base lacks and `moves` adds (gliding, wall climbing and running, the recoveries, the low-energy stun, the range grab): there it must be, and the clip plays over that base's version. It can be stretched (`move_reach`). The clip's joints are named as the model's (`model`); with no model, as the presets map them. A file whose joints are named as the game's bones drives the base's bones directly, with or without a model. An `animations/` member keeps the glTF's nodes, skin and animations; the meshes, materials and images are dropped. See [`LIMITATIONS.md`](LIMITATIONS.md).
+The move can't be in `move_idle`, and can't be one with a victim (a throw). It can't be in `moves` either, except for a state the base lacks and `moves` adds (gliding, wall climbing and running, the recoveries, the low-energy stun, the range grab, the super ranged attack): there it must be, and the clip plays over that base's version. It can be stretched (`move_reach`). The clip's joints are named as the model's (`model`); with no model, as the presets map them. A file whose joints are named as the game's bones drives the base's bones directly, with or without a model. An `animations/` member keeps the glTF's nodes, skin and animations; the meshes, materials and images are dropped. See [`LIMITATIONS.md`](LIMITATIONS.md).
 
 ### `move_anim_files`
 Optional, left out when no file is turned. `animations/` member -> `turn`: degrees (-180 to 180) its clips are turned about the up axis, counter-clockwise seen from above, before they are fitted. A file left out takes 0.

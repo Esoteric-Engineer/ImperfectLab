@@ -961,11 +961,25 @@ describe('round trip', () => {
     expect(imperfect.problems(d).some(([kind, text]) => kind === 'error' && text.includes('both replaced and removed'))).toBe(true)
   })
 
-  it('refuses a projectile swap on a base that launches nothing', () => {
+  it('gives a projectile to a base that launches nothing, warning until a move launches it', () => {
     const c = character()
     c.base = 'wolverine'
     c.projectile = { ...imperfect.defaultProjectile(), on: true }
-    expect(imperfect.problems(c).some(([kind, text]) => kind === 'error' && text.includes('launches no projectiles'))).toBe(true)
+    const launchless = () => imperfect.problems(c).filter(([, text]) => text.includes('no move to launch it')).map(([kind]) => kind)
+    expect(imperfect.problems(c).some(([kind]) => kind === 'error')).toBe(false)
+    expect(launchless()).toEqual(['warning'])
+    c.moves = { Attack1: 'ironman' }
+    expect(launchless()).toEqual(['warning'])
+    c.moves = { SuperRangedAttack: 'ironman' }
+    c.moveAnims = { SuperRangedAttack: { file: 'animations/hero.glb', clip: 'aim' } }
+    expect(launchless()).toEqual([])
+    expect(imperfect.addedState(c, 'SuperRangedAttack')).toBe(true)
+    c.moves = {}
+    c.moveAnims = { SuperAttackStomp: { file: 'animations/hero.glb', clip: 'aim', shot: 0.4 } }
+    expect(launchless()).toEqual([])
+    c.base = 'daredevil'
+    c.moveAnims = {}
+    expect(launchless()).toEqual([])
   })
 
   it('keeps flames to the body or to parts', () => {
