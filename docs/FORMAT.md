@@ -138,6 +138,8 @@ A base whose full tint needs more memory than a match can spare is built as `pow
 
 `set` (optional, default `base`): whose effects `mode` applies to, the base's own (`base`) or Doctor Doom's from the PSP version (`doom`; see [`LIMITATIONS.md`](LIMITATIONS.md#effect-sets)). With `doom`, `mode` is `base` or `tint`, never `swap`; `tint` `power` tints only the mask glow and power-mode glow. `flames.base_effect` keeps or drops the mask glow. Left out when `base`.
 
+`glint` (optional, Wolverine and Elektra bases only, ignored with a `set`): the power-mode sheen down the claws or sai. Left out keeps the base's. Otherwise `{right, left}`, each `null` (no sheen on that hand) or `{bone, from, to}`: the sheen runs from `from` to `to`, each three offsets in meters (-1 to 1) from `bone`, a body bone named as in `projectile.bone` or a game bone number (0-255; the build refuses one the model lacks). Both `null` turns it off. See [`LIMITATIONS.md`](LIMITATIONS.md#blade-sheen).
+
 ### `flames`
 Optional; left out when every key has its default. Fire that burns on the character all match, on top of the `aura`:
 - `parts` (default `[]`): any of `head chest r_hand l_hand r_foot l_foot`.
@@ -194,6 +196,7 @@ Or, to take the shots out instead ([`LIMITATIONS.md`](LIMITATIONS.md#removed-pro
     `energy_super_jump`, `energy_flight` (per second flying up), `energy_flight_min` (per second flying or gliding, and needed to take off) and `energy_wire_extend`.
   - Energy recharge, 0-100 per second out of a full bar of 100. 0 turns either off. `energy_regen` (on its own) or `energy_charge` (while holding R).
   - `health`: integer 10-1000.
+  - `health_regen`: 0-100, health regained per second. Wolverine's defaults to 0.3. Works on any base.
   - `run_speed`: 1-30. `sprint_speed`: 1-40.
   - `rage_duration`: integer 1000-120000, in milliseconds.
   - Experimental: `rage_per_super` (0-100).

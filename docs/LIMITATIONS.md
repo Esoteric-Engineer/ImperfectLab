@@ -67,6 +67,15 @@ The ribbons on the **Aura** page (`trails`, [`FORMAT.md`](FORMAT.md)):
 - **Replaces the base's eye markers.** Base effects drawn on the eyes (Storm's power-up arcs) follow the new eyes, and an Iron Man base's own glow is left out.
 - **Effect memory.** A color takes 93 bytes of the effect cache (white at size 1 is Iron Man's own and takes none).
 
+## Blade sheen
+
+The **Blade sheen** card on the **Aura** page (`aura.glint`, [`FORMAT.md`](FORMAT.md)), for Wolverine and Elektra bases:
+
+- **One sheen per hand.** A moved sheen plays once per hand, so Wolverine's one per claw becomes one per hand.
+- **Hidden inside the model.** A sheen runs straight between its two points, so along a bone's own line it can't be seen. Set it a few centimeters off the surface.
+- **Hits stay put.** The base's blade markers still place its power-mode hits, wherever the sheen runs.
+- **Effect memory.** Moved on both hands, the sheen takes 253 bytes of the effect cache on Wolverine and 465 bytes on Elektra. Off takes 6 bytes at most.
+
 ## Projectile swap
 The `projectile` swap (manifest [`projectile`](FORMAT.md#projectile)):
 
@@ -97,9 +106,9 @@ The `projectile` swap (manifest [`projectile`](FORMAT.md#projectile)):
 
 ## Tuning
 
-Every character with changed stats, a tint or changed cutscenes gets its own tuning file. Each one listed in `Misc/nvblist.txt` takes 12,354 bytes when the game boots, and the list itself has room for about 53 more bytes (a line costs its two names plus 2, so `PLAYER <internal name>` costs the name's length plus 8).
+Every character with changed stats, a tint, a changed blade sheen or changed cutscenes gets its own tuning file. Each one listed in `Misc/nvblist.txt` takes 12,354 bytes when the game boots, and the list itself has room for about 53 more bytes (a line costs its two names plus 2, so `PLAYER <internal name>` costs the name's length plus 8).
 
-So a patch of several characters fits only a few that need tuning: two with 10-letter internal names, five with 2-letter ones. The check on the **Multi-Character Patch** page adds the lines up before building. Characters with the base's or a swapped aura, the base's gameplay and cutscenes, no long baton throw, no stretched super attack far or pickup and no recolored stretched lines need no line, so nine of those fit.
+So a patch of several characters fits only a few that need tuning: two with 10-letter internal names, five with 2-letter ones. The check on the **Multi-Character Patch** page adds the lines up before building. Characters with the base's or a swapped aura, the base's blade sheen, the base's gameplay and cutscenes, no long baton throw, no stretched super attack far or pickup and no recolored stretched lines need no line, so nine of those fit.
 
 ## Baton throw
 
@@ -241,7 +250,7 @@ The character's energy costs (`energy_*`, [`FORMAT.md`](FORMAT.md)):
 - **Costs, not moves.** `fn_800DA884` gives a super move its cost from a tuning field, so moves that share one can't be set apart.
 - **0 is the super attack cost.** A super move that caches its cost (all but the super attack, super throw and super ranged attack) takes the super attack cost when its own is 0, so those go down to 0.1.
 - **The wall-climb ranged attack is a super attack.** Spider-Man's and Venom's shot from a wall (Super + attack, `WallClimb`, `fn_800D05BC`) has no case in `fn_800DA884`, so it costs the super attack cost, not the ranged one. Flyers' shots while hovering (`fn_800D875C`) set no cost of their own.
-- **The super attack cost has another reader.** `fn_8009D818` regenerates health (field 43, Wolverine's healing) only while energy is at least the super attack cost.
+- **The super attack cost has another reader.** `fn_8009D818` regenerates health (field 43, Wolverine's healing) only while energy is at least the super attack cost (see Health regeneration below).
 - **Memory and space.** Changed costs need the character's own tuning file, so they take a line in the tuning list (above).
 
 ## Energy recharge
@@ -250,6 +259,13 @@ The character's energy recharge rates (`energy_regen`, `energy_charge`, [`FORMAT
 
 - **main.dol changes.** The game sets the held rate to 4 times the passive one (GLOBALS field 57) in `fn_8009D71C`. That function is rewritten to also add tuning field 245, which the game never reads otherwise. Characters that don't set it, the game's own included, are unchanged.
 - **Memory and space.** Changed rates need the character's own tuning file, so they take a line in the tuning list (above).
+
+## Health regeneration
+
+The character's healing (`health_regen`, [`FORMAT.md`](FORMAT.md)):
+
+- **Only while energy covers the super attack.** `fn_8009D818` adds the rate (tuning field 43) only while energy is at least the super attack cost (field 31), so `energy_super_attack` also changes when healing runs.
+- **Each CPU difficulty keeps its own copy**, scaled in proportion. A base with no healing gets the same rate on every difficulty.
 
 ## Wall climbing and running
 

@@ -8,7 +8,7 @@ import * as nfxtool from '../mnroi/nfxtool'
 import { Model } from '../model/glb'
 import * as mapping from '../model/mapping'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, glides, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
+import { airThrows, auraSet, glides, glintOf, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
 import * as effects from './effects'
 import * as effectsets from './effectsets'
 import { impersonationData } from './impersonate'
@@ -190,7 +190,7 @@ function claims(c: Character): Set<string> {
 }
 
 // Whether the character gets its own tuning file, and so a line in Misc/nvblist.txt (Builder.tuning).
-const tuned = (c: Character) => gunOf(c) !== null || c.projectile.on || c.aura.mode === 'tint' || auraSet(c) !== 'base' || Object.keys(tuningFields(c)).length > 0 || hasCutscenes(c.cutscenes) || Object.values(c.moveEffects).includes('theirs') || paintsReach(c)
+const tuned = (c: Character) => gunOf(c) !== null || c.projectile.on || c.aura.mode === 'tint' || auraSet(c) !== 'base' || glintOf(c) !== null || Object.keys(tuningFields(c)).length > 0 || hasCutscenes(c.cutscenes) || Object.values(c.moveEffects).includes('theirs') || paintsReach(c)
 
 const gameBundle = (source: GameSource, name: string) => ['ngm', 'tpl'].reduce((n, ext) => n + (source.index.byName.get(`bundles/${name}.${ext}`)?.size ?? 0), 0)
 const builtBundle = (adds: Map<string, Uint8Array>, name: string) => ['ngm', 'tpl'].reduce((n, ext) => n + (adds.get(`Bundles/${name}.${ext}`)?.length ?? 0), 0)

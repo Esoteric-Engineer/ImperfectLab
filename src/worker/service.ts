@@ -7,6 +7,7 @@ import { airThrowPlan, Builder, glowRgba, gripCenterOf, gripPropOf, gripTris, gu
 import * as effects from '../core/build/effects'
 import * as effectsets from '../core/build/effectsets'
 import * as eyes from '../core/build/eyes'
+import * as glint from '../core/build/glint'
 import * as gun from '../core/build/gun'
 import { animGlb, animsOf, ClipFile, guessTurn, parseChoice, stateClips, type Timing, type Travel } from '../core/build/moveanim'
 import * as moveexport from '../core/build/moveexport'
@@ -517,6 +518,41 @@ export class Service {
       const middle = [0, 1, 2].map((i) => (bone[i] + at[i]) / 2) as [number, number, number]
       const half = Math.hypot(...[0, 1, 2].map((i) => at[i] - bone[i])) / 2
       return { meshes: [...previewTextures(fittedMeshes(tris, bySlot, c.size)), dot, line, root], bones: gameBones(sk, c.size), focus: [middle, Math.max(0.4 * c.size, half + 0.2 * c.size)] }
+    } catch (e) {
+      if (!(e instanceof LabError)) throw e
+      return e.message
+    }
+  }
+
+  // The model with each moved blade sheen as a dotted line, its start dot larger.
+  glintPreview(c: imperfect.Character): { meshes: MeshData[]; bones: BoneLine[]; focus: [[number, number, number], number] } | string {
+    const g = imperfect.glintOf(c)
+    if (!g || glint.isOff(g)) return 'the blade sheen is not moved'
+    try {
+      const { m, sk, included, tris } = this.fitted(c)
+      const images = materialImages(m, c)
+      const bySlot = new Map(included.map((x, i) => [i, images.get(x.gltfMaterial) ?? null]))
+      const rgba: [number, number, number, number] = [120, 190, 255, 255]
+      const ends = imperfect.GLINT_HANDS.flatMap((h) => (g[h] ? [glint.line(sk, g[h]).map((q) => q.map((v) => v * c.size) as [number, number, number])] : []))
+      const dots = pointMeshes(ends.map(([from]) => from), 0.015 * c.size, rgba)
+      const lines = pointMeshes(ends.flatMap(([from, to]) => [1, 2, 3, 4, 5, 6, 7, 8].map((k): [number, number, number] => [0, 1, 2].map((i) => from[i] + ((to[i] - from[i]) * k) / 8) as [number, number, number])), 0.007 * c.size, rgba)
+      const all = ends.flat()
+      const lo = [0, 1, 2].map((i) => Math.min(...all.map((p) => p[i]))), hi = [0, 1, 2].map((i) => Math.max(...all.map((p) => p[i])))
+      const middle = [0, 1, 2].map((i) => (lo[i] + hi[i]) / 2) as [number, number, number]
+      const half = Math.hypot(...[0, 1, 2].map((i) => hi[i] - lo[i])) / 2
+      return { meshes: [...previewTextures(fittedMeshes(tris, bySlot, c.size)), dots, lines], bones: gameBones(sk, c.size), focus: [middle, Math.max(0.4 * c.size, half + 0.2 * c.size)] }
+    } catch (e) {
+      if (!(e instanceof LabError)) throw e
+      return e.message
+    }
+  }
+
+  glintFit(c: imperfect.Character, node: number): Pick<imperfect.GlintSpot, 'from' | 'to'> | string {
+    try {
+      const { sk, included, tris } = this.fitted(c)
+      if (node >= sk.nodes.length) return `the model has no game bone ${node}`
+      const points = included.flatMap((x, i) => (x.bind === node ? (tris.get(i) ?? []).flatMap((t) => t.map((v) => v[0])) : []))
+      return glint.fit(points, sk.nodes[node].pos)
     } catch (e) {
       if (!(e instanceof LabError)) throw e
       return e.message
