@@ -2872,10 +2872,66 @@ describe.skipIf(!ISO)('projectile swap', () => {
     for (const costume of ['', '_alt']) expect(launchMarkers(r.adds.get(`Bundles/synth${costume}.ngm`)!).length).toBe(1)
   })
 
-  it('refuses a base that launches nothing', () => {
-    expect(imperfect.problems(beams('wolverine')).some(([kind, text]) => kind === 'error' && text.includes('launches no projectiles'))).toBe(true)
-    expect(() => new Builder(src(), beams('wolverine')).build()).toThrow(LabError)
+  it('knows which bases launch nothing', () => {
     for (const key of R.keys()) expect(imperfect.NO_SHOTS.includes(key), key).toBe(!projectiles.filled(new tuning.Tuning(src(), new R.BaseCharacter(src(), key))).some(Boolean))
+  })
+
+  it('gives a base without one a projectile, launched from the moves taken from a shooter', () => {
+    const c = beams('wolverine', 'own')
+    const launchless = (x: imperfect.Character) => imperfect.problems(x).filter(([, text]) => text.includes('no move to launch it'))
+    expect(launchless(c).map(([kind]) => kind)).toEqual(['warning'])
+    expect(imperfect.problems(c).some(([kind]) => kind === 'error')).toBe(false)
+    c.moves = { SuperRangedAttack: 'ironman', SuperAttackStomp: 'ironman' }
+    expect(launchless(c)).toEqual([])
+    expect(imperfect.addedState(c, 'SuperRangedAttack')).toBe(true)
+    const r = new Builder(src(), c).build()
+    const nvb = r.adds.get('Misc/PLAYER_Synth.nvb')!
+    const fields = projectiles.FIELDS.map((fid) => tunedValues(nvb, fid))
+    for (const f of fields) expect(f).toEqual(fields[0])
+    const T = new R.Templates(r.sets.get('Misc/Global.not')!)
+    expect(String(fields[0][0])).not.toBe('')
+    expect(T.get(String(fields[0][0])).get(0x70)).toBeNull()
+    const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions()
+    const recs = [...r.adds].filter(([k]) => /^Bundles\/synth(-t\d)?\.ngb$/.test(k)).flatMap(([, v]) => ngbtool.parse(v))
+    expect(R.u32(T.get('act_Synth').get(0x32))! & shield.RANGED_ABILITY).toBe(shield.RANGED_ABILITY)
+    for (const state of ['superrangedattack', 'superattackstomp']) {
+      const rec = recs.find((x) => x.name.toLowerCase() === set.get(state)!.anim.toLowerCase())!
+      expect(rec.events.some(([, t]) => t === projectiles.FIRE), state).toBe(true)
+    }
+    expect(r.notes.some((n) => n.startsWith("projectile: Iron Man's repulsor tinted") && n.includes("as Wolverine's projectile (it had none), in tuning fields 90, 91, 92, 93"))).toBe(true)
+    expect(r.notes.some((n) => n.startsWith('moves: Super ranged attack from Iron Man') && n.includes('launches the projectile'))).toBe(true)
+    c.projectile.on = false
+    expect(imperfect.problems(c).some(([kind, text]) => kind === 'warning' && text.includes('super ranged attack is picked'))).toBe(true)
+  })
+
+  it("ends a beam on the hand when the base has no marker there", () => {
+    const c = beams('daredevil', 'own')
+    c.projectile = { ...c.projectile, base: 'johnnyohm' }
+    const r = new Builder(src(), c).build()
+    const john = ngmtool.read(new R.BaseCharacter(src(), 'johnnyohm').bundleFiles()[0])[1][0]
+    const johnSk = new Skeleton(john, 'male'), sk = Skeleton.ofBase(new R.BaseCharacter(src(), 'daredevil'))
+    const [jn, , , jm] = john.attachments.find(([, k, i]) => k === 7 && i === 1)!
+    for (const costume of ['', '_alt']) {
+      const ends = ngmtool.read(r.adds.get(`Bundles/synth${costume}.ngm`)!)[1][0].attachments.filter(([, k]) => k === 7)
+      expect(ends.map(([n, , i, m]) => [n, i, [...m]])).toEqual([[sk.node(johnSk.nodes[jn].role!)!, 1, [...jm]]])
+    }
+    expect(r.notes.some((n) => n.startsWith('projectile: its beams end on the L.hand bone'))).toBe(true)
+    c.base = 'johnnyohm'
+    c.projectile.base = 'johnnyohm'
+    expect(new Builder(src(), c).build().notes.some((n) => n.includes('its beams end on'))).toBe(false)
+  })
+
+  it("gives Daredevil a projectile his baton throws launch", () => {
+    const c = beams('daredevil')
+    expect(imperfect.problems(c).filter(([, text]) => text.includes('no move to launch it') || text.includes('launches no projectiles'))).toEqual([])
+    const r = new Builder(src(), c).build()
+    expect(String(tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, 90)[0])).not.toBe('')
+    expect(R.u32(new R.Templates(r.sets.get('Misc/Global.not')!).get('act_Synth').get(0x32))! & shield.RANGED_ABILITY).toBe(0)
+    const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions()
+    const recs = ngbtool.parse(r.adds.get('Bundles/synth.ngb')!)
+    const events = recs.find((x) => x.name.toLowerCase() === set.get('rangedattack')!.anim.toLowerCase())!.events.map(([, t, k]) => [t, k])
+    expect(events).toContainEqual([projectiles.FIRE, 0])
+    expect(events).toContainEqual([projectiles.SPAWN, projectiles.LAUNCH_INDEX])
   })
 })
 

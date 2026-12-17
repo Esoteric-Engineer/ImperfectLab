@@ -220,6 +220,11 @@ describe('a shot set by hand', () => {
     const none = rec([[5, PICK, 1, 0]])
     expect(projectiles.retime(none, 3)).toBe(none)
   })
+
+  it('adds a launch, and the spawn it leaves from, to a record without one', () => {
+    expect(projectiles.addShot(rec([[4, 0x17, 3, 0], [20, 0x17, 1, 0]]), 11.6, 1).events).toEqual([[4, 0x17, 3, 0], [12, SPAWN, 1, 0], [12, FIRE, 0, 0], [20, 0x17, 1, 0]])
+    expect(projectiles.addShot(rec([]), 99, 4).events).toEqual([[40, SPAWN, 4, 0], [40, FIRE, 0, 0]])
+  })
 })
 
 describe.skipIf(!ISO)('retargeting a clip', () => {
@@ -476,6 +481,36 @@ describe.skipIf(!ISO)('retargeting a clip', () => {
     const [set, setNote] = fired(0.2)
     expect(set).toBeCloseTo(0.2, 5)
     expect(setNote).toContain(`shot at 0.2 s (was ${Math.round(plain * 100) / 100} s)`)
+  })
+
+  it('adds the shot to a clip on a base given a projectile', () => {
+    const src = gameSource()
+    const base = new R.BaseCharacter(src, 'wolverine')
+    const c = imperfect.newCharacter()
+    c.internalName = 'Synth'
+    c.base = 'wolverine'
+    c.glb = makeGlb()
+    c.materials = [imperfect.newMaterial(0, 'skin', true, '', [64, 64])]
+    const auto = mapping.autoMap(new Model(c.glb), Skeleton.ofBase(base))
+    c.mapping = auto.mapping
+    c.overrides = auto.overrides
+    c.files = new Map([['animations/hero.glb', animGlb(clipGlb())]])
+    c.moveAnims = { SuperAttackStomp: { file: 'animations/hero.glb', clip: 'still', shot: 0.3 } }
+    const stomp = moves.MOVE_IDS.get('SuperAttackStomp')!
+    const build = (given: boolean) => {
+      const mf = moves.motionFiles(src, base, c.internalName, {}, undefined, {}, null, {}, null, 1, [], null, false, null, null, animsOf(c, new Model(c.glb!)),
+        null, null, null, null, false, null, null, given)
+      const [p] = moves.played(src, mf, c.internalName, stomp)
+      return [p, mf.notes.find((n) => n.startsWith(`moves: ${stomp.label} plays still`))!] as const
+    }
+    const [plain, plainNote] = build(false)
+    expect(projectiles.firstShot(plain.rec)).toBeNull()
+    expect(plainNote).toContain('launches nothing, so its shot time is unused')
+    const [p, note] = build(true)
+    const fps = moves.motionFps(p.opts)
+    expect(p.rec.events.filter(([, t]) => t === projectiles.FIRE)).toEqual([[Math.round(0.3 * fps), projectiles.FIRE, 0, 0]])
+    expect(p.rec.events.filter(([, t]) => t === projectiles.SPAWN).map(([, , k]) => k)).toEqual([projectiles.HAND_INDEX])
+    expect(note).toContain('shot at 0.3 s (added)')
   })
 
   it('knows which moves shoot, and where in them', () => {

@@ -76,6 +76,14 @@ The `projectile` swap (manifest [`projectile`](FORMAT.md#projectile)):
 - **Memory.** About 780 bytes of effect memory per tinted copy (one when both costumes match), plus 2 KB per costume for the explosion texture only Iron Man's bundles have.
 - **Launch bone.** The offset is fixed to the bone, so on a limb it turns with the limb during a move.
 - **Johnny Ohm's bolt draws its beam back to a hand.** From a right-side bone it is his right-hand bolt, beamed to the right hand; from any other bone his left-hand one.
+- **Beam ends.** A beam drawn to a hand marker the base's model lacks (Johnny Ohm's and Storm's) gets that marker on the donor's bone; with no such bone, the beam starts at the feet.
+
+## Given projectile
+`projectile` on Wolverine, Paradox, Daredevil or Aftershock (manifest [`projectile`](FORMAT.md#projectile)), as for a swap, and:
+
+- **Only changed moves launch it:** moves taken from a base that shoots, and imported clips with a `shot` time, which launch from a hand (or `bone`). The rest stay melee.
+- **No flight sound,** as there is no shot of the base's to take it from.
+- **Daredevil's baton throws launch it too,** with the club still flying. `base_moves.no_throw: in_hand` keeps the club in the hand.
 
 ## Removed projectiles
 `projectile.remove` (manifest [`projectile`](FORMAT.md#projectile)):
@@ -199,7 +207,7 @@ Moves that play a clip from a glTF file (`move_anims`, [`FORMAT.md`](FORMAT.md))
 - **Hit timing is the base's, stretched,** unless timed from the clip: a hit lands where the base's does in the move, not where the clip's swing does.
 - **Timed hits are found by a heuristic,** right about 84% of the time against about 32% stretched. A step forward can pass for a kick; a body blow or shoulder charge has no strike to find; a move with more hits than the clip has strikes keeps the stretched timing for the rest.
 - **Travel is the base's or the clip's, not both.** A clip that steps on its own steps on top of the base's travel, and one that stands still slides; a short clip on a long lunge travels less (at most 1.5 times the base's pace). With the clip's own, chained attacks fall short of an opponent they knock back.
-- **Projectile launches, wires and lines aren't found in the clip;** they keep the stretched timing. A launch can be set by hand, but the sounds and effects around it keep their times.
+- **Projectile launches, wires and lines aren't found in the clip;** they keep the stretched timing. A launch can be set by hand (on a base given a projectile, added), but the sounds and effects around it keep their times.
 - **The fit is approximate.** Limb lengths stay the base's, so hands may sit a little off the body and feet may slide.
 - **Fingers move only where the mapping maps them.**
 - **No throws.**

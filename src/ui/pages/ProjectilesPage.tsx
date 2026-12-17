@@ -3,12 +3,14 @@ import { NO_SHOTS, PROJECTILE_BASES, PROJECTILE_FROM, PROJECTILE_POSITION, type 
 import { BoneSelect, PositionTable } from '../components/bones'
 import { ColorButton, Note, ToggleCard } from '../components/common'
 import { store, useStore } from '../store'
+import { clubTip, giveProjectile } from '../projectiles'
 import { PlacementView } from './MovesPage'
 
 const FROM_TEXTS: Record<ProjectileFrom, string> = {
   own: "Where the base's own shots leave from",
   bone: 'A chosen spot on the body',
 }
+const GIVEN_OWN = 'From the hands, where the launch moves send it'
 
 export function ProjectilesPage() {
   useStore()
@@ -18,6 +20,9 @@ export function ProjectilesPage() {
   const base = s.base()
   const edited = () => s.touch('character')
   const none = NO_SHOTS.includes(c.base)
+  const cat = none ? s.moveCatalog() : null
+  const reading = none && Boolean(s.game) && !cat
+  const name = base?.label ?? 'This base'
   const bytes = projectileswap.bytes(p)
   const lead = projectileswap.lead(p)
   const models = projectileswap.MODELED.includes(p.base)
@@ -35,9 +40,13 @@ export function ProjectilesPage() {
       <Note>
         Make changes to a character's projectiles. The moves keep their animations and sound, unless changed elsewhere.
       </Note>
-      <ToggleCard title="Replace every projectile" checked={p.on} disabled={none && !p.on} onChange={(on) => { p.on = on; if (on) p.remove = false; edited() }}
+      <ToggleCard title={none ? 'Give a projectile' : 'Replace every projectile'} checked={p.on} disabled={reading && !p.on} onChange={(on) => { giveProjectile(cat, on); edited() }}
         note={none
-          ? `${base?.label ?? 'This base'} has no moves that launch a projectile, so there is nothing to swap.`
+          ? <>
+            {reading && <>Reading every character's moves...<br /></>}
+            {name} has no projectile of its own, so the chosen one becomes its projectile. It hits as hard as it does for its own character, explosion included.<br />
+            {c.base === 'daredevil' ? clubTip('Daredevil-specific moves on the Moves page') : `${name}'s moves don't launch one, so ticking this also gives it a super ranged attack and super moves that shoot, taken from a character with the same build. Change them under Projectile moves on the Moves page.`}
+          </>
           : "Every move that launches a shot launches the chosen projectile instead. It hits as hard as it does for its own character, explosion included."}>
         <div className="form">
           <label>Projectile</label>
@@ -56,7 +65,7 @@ export function ProjectilesPage() {
         <h4>Launched From</h4>
         {PROJECTILE_FROM.map((from) => (
           <label key={from} className="check block">
-            <input type="radio" name="projectile-from" checked={p.from === from} onChange={() => { p.from = from; edited() }} /> {FROM_TEXTS[from]}
+            <input type="radio" name="projectile-from" checked={p.from === from} onChange={() => { p.from = from; edited() }} /> {none && from === 'own' ? GIVEN_OWN : FROM_TEXTS[from]}
           </label>
         ))}
         {p.from === 'bone' && (
@@ -87,7 +96,7 @@ export function ProjectilesPage() {
       </ToggleCard>
       <ToggleCard title="Remove every projectile" checked={p.remove} disabled={none && !p.remove} onChange={(on) => { p.remove = on; if (on) p.on = false; edited() }}
         note={none
-          ? `${base?.label ?? 'This base'} has no moves that launch a projectile, so there is nothing to remove.`
+          ? `${name} has no moves that launch a projectile, so there is nothing to remove.`
           : 'Moves that launch a shot play without it. Carried objects are still thrown, and the finisher keeps its shots.'}>
         <label className="check block">
           <input type="checkbox" checked={p.melee} onChange={(e) => { p.melee = e.target.checked; edited() }} /> Play "Attack far" in place of ground moves that shot
