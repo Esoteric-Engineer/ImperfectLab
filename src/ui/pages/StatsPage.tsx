@@ -9,6 +9,7 @@ import { store, useStore } from '../store'
 
 const NAMES = ['Intel', 'Strength', 'Speed', 'Durability', 'Energy', 'Skill']
 const ORDER = [3, 5, 0, 2, 1, 4]
+const WOLVERINE_REGEN = 0.3
 type Key = keyof Gameplay
 const GAMEPLAY: [Key, string, string, number, number, boolean][] = [
   ['damage_taken', 'Damage taken', '%', 10, 300, true],
@@ -16,6 +17,7 @@ const GAMEPLAY: [Key, string, string, number, number, boolean][] = [
   ['wire_swing', 'Wire swing', '', 0, 0, true],
   ['flight', 'Flight', '', 0, 0, true],
   ['health', 'Health', '', 10, 1000, true],
+  ['health_regen', 'Health regeneration', ' per second', 0, 100, true],
   ['run_speed', 'Run speed', '', 1, 30, true],
   ['sprint_speed', 'Sprint speed', '', 1, 40, true],
   ['rage_per_super', 'Rage per super attack', '', 0, 100, false],
@@ -85,7 +87,11 @@ export function StatsPage() {
       </table>
 
       <h3>Gameplay</h3>
-      <Note>Leave a value unticked to keep the base character's. The CPU difficulty levels keep the base's spread.</Note>
+      <Note>
+        Leave a value unticked to keep the base character's. The CPU difficulty levels keep the base's spread.
+        {gp.health_regen !== undefined && <><br />Health regenerates only while energy is at least the super attack cost.</>}
+      </Note>
+      
       <table className="gameplay">
         <thead><tr><th>Value</th><th>Base</th><th>New</th></tr></thead>
         <tbody>
@@ -97,6 +103,7 @@ export function StatsPage() {
             let baseText = '-'
             if (value !== undefined) {
               if (key === 'damage_taken') baseText = `${Math.round(100 * (value as number))}%`
+              else if (key === 'health_regen' && !value) baseText = 'off'
               else if (typeof value === 'string') baseText = noWire ? 'off (the base has no wire moves)' : noFlight ? 'off (the base can\'t fly)' : value
               else baseText = formatG(value)
             }
@@ -107,6 +114,7 @@ export function StatsPage() {
               else if (key === 'wire_swing') gp[key] = value === 'on'
               else if (key === 'flight') gp[key] = false
               else if (key === 'health' || key === 'rage_duration') gp[key] = Math.round((value as number) ?? lo)
+              else if (key === 'health_regen') gp[key] = Math.round(100 * ((value as number) || WOLVERINE_REGEN)) / 100
               else gp[key] = Math.round(100 * ((value as number) ?? lo)) / 100
               edited()
             }
@@ -121,7 +129,7 @@ export function StatsPage() {
               editor = <span>{have ? 'off' : '-'}</span>
             } else {
               const shown = key === 'damage_taken' ? 100 * ((gp[key] as number) ?? (value as number) ?? 1) : ((gp[key] as number) ?? (value as number) ?? lo)
-              const step = key === 'rage_duration' ? 500 : key === 'health' ? 10 : key === 'damage_taken' ? 0.1 : 0.01
+              const step = key === 'rage_duration' ? 500 : key === 'health' ? 10 : key === 'damage_taken' || key === 'health_regen' ? 0.1 : 0.01
               editor = <span><NumberInput disabled={!have} min={lo} max={hi} step={step}
                 value={Number.isFinite(shown) ? Math.round(shown * 1000) / 1000 : null} onChange={(v) => {
                   if (key === 'damage_taken') gp[key] = Math.round(v * 10) / 1000

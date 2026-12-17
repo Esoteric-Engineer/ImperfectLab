@@ -54,6 +54,7 @@ import * as ui from './ui'
 const LIFT_BITS: Record<string, [number, number]> = { light: [0, 0x30], medium: [0x10, 0x20], heavy: [0x20, 0] }
 export const WIRE = 0x80
 const WALL_BITS: Record<WallKey, number> = { wall_climb: 0x2, wall_run: 0x4000000 }
+const HEALTH_REGEN_BIT = 0x400000
 const RANGE_GRAB_BIT = 0x2000
 const FLIGHT = 0x100001
 const FLY_UNCARRIED = 0x1 // flight while carrying nothing (fn_800CBF20)
@@ -762,6 +763,7 @@ export class Builder {
     if (gp.low_energy_stun) on |= LOW_ENERGY_STUN
     else if (gp.low_energy_stun === false) off |= LOW_ENERGY_STUN
     for (const w of WALL) if (gp[w.key]) on |= WALL_BITS[w.key]
+    if ((gp.health_regen ?? 0) > 0) on |= HEALTH_REGEN_BIT
     if (gp.glide) on |= D.GLIDE_BIT | (FLYERS.includes(c.base) ? 0 : FLY_UNCARRIED)
     if (c.baseMoves.range_grab) on |= RANGE_GRAB_BIT
     if (stretchReturns(c)) on |= reach.RETURN_ABILITY

@@ -526,6 +526,15 @@ describe('round trip', () => {
     expect(() => imperfect.fromManifest({ ...m, stats: { gameplay: { energy_regen: 101 } } }, new Map())).toThrow(/from 0 to 100/)
   })
 
+  it('saves and loads health regeneration', () => {
+    const c = character()
+    c.gameplay = { health_regen: 1.5 }
+    expect(imperfect.load(imperfect.save(c)).gameplay).toEqual(c.gameplay)
+    const m = imperfect.manifest(c) as Json
+    expect(() => imperfect.fromManifest({ ...m, stats: { gameplay: { health_regen: -1 } } }, new Map())).toThrow(/from 0 to 100/)
+    expect(() => imperfect.fromManifest({ ...m, stats: { gameplay: { health_regen: 101 } } }, new Map())).toThrow(/from 0 to 100/)
+  })
+
   it('warns about flight energy on a character that can\'t fly', () => {
     const c = character()
     c.gameplay = { energy_flight: 5 }

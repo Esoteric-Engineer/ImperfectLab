@@ -59,7 +59,7 @@ export const GLIDE_SINK: [number, number] = [1.5, 10]
 export const GLIDE_SPEED: [number, number] = [3, 25]
 export const GLIDE_SINK_DEFAULT = 2
 export const GAMEPLAY: Record<string, [number, number, boolean]> = {
-  damage_taken: [0.1, 3.0, false], health: [10, 1000, true], run_speed: [1.0, 30.0, false], glide_sink: [GLIDE_SINK[0], GLIDE_SINK[1], false],
+  damage_taken: [0.1, 3.0, false], health: [10, 1000, true], health_regen: [0, 100, false], run_speed: [1.0, 30.0, false], glide_sink: [GLIDE_SINK[0], GLIDE_SINK[1], false],
   glide_speed: [GLIDE_SPEED[0], GLIDE_SPEED[1], false],
   sprint_speed: [1.0, 40.0, false], rage_per_super: [0.0, 100.0, false], rage_duration: [1000, 120000, true],
   super_throw_range: [1.0, 20.0, false],
@@ -181,7 +181,7 @@ export interface Credit {
   url: string
 }
 
-export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'run_speed' | 'sprint_speed' | 'rage_per_super' | 'rage_duration' | 'super_throw_range' | 'glide_sink' | 'glide_speed' | DamageKey | 'attack_damage_throw' | EnergyKey | RechargeKey, number>> & {
+export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'health_regen' | 'run_speed' | 'sprint_speed' | 'rage_per_super' | 'rage_duration' | 'super_throw_range' | 'glide_sink' | 'glide_speed' | DamageKey | 'attack_damage_throw' | EnergyKey | RechargeKey, number>> & {
   lift?: string
   wire_swing?: boolean
   flight?: boolean

@@ -2144,6 +2144,28 @@ describe.skipIf(!ISO)('moves', () => {
     held.forEach((v, s) => expect(v).toBeCloseTo((regen[s] * 20) / 1.5, 4))
   })
 
+  it('reads Wolverine\'s health regeneration and no one else\'s', () => {
+    expect(new tuning.Tuning(src(), new R.BaseCharacter(src(), 'wolverine')).gameplay().health_regen).toBeCloseTo(0.3, 6)
+    expect(new tuning.Tuning(src(), new R.BaseCharacter(src(), 'thing')).gameplay().health_regen).toBe(0)
+  })
+
+  it('sets health regeneration on any base, and turns it off', () => {
+    const build = (base: string, gameplay: imperfect.Gameplay) => {
+      const c = tinted(base)
+      c.aura = { ...c.aura, mode: 'base' }
+      c.gameplay = gameplay
+      const r = new Builder(src(), c).build()
+      const t = new R.Templates(r.sets.get('Misc/Global.not')!)
+      return { rates: tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, tuning.HEALTH_REGEN), bits: ['plr_Synth', 'plr_altSynth'].map((n) => R.u32(t.prop(n, R.P_ABILITIES))! & 0x400000) }
+    }
+    const thing = build('thing', { health_regen: 2 })
+    expect(thing.rates).toEqual(new Array(tuning.SLOTS).fill(2))
+    expect(thing.bits).toEqual([0x400000, 0x400000])
+    expect(build('wolverine', { health_regen: 0 }).rates).toEqual(new Array(tuning.SLOTS).fill(0))
+    const wolv = new tuning.Tuning(src(), new R.BaseCharacter(src(), 'wolverine'))
+    build('wolverine', { health_regen: 3 }).rates.forEach((v, s) => expect(v).toBeCloseTo((wolv.num(tuning.HEALTH_REGEN, s) * 3) / wolv.num(tuning.HEALTH_REGEN), 5))
+  })
+
   it('plays Daredevil\'s cable when Wolverine takes his super throw', () => {
     const c = wolverine()
     c.moveEffects = { SuperThrow: 'theirs' }

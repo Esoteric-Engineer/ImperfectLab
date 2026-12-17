@@ -196,6 +196,7 @@ Or, to take the shots out instead ([`LIMITATIONS.md`](LIMITATIONS.md#removed-pro
     `energy_super_jump`, `energy_flight` (per second flying up), `energy_flight_min` (per second flying or gliding, and needed to take off) and `energy_wire_extend`.
   - Energy recharge, 0-100 per second out of a full bar of 100. 0 turns either off. `energy_regen` (on its own) or `energy_charge` (while holding R).
   - `health`: integer 10-1000.
+  - `health_regen`: 0-100, health regained per second. Wolverine's defaults to 0.3. Works on any base.
   - `run_speed`: 1-30. `sprint_speed`: 1-40.
   - `rage_duration`: integer 1000-120000, in milliseconds.
   - Experimental: `rage_per_super` (0-100).
