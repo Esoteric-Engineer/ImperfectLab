@@ -67,6 +67,15 @@ The ribbons on the **Aura** page (`trails`, [`FORMAT.md`](FORMAT.md)):
 - **Replaces the base's eye markers.** Base effects drawn on the eyes (Storm's power-up arcs) follow the new eyes, and an Iron Man base's own glow is left out.
 - **Effect memory.** A color takes 93 bytes of the effect cache (white at size 1 is Iron Man's own and takes none).
 
+## Blade sheen
+
+The **Blade sheen** card on the **Aura** page (`aura.glint`, [`FORMAT.md`](FORMAT.md)), for Wolverine and Elektra bases:
+
+- **One sheen per hand.** A moved sheen plays once per hand, so Wolverine's one per claw becomes one per hand.
+- **Hidden inside the model.** A sheen runs straight between its two points, so along a bone's own line it can't be seen. Set it a few centimeters off the surface.
+- **Hits stay put.** The base's blade markers still place its power-mode hits, wherever the sheen runs.
+- **Effect memory.** Moved on both hands, the sheen takes 253 bytes of the effect cache on Wolverine and 465 bytes on Elektra. Off takes 6 bytes at most.
+
 ## Projectile swap
 The `projectile` swap (manifest [`projectile`](FORMAT.md#projectile)):
 
@@ -97,9 +106,9 @@ The `projectile` swap (manifest [`projectile`](FORMAT.md#projectile)):
 
 ## Tuning
 
-Every character with changed stats, a tint or changed cutscenes gets its own tuning file. Each one listed in `Misc/nvblist.txt` takes 12,354 bytes when the game boots, and the list itself has room for about 53 more bytes (a line costs its two names plus 2, so `PLAYER <internal name>` costs the name's length plus 8).
+Every character with changed stats, a tint, a changed blade sheen or changed cutscenes gets its own tuning file. Each one listed in `Misc/nvblist.txt` takes 12,354 bytes when the game boots, and the list itself has room for about 53 more bytes (a line costs its two names plus 2, so `PLAYER <internal name>` costs the name's length plus 8).
 
-So a patch of several characters fits only a few that need tuning: two with 10-letter internal names, five with 2-letter ones. The check on the **Multi-Character Patch** page adds the lines up before building. Characters with the base's or a swapped aura, the base's gameplay and cutscenes, no long baton throw, no stretched super attack far or pickup and no recolored stretched lines need no line, so nine of those fit.
+So a patch of several characters fits only a few that need tuning: two with 10-letter internal names, five with 2-letter ones. The check on the **Multi-Character Patch** page adds the lines up before building. Characters with the base's or a swapped aura, the base's blade sheen, the base's gameplay and cutscenes, no long baton throw, no stretched super attack far or pickup and no recolored stretched lines need no line, so nine of those fit.
 
 ## Baton throw
 

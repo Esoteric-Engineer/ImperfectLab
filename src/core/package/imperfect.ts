@@ -274,6 +274,29 @@ export interface Projectile {
   melee: boolean
 }
 
+// Blade sheen (build/glint.ts): absent keeps the base's, a null hand has none.
+export const GLINT_BASES = ['wolverine', 'elektra']
+export const GLINT_HANDS = ['right', 'left'] as const
+export type GlintHand = (typeof GLINT_HANDS)[number]
+export const GLINT_POSITION: [number, number] = [-1, 1]
+export interface GlintSpot {
+  bone: string | number // a PROJECTILE_BONES role or a game node
+  from: [number, number, number]
+  to: [number, number, number]
+}
+export type Glint = Record<GlintHand, GlintSpot | null>
+// Each base's own sheen from the right hand bone: its blade markers' mean, 3 to 5.
+const GLINT_LINES: Record<string, [[number, number, number], [number, number, number]]> = {
+  wolverine: [[0.02, 0.014, 0.006], [0.708, -0.005, -0.058]],
+  elektra: [[0.115, -0.011, -0.375], [0.806, -0.088, -0.366]],
+}
+export function glintDefault(base: string, hand: GlintHand): GlintSpot {
+  const [from, to] = GLINT_LINES[base] ?? GLINT_LINES.wolverine
+  const side = (v: [number, number, number]): [number, number, number] => (hand === 'right' ? [...v] : [-v[0], v[1], v[2]])
+  return { bone: hand === 'right' ? 'R.hand' : 'L.hand', from: side(from), to: side(to) }
+}
+export const glintOf = (c: Character): Glint | null => (GLINT_BASES.includes(c.base) && auraSet(c) === 'base' && c.aura.glint) || null
+
 export const NO_SHOTS = ['wolverine', 'paradox', 'daredevil', 'aftershock']
 export const givesShot = (c: Character): boolean => c.projectile.on && NO_SHOTS.includes(c.base)
 const launches = (c: Character): boolean => {
@@ -379,7 +402,7 @@ export interface Character {
   size: number
   materials: Material[]
   damageStages: DamageStage[]
-  aura: { mode: string; tint: string; color: string; alt_color: string; set?: string }
+  aura: { mode: string; tint: string; color: string; alt_color: string; set?: string; glint?: Glint }
   flames: Flames
   trails: Trails
   eyes: Eyes
@@ -525,7 +548,10 @@ export function manifest(c: Character): Json {
       materials: c.materials.map(materialJson),
       damage_stages: c.damageStages.some((st, k) => st.enabled || st.health !== STAGE_HEALTH[k]) ? c.damageStages : undefined,
     },
-    aura: auraSet(c) === 'base' ? { mode: c.aura.mode, tint: c.aura.tint, color: c.aura.color, alt_color: c.aura.alt_color } : c.aura,
+    aura: {
+      mode: c.aura.mode, tint: c.aura.tint, color: c.aura.color, alt_color: c.aura.alt_color,
+      ...(auraSet(c) !== 'base' ? { set: c.aura.set } : {}), ...(GLINT_BASES.includes(c.base) && c.aura.glint ? { glint: c.aura.glint } : {}),
+    },
     flames: hasFlames(c.flames) ? c.flames : undefined,
     trails: c.trails.parts.length ? c.trails : undefined,
     eyes: c.eyes.on ? { color: c.eyes.color, alt_color: c.eyes.alt_color, size: c.eyes.size, position: c.eyes.position } : undefined,
@@ -610,6 +636,7 @@ export const auraSet = (c: Character): string => c.aura.set ?? 'base'
 export function problems(c: Character): Problem[] {
   const out: Problem[] = []
   if (auraSet(c) !== 'base' && c.aura.mode === 'swap') out.push(['error', "the effect set has no costume 2 effects to swap in: pick Base or Tint on the Aura page"])
+  if (auraSet(c) !== 'base' && GLINT_BASES.includes(c.base) && c.aura.glint) out.push(['note', "the effect set replaces the base's power-mode effects, so the blade sheen setting does nothing"])
   if (!INTERNAL.test(c.internalName || '')) out.push(['error', 'the internal name must be 1-10 letters and digits, starting with a letter'])
   if (!DISPLAY.test(c.displayName || '')) out.push(['error', 'the display name must be 1-16 characters: A-Z, 0-9, space and . \' & ! -'])
   if (!Object.hasOwn(BASES, c.base)) out.push(['error', 'pick a base character'])
@@ -842,6 +869,19 @@ function three(v: unknown, what: string, [lo, hi]: [number, number]): [number, n
   return a.map((x) => num(x, what, lo, hi, false)!) as [number, number, number]
 }
 
+function readGlint(v: unknown): Glint {
+  const g = keys(v, [...GLINT_HANDS], 'aura.glint')
+  const spot = (hand: GlintHand): GlintSpot | null => {
+    if (g[hand] === null || g[hand] === undefined) return null
+    const what = `aura.glint.${hand}`
+    const h = keys(g[hand], ['bone', 'from', 'to'], what)
+    const bone = typeof h.bone === 'number' ? num(h.bone, `${what}.bone`, 0, 255, false, true)! : typed<string>(h.bone, 'string', `${what}.bone`)
+    if (typeof bone === 'string' && !PROJECTILE_BONES.includes(bone)) throw new LabError(`manifest: ${what}.bone is a game node or one of ${PROJECTILE_BONES.join(', ')}`)
+    return { bone, from: three(h.from, `${what}.from`, GLINT_POSITION), to: three(h.to, `${what}.to`, GLINT_POSITION) }
+  }
+  return { right: spot('right'), left: spot('left') }
+}
+
 function drawnMoves(v: unknown, what: string): Record<string, boolean> {
   const drawn: Record<string, boolean> = {}
   for (const [id, x] of Object.entries(typed<Record<string, unknown>>(v, 'object', what))) {
@@ -1003,7 +1043,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
       return { enabled: typed<boolean>(s.enabled ?? false, 'boolean', 'damage stage enabled'), health: num(s.health, 'damage stage health', ...DAMAGE_HEALTH, false, true)! }
     })
   }
-  const au = keys(m.aura ?? {}, ['mode', 'tint', 'color', 'alt_color', 'set'], 'aura')
+  const au = keys(m.aura ?? {}, ['mode', 'tint', 'color', 'alt_color', 'set', 'glint'], 'aura')
   c.aura = { mode: str(au.mode ?? 'base', 'aura.mode', 8)!, tint: str(au.tint ?? 'all', 'aura.tint', 8)!, color: color(au.color ?? '#40A0FF', 'aura.color'), alt_color: color(au.alt_color ?? '#50FF50', 'aura.alt_color') }
   if (!AURA_MODES.includes(c.aura.mode)) throw new LabError('manifest: unknown aura mode')
   if (!AURA_TINTS.includes(c.aura.tint)) throw new LabError('manifest: unknown aura tint')
@@ -1012,6 +1052,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     if (!AURA_SETS.includes(c.aura.set)) throw new LabError('manifest: unknown aura set')
     if (c.aura.set !== 'base' && c.aura.mode === 'swap') throw new LabError("manifest: an aura set can't be swapped")
   }
+  if (au.glint !== undefined) c.aura.glint = readGlint(au.glint)
   const fl = keys(m.flames ?? {}, ['parts', 'body', 'color', 'alt_color', 'size', 'base_effect'], 'flames')
   const parts = typed<unknown[]>(fl.parts ?? [], 'array', 'flames.parts').map((p) => str(p, 'flames.parts', 10)!)
   for (const p of parts) if (!FLAME_PARTS.includes(p)) throw new LabError(`manifest: unknown flame part ${JSON.stringify(p)}`)

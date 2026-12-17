@@ -23,13 +23,14 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, FLYERS, givesShot, glides, shieldThrows, throwReturns, type Character, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraSet, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
 import * as cutscenes from './cutscenes'
 import * as damage from './damage'
 import * as effects from './effects'
 import * as effectsets from './effectsets'
 import * as basemoves from './basemoves'
 import * as eyes from './eyes'
+import * as glint from './glint'
 import * as flames from './flames'
 import * as gun from './gun'
 import * as projectiles from './projectiles'
@@ -401,6 +402,8 @@ export class Builder {
       }
       const beam = laserOf(c)
       if (beam) laser.marker(render, sk, beam)
+      const sheen = glintOf(c)
+      if (sheen && !glint.isOff(sheen)) glint.markers(render, sk, sheen)
       if (trails.hasAny(c.trails) && !effects.hidden(c.trails.color, c.trails.alt_color)[alt ? 1 : 0]) {
         const empty = trails.markers(render, sk, copy, c.trails.parts)
         if (empty.length) this.note(`motion trails: no part of the model follows the ${empty.join(', ')} bone, so its trail ends at the bone itself`)
@@ -470,8 +473,8 @@ export class Builder {
   effects(): [[string, string] | null, Map<number, string[]> | null, nottool.Template[], [string | null, string | null] | null] {
     const c = this.c
     const tinted = c.aura.mode === 'tint', fire = flames.hasAny(c.flames), trailed = trails.hasAny(c.trails), theirs = Object.values(c.moveEffects).includes('theirs'), lined = paintsReach(c), eyed = eyes.hasAny(c.eyes)
-    const shoots = c.projectile.on, beam = laserOf(c), shielded = shieldThrows(c), set = effectsets.setOf(auraSet(c))
-    if (!tinted && !set && !fire && !trailed && !theirs && !lined && !eyed && !gunOf(c) && !shoots && !beam && !shielded) return [null, null, [], null]
+    const shoots = c.projectile.on, beam = laserOf(c), shielded = shieldThrows(c), set = effectsets.setOf(auraSet(c)), sheen = glintOf(c)
+    if (!tinted && !set && !fire && !trailed && !theirs && !lined && !eyed && !gunOf(c) && !shoots && !beam && !shielded && !sheen) return [null, null, [], null]
     const fx = this.nfx()
     const before = fx.used()
     const prefixes: [string, string] = [fx.copyPrefix(c.internalName, false), fx.copyPrefix(c.internalName, true)]
@@ -481,6 +484,12 @@ export class Builder {
     }
     const [effect1, tintPower, extra]: [[string, string] | null, Map<number, string[]> | null, nottool.Template[]] = set ? this.setEffects(fx, set, prefixes) : tinted ? this.tinted(fx) : [null, null, []]
     let power = tintPower
+    if (sheen) {
+      const fields = glint.values(fx, new tuning.Tuning(this.src, this.base), sheen, c.internalName, power ?? new Map())
+      power = new Map([...(power ?? []), ...fields])
+      const hands = GLINT_HANDS.filter((h) => sheen[h]).map((h) => `the ${h} hand's on ${typeof sheen[h]!.bone === 'number' ? `game bone ${sheen[h]!.bone}` : sheen[h]!.bone}`)
+      this.note(`blade sheen: ${hands.length ? `moved (${hands.join(', ')})` : 'off'}, in tuning fields ${[...fields.keys()].join(', ')}`)
+    }
     if (lined) {
       const fids = moves.reachLineFields(this.src, this.base, c.moveReach, c.moves, c.moveEffects, fx)
       const paints = moves.paintLines(fx, new tuning.Tuning(this.src, this.base), fids, c.moveLines, prefixes, power ?? new Map())

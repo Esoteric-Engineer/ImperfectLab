@@ -1,9 +1,12 @@
+import { useState } from 'react'
 import * as effects from '../../core/build/effects'
 import * as effectsets from '../../core/build/effectsets'
 import * as projectileswap from '../../core/build/projectileswap'
 import * as trails from '../../core/build/trails'
-import { auraSet, EYE_POSITION, EYE_SIZE, EYE_X, EYE_YZ, FLAME_SIZE, TRAIL_LENGTH } from '../../core/package/imperfect'
+import { auraSet, copyCharacter, EYE_POSITION, EYE_SIZE, EYE_X, EYE_YZ, FLAME_SIZE, GLINT_BASES, GLINT_HANDS, GLINT_POSITION, glintDefault, type GlintHand, type GlintSpot, gunBone, gunOf, swapBone, TRAIL_LENGTH } from '../../core/package/imperfect'
+import { BoneSelect, PositionTable } from '../components/bones'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
+import { engine, errorText } from '../engine'
 import { store, useStore } from '../store'
 import { PlacementView } from './MovesPage'
 
@@ -38,6 +41,13 @@ const TRAIL_PARTS: [string, string][] = [['arms', 'Arms'], ['legs', 'Legs'], ['b
 const EYE_AXES: [string, [number, number]][] = [['X (apart)', EYE_X], ['Y (forward)', EYE_YZ], ['Z (up)', EYE_YZ]]
 
 const kb = (n: number) => (n / 1024).toFixed(1)
+
+const SHEEN_MODES: [string, string][] = [
+  ['keep', "Keep: on the base's blades"],
+  ['off', 'Off'],
+  ['move', 'Moved: along a line on a bone you choose, per hand'],
+]
+const HAND_LABELS: Record<GlintHand, string> = { right: 'Right hand', left: 'Left hand' }
 
 function FlameColor({ color, onChange }: { color: string | null; onChange: (c: string | null) => void }) {
   return (
@@ -197,6 +207,7 @@ export function AuraPage() {
       </OptionCard>
       <ToggleCard title={set ? "Keep the set's always-on effect" : "Keep the base's always-on effect"} checked={f.base_effect} onChange={(on) => { f.base_effect = on; edited() }}
         note={set ? `In ${set.label} effects: ${set.effect1Label}.` : "If the base has one, such as Human Torch's body fire or Elektra's hair."} />
+      {!set && GLINT_BASES.includes(c.base) && <BladeSheen />}
 
       <h4>Added effects</h4>
       <ToggleCard title="Flames" checked={flameMode !== 'none'} onChange={(on) => setFlameMode(on ? 'parts' : 'none')}
@@ -286,5 +297,107 @@ export function AuraPage() {
         {eyeBytes > 0 && <Note>The eyes add {eyeBytes} bytes to the game's effect memory.</Note>}
       </ToggleCard>
     </div>
+  )
+}
+
+function BladeSheen() {
+  useStore()
+  const c = store.character
+  const edited = () => store.touch('character')
+  const g = c.aura.glint
+  const mode = !g ? 'keep' : GLINT_HANDS.every((h) => !g[h]) ? 'off' : 'move'
+  const blades = c.base === 'wolverine' ? 'claws' : 'sai'
+  const setMode = (m: string) => {
+    if (m === 'keep') delete c.aura.glint
+    else c.aura.glint = m === 'off' ? { right: null, left: null } : { right: glintDefault(c.base, 'right'), left: glintDefault(c.base, 'left') }
+    edited()
+  }
+  const setHand = (hand: GlintHand, on: boolean) => {
+    c.aura.glint![hand] = on ? glintDefault(c.base, hand) : null
+    edited()
+  }
+  const [fitNote, setFitNote] = useState('')
+  const sk = store.game ? store.skeleton() : null
+  const gun = gunOf(c)
+  const nodeName = (n: number) => (gun && n === swapBone(c.base, gun.side) && gun.swap ? 'Gun swap' : gun && n === gunBone(c.base, gun.side) ? 'Gun' : sk?.nodes[n]?.name ?? `Bone ${n}`)
+  const props = new Map<number, string[]>()
+  for (const m of c.materials) if (m.include && m.bind !== null) props.set(m.bind, [...(props.get(m.bind) ?? []), m.name])
+  const propOptions: [string, string][] = [...props].sort((a, b) => a[0] - b[0]).map(([n, names]) => [String(n), `${nodeName(n)} (${names.join(', ')})`])
+  const fit = (hand: GlintHand, node: number) => {
+    setFitNote('')
+    engine.call<Pick<GlintSpot, 'from' | 'to'> | string>('glintFit', [copyCharacter({ ...c, glb: null }), node]).then((r) => {
+      if (typeof r === 'string') return setFitNote('✖ ' + r)
+      const spot = c.aura.glint?.[hand]
+      if (!spot || spot.bone !== node) return
+      spot.from = r.from
+      spot.to = r.to
+      edited()
+    }, (e) => setFitNote('✖ ' + errorText(e)))
+  }
+  const setBone = (hand: GlintHand, value: string) => {
+    const node = /^\d+$/.test(value) ? Number(value) : null
+    c.aura.glint![hand]!.bone = node ?? value
+    edited()
+    if (node !== null && props.has(node)) fit(hand, node)
+  }
+  const swapEnds = (hand: GlintHand) => {
+    const spot = c.aura.glint![hand]!
+    ;[spot.from, spot.to] = [spot.to, spot.from]
+    edited()
+  }
+  const setAxis = (hand: GlintHand, end: 'from' | 'to', k: number, v: number) => {
+    const spot = c.aura.glint![hand]!
+    spot[end] = spot[end].map((p, i) => (i === k ? Math.round(v * 1000) / 1000 : p)) as typeof spot.from
+    edited()
+  }
+  return (
+    <OptionCard plain head="Blade sheen" note={`The glint that runs down the ${blades} when entering power mode. It isn't part of the aura, so a tint doesn't remove it.`}>
+      {SHEEN_MODES.map(([m, text]) => (
+        <label key={m} className="check block">
+          <input type="radio" name="sheen" checked={mode === m} onChange={() => setMode(m)} /> {text}
+        </label>
+      ))}
+      {g && mode === 'move' && (
+        <>
+          <Note>
+            Each sheen runs from its start to its end, in meters from the bone.
+            {c.base === 'wolverine' ? ' Each hand gets one sheen in place of one per claw.' : ''} The {blades}' power-mode hits stay where they were.
+          </Note>
+          {GLINT_HANDS.map((hand) => {
+            const spot = g[hand]
+            const other = g[hand === 'right' ? 'left' : 'right']
+            return (
+              <div key={hand}>
+                <label className="check block">
+                  <input type="checkbox" checked={spot !== null} disabled={spot !== null && other === null}
+                    onChange={(ev) => setHand(hand, ev.target.checked)} /> {HAND_LABELS[hand]}
+                </label>
+                {spot && (
+                  <div className="toggle-indent">
+                    <div className="form">
+                      <label>Bone</label>
+                      <BoneSelect value={String(spot.bone)} onChange={(bone) => setBone(hand, bone)}
+                        extra={['Props', [...propOptions, ...(typeof spot.bone === 'number' && !props.has(spot.bone) ? [[String(spot.bone), `${nodeName(spot.bone)} (nothing fixed to it)`] as [string, string]] : [])]]} />
+                    </div>
+                    <div className="row">
+                      <div><Note>Start</Note><PositionTable value={spot.from} range={GLINT_POSITION} onChange={(k, v) => setAxis(hand, 'from', k, v)} /></div>
+                      <div><Note>End</Note><PositionTable value={spot.to} range={GLINT_POSITION} onChange={(k, v) => setAxis(hand, 'to', k, v)} /></div>
+                    </div>
+                    <div className="row">
+                      <button onClick={() => setHand(hand, true)}>Reset</button>
+                      {typeof spot.bone === 'number' && props.has(spot.bone) && <button onClick={() => fit(hand, spot.bone as number)}>Fit to {props.get(spot.bone)!.join(', ')}</button>}
+                      <button onClick={() => swapEnds(hand)}>Swap ends</button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )
+          })}
+          {fitNote && <Note>{fitNote}</Note>}
+          <PlacementView first="front" method="glintPreview" what="the sheen" />
+        </>
+      )}
+      {mode !== 'keep' && <Note>This gives the character its own tuning file, as a tint does.</Note>}
+    </OptionCard>
   )
 }

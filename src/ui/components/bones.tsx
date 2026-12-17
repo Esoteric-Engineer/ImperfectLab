@@ -20,9 +20,14 @@ function boneLabel(bone: string): string {
 const AXES: string[] = ['X (side)', 'Y (forward)', 'Z (up)']
 
 // A spot's bone (PROJECTILE_BONES), grouped by limb.
-export function BoneSelect({ value, onChange }: { value: string; onChange: (bone: string) => void }) {
+export function BoneSelect({ value, onChange, extra }: { value: string; onChange: (bone: string) => void; extra?: [string, [string, string][]] }) {
   return (
     <select value={value} onChange={(ev) => onChange(ev.target.value)}>
+      {extra && extra[1].length > 0 && (
+        <optgroup label={extra[0]}>
+          {extra[1].map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        </optgroup>
+      )}
       {BONE_GROUPS.map(([group, has]) => (
         <optgroup key={group} label={group}>
           {PROJECTILE_BONES.filter(has).map((b) => <option key={b} value={b}>{boneLabel(b)}</option>)}

@@ -108,7 +108,7 @@ export function sized(g: Geometry, size: number): Geometry {
 }
 
 // The direction the points spread most along, ignoring any spread along not.
-function principal(points: Vec3[], mean: Vec3, not: Vec3 = [0, 0, 0]): Vec3 {
+export function principal(points: Vec3[], mean: Vec3, not: Vec3 = [0, 0, 0]): Vec3 {
   const flat = points.map((p) => {
     const d = holster.sub(p, mean)
     return holster.sub(d, holster.scale(not, holster.dot(d, not)))
