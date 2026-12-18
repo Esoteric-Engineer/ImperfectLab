@@ -78,6 +78,7 @@ export function BatchPage() {
   const [reportText, setReportText] = useState<string | null>(null)
   const [opfsReady, setOpfsReady] = useState<string | null>(null)
   const [outName, setOutName] = useState<string | null>(null)
+  const [patching, setPatching] = useState(false)
   const checking = useRef<unknown>(null)
 
   const stem = g ? g.name.replace(/\.(iso|gcm|ciso)$/i, '') : ''
@@ -95,6 +96,16 @@ export function BatchPage() {
     if (slot) store.addToBatch(slot)
   }
 
+  // A running check is let go: its result no longer matches the list and is dropped.
+  const clearAll = () => {
+    if (batch.length > 1 && !confirm(`Remove all ${batch.length} characters?`)) return
+    store.clearBatch()
+    if (checking.current !== null) {
+      checking.current = null
+      setBusy(null)
+    }
+  }
+
   // The check builds every character in memory; a result for a list that has changed since is dropped.
   const runCheck = async () => {
     if (!batch.length || !g) return
@@ -104,7 +115,9 @@ export function BatchPage() {
     setProgress([0, 0])
     setLog('')
     try {
-      const r = await engine.call<BatchCheckResult>('checkBatch', [batch.map((x) => x.character)], onProgress)
+      const r = await engine.call<BatchCheckResult>('checkBatch', [batch.map((x) => x.character)], (stage: string, done: number, total: number) => {
+        if (checking.current === key) onProgress(stage, done, total)
+      })
       if (checking.current === key && store.batch === batch) {
         store.batchCheck = r
         store.emit()
@@ -133,6 +146,7 @@ export function BatchPage() {
     setOpfsReady(null)
     setBusy('Starting...')
     setProgress([0, 0])
+    setPatching(true)
     try {
       const text = await engine.call<string>('patchBatch', [batch.map((x) => x.character), target, g?.verified ?? false, check.token], onProgress)
       setLog(text)
@@ -145,6 +159,7 @@ export function BatchPage() {
     } catch (e) {
       setLog('✖ Patching failed:\n' + errorText(e))
     }
+    setPatching(false)
     setBusy(null)
   }
 
@@ -167,6 +182,7 @@ export function BatchPage() {
       <div className="row">
         <button onClick={add} disabled={busy !== null || full}>Add a character...</button>
         <button onClick={() => store.addToBatch(openSlot())} disabled={busy !== null || full} title={`Add ${store.character.displayName}, the character open in the editor`}>Add the open character</button>
+        <button onClick={clearAll} disabled={!batch.length || patching}>Clear all</button>
         <span className="muted">{batch.length} of {MAX_BATCH} slots</span>
       </div>
 
