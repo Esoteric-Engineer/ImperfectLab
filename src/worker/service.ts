@@ -7,6 +7,7 @@ import { airThrowPlan, Builder, glowRgba, gripCenterOf, gripPropOf, gripTris, gu
 import * as effects from '../core/build/effects'
 import * as effectsets from '../core/build/effectsets'
 import * as eyes from '../core/build/eyes'
+import * as cloth from '../core/build/cloth'
 import * as glint from '../core/build/glint'
 import * as gun from '../core/build/gun'
 import { animGlb, animsOf, ClipFile, guessTurn, parseChoice, stateClips, type Timing, type Travel } from '../core/build/moveanim'
@@ -37,7 +38,7 @@ import { type ImageDecoder, Model } from '../core/model/glb'
 import * as mapping from '../core/model/mapping'
 import { Skeleton } from '../core/model/skeleton'
 import * as imperfect from '../core/package/imperfect'
-import { baseMeshes, type BoneLine, costumeImage, damageImages, envImage, fittedMeshes, gameBones, grippedTris, holsteredTris, materialImages, type MeshData, pointMeshes, sourceBones, sourceMeshes } from '../core/preview'
+import { baseMeshes, type BoneLine, clothMeshes, costumeImage, damageImages, envImage, fittedMeshes, gameBones, grippedTris, holsteredTris, materialImages, type MeshData, pointMeshes, sourceBones, sourceMeshes, textureImage, tinted } from '../core/preview'
 import type { BaseDetails, BaseInfo, CheckResult, ComposeArgs, DiscInfo, ImportedAnimations, ImportedModel, BatchCheckResult, LayoutInfo, ModelInfo, MovePreview, PreviewResult } from './protocol'
 
 const DEFAULT_SIZES: Record<string, [number, number]> = {
@@ -114,12 +115,14 @@ export class Service {
   private motionModel: Model | null = null
   private clipFiles = new Map<string, ClipFile>()
   private envs = new Map<string, RgbaImage>()
+  private clothStock: RgbaImage | null = null
   decoder: ImageDecoder | null = null
 
   openDisc(disc: ImageDisc | FolderDisc): DiscInfo {
     const src = new GameSource(disc)
     this.source = src
     this.batchBuild = null
+    this.clothStock = null
     this.templates = null
     this.bases.clear()
     this.skeletons.clear()
@@ -541,6 +544,37 @@ export class Service {
       const middle = [0, 1, 2].map((i) => (lo[i] + hi[i]) / 2) as [number, number, number]
       const half = Math.hypot(...[0, 1, 2].map((i) => hi[i] - lo[i])) / 2
       return { meshes: [...previewTextures(fittedMeshes(tris, bySlot, c.size)), dots, lines], bones: gameBones(sk, c.size), focus: [middle, Math.max(0.4 * c.size, half + 0.2 * c.size)] }
+    } catch (e) {
+      if (!(e instanceof LabError)) throw e
+      return e.message
+    }
+  }
+
+  // The model with each cloth panel hanging straight down, in costume 1's tint (costume 2's when costume 1 has none).
+  clothPreview(c: imperfect.Character): { meshes: MeshData[]; bones: BoneLine[]; focus: [[number, number, number], number] } | string {
+    if (!cloth.hasAny(c.cloth)) return 'there is no cloth'
+    try {
+      const { m, sk, included, tris } = this.fitted(c)
+      const images = materialImages(m, c)
+      const bySlot = new Map(included.map((x, i) => [i, images.get(x.gltfMaterial) ?? null]))
+      const scaled = (p: [number, number, number]) => p.map((v) => v * c.size) as [number, number, number]
+      const pieces = c.cloth.pieces.filter((p) => cloth.shown(p, false) || cloth.shown(p, true))
+      if (!pieces.length) return 'the cloth is hidden in both costumes'
+      const panels: MeshData[] = [], dots: [number, number, number][] = []
+      for (const p of pieces) {
+        const at = p.points.map((q) => scaled(cloth.position(sk, q)))
+        dots.push(...at)
+        const color = cloth.shown(p, false) ? p.color : p.alt_color
+        this.clothStock ??= textureImage(this.src(), cloth.STOCK_BUNDLE, cloth.STOCK_TEXTURE, "Elektra's")
+        const im = p.texture && c.files.has(p.texture) ? imperfect.image(c.files.get(p.texture)!) : this.clothStock
+        panels.push(clothMeshes(imperfect.clothPanels(p).map(([a, b]) => [at[a], at[b], p.length * c.size, p.width * c.size]), tinted(im, effects.hexRgb(color))))
+      }
+      const lo = [0, 1, 2].map((i) => Math.min(...dots.map((q) => q[i]))), hi = [0, 1, 2].map((i) => Math.max(...dots.map((q) => q[i])))
+      const longest = Math.max(...pieces.map((p) => p.length)) * c.size
+      lo[2] -= longest
+      const middle = [0, 1, 2].map((i) => (lo[i] + hi[i]) / 2) as [number, number, number]
+      const half = Math.hypot(...[0, 1, 2].map((i) => hi[i] - lo[i])) / 2
+      return { meshes: [...previewTextures([...fittedMeshes(tris, bySlot, c.size), ...panels]), pointMeshes(dots, 0.012 * c.size, [255, 200, 60, 255])], bones: gameBones(sk, c.size), focus: [middle, Math.max(0.4 * c.size, half + 0.2 * c.size)] }
     } catch (e) {
       if (!(e instanceof LabError)) throw e
       return e.message

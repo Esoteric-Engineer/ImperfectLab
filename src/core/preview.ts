@@ -138,6 +138,39 @@ export function envImage(source: GameSource, name: string): RgbaImage {
   return rgba(gxtex.readTpl(source.entry(`Bundles/${e.bundle}.tpl`))[0][at])
 }
 
+export function textureImage(source: GameSource, bundle: string, texture: string, label: string): RgbaImage {
+  const names = latin1(source.entry(`Bundles/${bundle}.ngt`)).split(/\s+/).filter(Boolean).map((n) => n.toLowerCase())
+  const at = names.indexOf(texture.toLowerCase())
+  if (at < 0) throw new LabError(`${label} bundle has no texture ${texture}`)
+  return rgba(gxtex.readTpl(source.entry(`Bundles/${bundle}.tpl`))[0][at])
+}
+
+// The image multiplied by a color, as the game's startcol does.
+export function tinted(im: RgbaImage, rgb: [number, number, number]): RgbaImage {
+  const out = new RgbaImage(im.width, im.height, new Uint8Array(im.data))
+  for (let i = 0; i < out.data.length; i += 4) for (let k = 0; k < 3; k++) out.data[i + k] = Math.round((out.data[i + k] * rgb[k]) / 255)
+  return out
+}
+
+// Cloth panels hanging straight down, both sides drawn.
+export function clothMeshes(panels: [[number, number, number], [number, number, number], number, number][], image: RgbaImage): MeshData {
+  const b = new MeshBuilder()
+  for (const [a, c, length, width] of panels) {
+    const across: [number, number, number] = [c[0] - a[0], c[1] - a[1], 0]
+    const side = unit(across.some((v) => v) ? across : [1, 0, 0])
+    const mid = [0, 1].map((i) => (a[i] + c[i]) / 2)
+    const z = (a[2] + c[2]) / 2 - length
+    const bottom = (s: number) => [mid[0] + (s * side[0] * width) / 2, mid[1] + (s * side[1] * width) / 2, z]
+    const n = unit([side[1], -side[0], 0])
+    const quad: [number[], number[]][] = [[a, [0, 0]], [c, [1, 0]], [bottom(1), [1, 1]], [bottom(-1), [0, 1]]]
+    for (const [i, j, k] of [[0, 1, 2], [0, 2, 3]]) {
+      for (const v of [i, j, k]) b.vertex(quad[v][0], n, quad[v][1], [])
+      for (const v of [k, j, i]) b.vertex(quad[v][0], n.map((x) => -x), quad[v][1], [])
+    }
+  }
+  return b.done(image)
+}
+
 // A small solid diamond at each point, for markers such as the glowing eyes.
 export function pointMeshes(points: [number, number, number][], radius: number, rgba: [number, number, number, number]): MeshData {
   const b = new MeshBuilder()

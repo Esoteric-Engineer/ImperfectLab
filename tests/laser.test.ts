@@ -40,7 +40,7 @@ describe.skipIf(!ISO)('laser beam', () => {
   it('marks a laser in the Z table', () => {
     const dol = src().dol
     const out = D.zActions(dol, [zOnly('Synth', { laser: true })])
-    const t = D.fileOffset(out, 0x80137494) + 0x534
+    const t = D.fileOffset(out, 0x80137494) + 0x554
     expect(u32be(out, t + 4)).toBe(D.LASER_FLAG)
     expect(latin1(out, t + 12, t + 36)).toBe('plr_synth\0plr_altSynth\0\0')
   })

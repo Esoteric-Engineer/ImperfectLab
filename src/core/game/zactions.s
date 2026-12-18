@@ -7,7 +7,8 @@
 #     --defsym fn_80085EEC=0x80085EEC --defsym fn_80086730=0x80086730 --defsym fn_80084A60=0x80084A60 --defsym fn_801A5B1C=0x801A5B1C \
 #     --defsym fn_800B0C58=0x800B0C58 --defsym fn_8015F278=0x8015F278 --defsym fn_80433D20=0x80433D20 \
 #     --defsym fn_800B9534=0x800B9534 --defsym fn_80074954=0x80074954 --defsym fn_80074D64=0x80074D64 \
-#     --defsym fn_80327EC4=0x80327EC4 --defsym lbl_805432E0=0x805432E0 -o zactions.elf zactions.o
+#     --defsym fn_80327EC4=0x80327EC4 --defsym lbl_805432E0=0x805432E0 --defsym fn_803931DC=0x803931DC \
+#     --defsym cloth_back=0x803C2CD0 -o zactions.elf zactions.o
 #   powerpc-eabi-objcopy -O binary -j <.text, .tuning, .taken, .grow, .costume or .time> zactions.elf <section>.bin
 # `slots`: two {actor, stamp ms, seconds, flags, entry, saved actor+0x308}.
 # `sizes`: two {actor, f32 size now, f32 target, f32 change per second, saved radius, saved height}.
@@ -18,7 +19,7 @@
 # entity name, alt entity name}, 4-aligned, ended by 16 zero bytes and "".
 	.text
 	.globl z_update, invulnerable, air_grab_check, ai_resolve_exit, ai_enemy_skip, z_pose, z_tuning, z_taken, table
-	.globl z_time, z_rate, own_slot, own_logic, own_pose, z_step
+	.globl z_time, z_rate, own_slot, own_logic, own_pose, z_step, cloth_update
 	.set SLOT, 24
 	.set SIZES, 24
 	.set STATS, 12
@@ -402,6 +403,18 @@ z_scale:
 	mtlr r0
 	addi r1, r1, 0x20
 	blr
+
+# In place of mr r3, r29 in the cloth effect's update fn_803C2CB4 (r29 = the effect).
+# Its draw ignores alpha, so any owner fade below 1 hides it.
+cloth_update:
+	bl fn_803931DC
+	lwz r9, 0x30(r29)
+	addis r0, r9, -0x3f80
+	srawi r0, r0, 31
+	andc r9, r9, r0
+	stw r9, 0x30(r29)
+	mr r3, r29
+	b cloth_back
 
 	.balign 4
 table:

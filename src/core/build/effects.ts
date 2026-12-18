@@ -9,7 +9,7 @@ import type { GameSource } from '../game/source'
 import { readTpl, roundHalfEven } from '../mnroi/gxtex'
 import * as nfxtool from '../mnroi/nfxtool'
 import * as nvbtool from '../mnroi/nvbtool'
-import { AURA_TINTS, type Eyes, type Flames, type Trails } from '../package/imperfect'
+import { AURA_TINTS, type Cloth, type Eyes, type Flames, type Trails } from '../package/imperfect'
 import { hlsToRgb, rgbToHls } from './colorsys'
 import * as effectsets from './effectsets'
 import * as flames from './flames'
@@ -144,7 +144,7 @@ export function tintPlans(source: GameSource, base: BaseCharacter, set: effectse
 }
 
 // How much several characters' tints, effect sets and flames grow the cache together.
-export function sharedExtra(source: GameSource, tints: [BaseCharacter, string | null, Hidden?, effectsets.EffectSet?][], fires: [Flames, Trails, Eyes?][] = [], more: (fx: Effects) => void = () => {}, rules: EffectRules = GAMECUBE): number {
+export function sharedExtra(source: GameSource, tints: [BaseCharacter, string | null, Hidden?, effectsets.EffectSet?][], fires: [Flames, Trails, Eyes?, Cloth?][] = [], more: (fx: Effects) => void = () => {}, rules: EffectRules = GAMECUBE): number {
   const fx = new Effects(source.entry('Misc/game.nfx'), rules)
   tints.forEach(([base, level, hide = [false, false], set], i) => {
     if (!set && level === null) return
@@ -157,7 +157,7 @@ export function sharedExtra(source: GameSource, tints: [BaseCharacter, string | 
     fx.tinted(normal, stand(hide[0]), fx.copyPrefix(`x${i}`, false))
     fx.tinted(alt, stand(hide[1]), fx.copyPrefix(`x${i}`, true))
   })
-  fires.forEach(([f, t, e], i) => trails.alwaysOn(fx, f, t, `x${i}`, e ?? null))
+  fires.forEach(([f, t, e, cl], i) => trails.alwaysOn(fx, f, t, `x${i}`, e ?? null, cl ?? null))
   more(fx)
   return cacheSize(fx.used()) - nfxtool.CACHE_SIZE
 }

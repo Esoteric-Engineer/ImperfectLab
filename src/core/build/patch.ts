@@ -23,12 +23,13 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
 import * as cutscenes from './cutscenes'
 import * as damage from './damage'
 import * as effects from './effects'
 import * as effectsets from './effectsets'
 import * as basemoves from './basemoves'
+import * as cloth from './cloth'
 import * as eyes from './eyes'
 import * as glint from './glint'
 import * as flames from './flames'
@@ -339,6 +340,7 @@ export class Builder {
           if (!extra.some(([n]) => n.toLowerCase() === to.toLowerCase())) extra.push([to, laser.grey(this.borrowTexture(laser.TEXTURE_BUNDLE, "Iron Man's costume 2", from)[1])])
         }
       }
+      if (cloth.hasAny(c.cloth) && cloth.anyShown(c.cloth, alt)) extra.push(...this.clothTextures(alt, has, extra, gxtex.readTpl(tpl)[0][0]))
       if (set && !has(set.texture.name)) extra.push([set.texture.name, effectsets.textureImage(set, gxtex.readTpl(tpl)[0][0], bundle.textureHeader)])
       for (const e of envMaps) {
         if (has(e.name) || extra.some(([n]) => n.toLowerCase() === e.name.toLowerCase())) continue
@@ -405,6 +407,7 @@ export class Builder {
       if (beam) laser.marker(render, sk, beam)
       const sheen = glintOf(c)
       if (sheen && !glint.isOff(sheen)) glint.markers(render, sk, sheen)
+      if (cloth.hasAny(c.cloth)) cloth.markers(render, sk, c.cloth, alt)
       if (trails.hasAny(c.trails) && !effects.hidden(c.trails.color, c.trails.alt_color)[alt ? 1 : 0]) {
         const empty = trails.markers(render, sk, copy, c.trails.parts)
         if (empty.length) this.note(`motion trails: no part of the model follows the ${empty.join(', ')} bone, so its trail ends at the bone itself`)
@@ -462,6 +465,19 @@ export class Builder {
     return beam ? laser.bytes(() => this.nfx(), beam) : 0
   }
 
+  private clothTextures(alt: boolean, has: (texture: string) => boolean, extra: [string, gxtex.TplImage][], template: gxtex.TplImage): [string, gxtex.TplImage][] {
+    const c = this.c
+    const names = cloth.textureNames(c.cloth, c.internalName)
+    const out: [string, gxtex.TplImage][] = []
+    const taken = (n: string) => has(n) || [...extra, ...out].some(([m]) => m.toLowerCase() === n.toLowerCase())
+    c.cloth.pieces.forEach((p, k) => {
+      if (!cloth.shown(p, alt) || taken(names[k])) return
+      out.push(p.texture ? [names[k], cloth.texture(readImage(c.files.get(p.texture)!), template)] : this.borrowTexture(cloth.STOCK_BUNDLE, "Elektra's", cloth.STOCK_TEXTURE))
+    })
+    if (out.length) this.note(`cloth${alt ? ' (costume 2)' : ''}: ${out.map(([n, t]) => `${n} ${Math.round(t.size() / 1024 * 10) / 10} KB`).join(', ')} added to the bundle`)
+    return out
+  }
+
   borrowTexture(bundleName: string, label: string, texture: string): [string, gxtex.TplImage] {
     const names = latin1(this.src.entry(`Bundles/${bundleName}.ngt`)).split(/\s+/).filter(Boolean).map((n) => n.toLowerCase())
     const [ims] = gxtex.readTpl(this.src.entry(`Bundles/${bundleName}.tpl`))
@@ -473,9 +489,9 @@ export class Builder {
   // The aura tint's copies, the flames' blocks and the swapped and stretched moves' recolored lines, in one effect file.
   effects(): [[string, string] | null, Map<number, string[]> | null, nottool.Template[], [string | null, string | null] | null] {
     const c = this.c
-    const tinted = c.aura.mode === 'tint', fire = flames.hasAny(c.flames), trailed = trails.hasAny(c.trails), theirs = Object.values(c.moveEffects).includes('theirs'), lined = paintsReach(c), eyed = eyes.hasAny(c.eyes)
+    const tinted = c.aura.mode === 'tint', fire = flames.hasAny(c.flames), trailed = trails.hasAny(c.trails), theirs = Object.values(c.moveEffects).includes('theirs'), lined = paintsReach(c), eyed = eyes.hasAny(c.eyes), clothed = cloth.hasAny(c.cloth)
     const shoots = c.projectile.on, beam = laserOf(c), shielded = shieldThrows(c), set = effectsets.setOf(auraSet(c)), sheen = glintOf(c)
-    if (!tinted && !set && !fire && !trailed && !theirs && !lined && !eyed && !gunOf(c) && !shoots && !beam && !shielded && !sheen) return [null, null, [], null]
+    if (!tinted && !set && !fire && !trailed && !theirs && !lined && !eyed && !clothed && !gunOf(c) && !shoots && !beam && !shielded && !sheen) return [null, null, [], null]
     const fx = this.nfx()
     const before = fx.used()
     const prefixes: [string, string] = [fx.copyPrefix(c.internalName, false), fx.copyPrefix(c.internalName, true)]
@@ -530,7 +546,7 @@ export class Builder {
       const colors = beam.color.toUpperCase() === beam.alt_color.toUpperCase() ? beam.color : `${beam.color} and ${beam.alt_color}`
       this.note(`laser beam: Iron Man's finisher beam tinted ${colors} (${[...new Set(names)].join(', ')}), from the ${beam.bone} bone at (${beam.position.map((v) => formatG(v)).join(', ')}), up to ${beam.range} m, ${beam.damage} damage a second in ticks of ${formatG(beam.damage * D.LASER_TICK_SECONDS)}; ${laser.TEXTURES.map(([, n]) => n).join(' and ')} are grey copies of Iron Man's ${laser.TEXTURES.map(([t]) => t).join(' and ')}`)
     }
-    const effect2 = trails.alwaysOn(fx, c.flames, c.trails, c.internalName, c.eyes)
+    const effect2 = trails.alwaysOn(fx, c.flames, c.trails, c.internalName, c.eyes, cloth.sized(c))
     if (eyed) {
       const p = c.eyes.position.map((v) => formatG(v)).join(', ')
       const hiddenIn = ['1', '2'].filter((_, i) => effects.hidden(c.eyes.color, c.eyes.alt_color)[i])
@@ -538,6 +554,11 @@ export class Builder {
       const own = set ? [set.effect1, set.effect1] : [this.base.effect1, this.base.altEffect1]
       this.eyesReplace = Boolean(own[0]) && fx.eyesOnly(own[0]) && fx.eyesOnly(own[1])
       if (this.eyesReplace) this.note(`glowing eyes: they replace ${set ? set.label : `${this.base.label}'s own`} (${own[0]})`)
+    }
+    if (clothed) {
+      const names = cloth.textureNames(c.cloth, c.internalName)
+      const pieces = c.cloth.pieces.map((p, k) => `${p.preset} (${clothPanels(p).length} panel${clothPanels(p).length === 1 ? '' : 's'}, ${formatG(p.length)} m, ${names[k]}${['1', '2'].filter((_, i) => !cloth.shown(p, i === 1)).map((n) => `, none in costume ${n}`).join('')})`)
+      this.note(`cloth: ${pieces.join('; ')}`)
     }
     if (fire) this.note(`flames: ${c.flames.body ? "over the whole body (Human Torch's body fire)" : `on the ${c.flames.parts.join(', ')}`}`)
     if (trailed) {
@@ -560,7 +581,7 @@ export class Builder {
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)
     let level: string | null = null
     if (c.aura.mode === 'tint') {
-      const more = trails.cost(c.flames, c.trails, c.eyes) + projectileswap.bytes(c.projectile) + this.laserBytes()
+      const more = trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile) + this.laserBytes()
       level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, this.base, set, this.nfx()), 'all', more, hide, this.target.tintLimit) : c.aura.tint)
       if (this.tint === null && level !== c.aura.tint) this.note(`aura tint: ${set.label} full tint needs more memory than a match can spare; ${effects.fallback(level, set, this.base.label)}`)
     }
@@ -597,7 +618,7 @@ export class Builder {
     const c = this.c, base = this.base
     const tun = new tuning.Tuning(this.src, base)
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)
-    const level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, base, null, this.nfx()), 'all', trails.cost(c.flames, c.trails, c.eyes) + projectileswap.bytes(c.projectile) + this.laserBytes(), hide, this.target.tintLimit) : c.aura.tint)
+    const level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, base, null, this.nfx()), 'all', trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile) + this.laserBytes(), hide, this.target.tintLimit) : c.aura.tint)
     if (this.tint === null && level !== c.aura.tint) this.note(`aura tint: ${base.label}'s full tint needs more memory than a match can spare; its idle and power-up effects are tinted`)
     const [rootsN, rootsA] = effects.roots(fx, tun, base, level)
     if (!rootsN.length && !rootsA.length) throw new LabError(`${base.label} has no effects to tint; use the Base or Swap aura`)

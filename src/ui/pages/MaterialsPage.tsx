@@ -3,7 +3,7 @@ import { zipSync } from 'fflate'
 import { ENV_MAPS, FINISH_STRENGTH } from '../../core/build/shaders'
 import { encodePng } from '../../core/image/png'
 import type { RgbaImage } from '../../core/image/rgba'
-import { copyCharacter, DAMAGE_HEALTH, damageMember, damageUpload, gunBone, gunOf, type Material, swapBone, type ZCostume, Z_COSTUMES } from '../../core/package/imperfect'
+import { copyCharacter, DAMAGE_HEALTH, damageMember, damageUpload, gunBone, gunOf, type Material, swapBone, textureNamed, type ZCostume, Z_COSTUMES } from '../../core/package/imperfect'
 import { decodePicture, download, pickFile } from '../../io/files'
 import { ImageView, Note, NumberInput, ToggleCard } from '../components/common'
 import { engine } from '../engine'
@@ -12,7 +12,7 @@ import { store, useStore } from '../store'
 import { PlacementView } from './MovesPage'
 
 const SIZES = [8, 16, 32, 64, 128, 256, 512, 1024]
-const PICTURES = '.png,.jpg,.jpeg,.webp,.bmp,.gif'
+export const PICTURES = '.png,.jpg,.jpeg,.webp,.bmp,.gif'
 const DEFAULT_STRENGTH = 0.6
 const COSTUMES = ['costume1', 'costume2']
 const COSTUME_LABELS: Record<ZCostume, string> = { normal: 'Costume 1', alt: 'Costume 2' }
@@ -115,9 +115,7 @@ function MaterialPreview() {
 // A picture in c.files that nothing names any more.
 function dropUnused(member: string) {
   const c = store.character
-  const named = c.materials.some((m) => m.texture === member || m.alt === member || Z_COSTUMES.some((k) => m.damage[k].includes(member))) ||
-    Z_COSTUMES.some((k) => Object.values(c.zButton?.costume?.[k] ?? {}).includes(member))
-  if (!named) c.files.delete(member)
+  if (!textureNamed(c, member)) c.files.delete(member)
 }
 
 function DamageStages() {
