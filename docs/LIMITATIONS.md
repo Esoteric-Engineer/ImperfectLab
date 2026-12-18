@@ -67,6 +67,17 @@ The ribbons on the **Aura** page (`trails`, [`FORMAT.md`](FORMAT.md)):
 - **Replaces the base's eye markers.** Base effects drawn on the eyes (Storm's power-up arcs) follow the new eyes, and an Iron Man base's own glow is left out.
 - **Effect memory.** A color takes 93 bytes of the effect cache (white at size 1 is Iron Man's own and takes none).
 
+## Cloth
+
+The **Cloth** card on the **Aura** page (manifest [`cloth`](FORMAT.md#cloth)) uses the game's `cloth` effect:
+
+- **Strips, not a mesh.** Each strip is a flat grid hung from two points. Its picture is stretched once from top to bottom, so a cape of several strips repeats the picture on each one. The picture is at most 256 pixels a side and keeps only full or no transparency.
+- **Width.** A strip's top edge is pinned between its two points and narrows or widens below it toward `width`. Just under the top, a two-column strip is only about half as wide as its points are apart, so a cape or tail needs its own `width`.
+- **Fading.** While Z-button stealth fades the character (`z_button.stealth.visible`), its cloth is hidden at any `visible`, because the game draws cloth without its transparency.
+- **Collision.** The strips keep out of one ball on the character, not its body, so a long cape or tail can pass through the legs.
+- **Effect memory.** A piece takes about 175 bytes of the effect cache plus 30 for each strip (204 for a cape, 264 for the three-strip tail, 414 for Elektra's 8-strip hair), twice that when the two costumes' colors differ. A block holds at most 28 records, so a piece of more than nine strips is split over two controllers.
+- **Textures.** Each picture is added to the textures of each costume that shows its piece (a 128x128 picture adds 8 KB to each); Elektra's hair adds 2 KB when the base doesn't have it.
+
 ## Blade sheen
 
 The **Blade sheen** card on the **Aura** page (`aura.glint`, [`FORMAT.md`](FORMAT.md)), for Wolverine and Elektra bases:

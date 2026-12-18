@@ -162,6 +162,9 @@ export const noDamage = (): Record<ZCostume, string[]> => ({ normal: ['prev', 'p
 export const damages = (m: Material) => Z_COSTUMES.some((k) => m.damage[k].some((v) => v !== 'prev'))
 export const damageMember = (v: string) => v !== 'prev' && !v.startsWith('hue:')
 export const damageUpload = (gltfMaterial: number, stage: number, costume: ZCostume) => `textures/mat${gltfMaterial}_d${stage + 1}${costume === 'alt' ? '_alt' : ''}.png`
+export function clothUpload(files: Map<string, Uint8Array>): string {
+  for (let k = 1; ; k++) if (!files.has(`textures/cloth${k}.png`)) return `textures/cloth${k}.png`
+}
 
 export function damageStages(c: Pick<Character, 'damageStages' | 'materials'>): [number, number][] {
   return c.damageStages.flatMap((s, k): [number, number][] =>
@@ -261,6 +264,84 @@ export const PROJECTILE_BONES = [
   ...['R', 'L'].flatMap((side) => ['clavicle', 'upper_arm', 'upper_twist', 'forearm', 'forearm_twist', 'hand', 'thigh', 'calf', 'foot', 'toe'].map((b) => `${side}.${b}`)),
 ]
 export const PROJECTILE_POSITION: [number, number] = [-1, 1]
+
+// Cloth (build/cloth.ts): a panel hangs from each pair of neighboring points.
+export const CLOTH_PRESETS = ['hair', 'tendrils', 'cape', 'tail'] as const
+export type ClothPreset = (typeof CLOTH_PRESETS)[number]
+export const CLOTH_MAX_PIECES = 6, CLOTH_MAX_POINTS = 12
+export const CLOTH_POSITION: [number, number] = [-1, 1]
+export const CLOTH_LENGTH: [number, number] = [0.05, 6]
+export const CLOTH_WIDTH: [number, number] = [0, 2]
+export const CLOTH_ROWS: [number, number] = [2, 12]
+export const CLOTH_COLUMNS: [number, number] = [2, 8]
+export const CLOTH_MASS: [number, number] = [0.001, 20]
+export const CLOTH_DRAG: [number, number] = [0, 10]
+export const CLOTH_GRAVITY: [number, number] = [-50, 50]
+export const CLOTH_TURBULENCE: [number, number] = [0, 50]
+export const CLOTH_RADIUS: [number, number] = [0, 2]
+export interface ClothPoint {
+  bone: string | number
+  offset: [number, number, number]
+}
+export interface ClothPiece {
+  preset: ClothPreset
+  points: ClothPoint[]
+  closed: boolean
+  length: number
+  width: number // each strip's width at the bottom; it narrows or widens to it from its top edge
+  rows: number
+  columns: number
+  mass: number
+  drag: number
+  gravity: number
+  turbulence: number
+  radius: number
+  cutscenes: boolean // false hides it while a cutscene plays, as Elektra's hair
+  texture: string | null // a textures/ member; null is the game's hair texture
+  color: string
+  alt_color: string
+}
+export interface Cloth {
+  pieces: ClothPiece[]
+}
+
+const clothAt = (bone: string, x: number, y: number, z: number): ClothPoint => ({ bone, offset: [x, y, z] })
+// Elektra's hair and Paradox's tendril points, from their models' markers 45 and 26.
+const CLOTH_POINTS: Record<ClothPreset, [ClothPoint[], boolean]> = {
+  hair: [[clothAt('head', -0.001, -0.065, 0.207), clothAt('head', -0.045, -0.086, 0.164), clothAt('head', 0.049, -0.087, 0.167), clothAt('head', 0, -0.11, 0.108),
+    clothAt('head', -0.051, -0.099, 0.115), clothAt('head', 0.05, -0.099, 0.116), clothAt('head', -0.082, -0.075, 0.053), clothAt('head', 0, -0.112, 0.041),
+    clothAt('head', 0.089, -0.067, 0.058)], false],
+  tendrils: [[clothAt('L.clavicle', -0.032, -0.154, -0.018), clothAt('chest', 0, -0.105, 0.127), clothAt('R.clavicle', 0.032, -0.154, -0.013)], true],
+  cape: [[clothAt('R.clavicle', 0.17, -0.15, -0.02), clothAt('L.clavicle', -0.17, -0.15, -0.02)], false],
+  // a thin three-sided tube, so it shows from every side
+  tail: [[clothAt('pelvis', 0.035, -0.13, -0.05), clothAt('pelvis', -0.035, -0.13, -0.05), clothAt('pelvis', 0, -0.19, -0.05)], true],
+}
+// cape and tail start from hair (elektraHair0) and tendrils (winkFireB)
+const CLOTH_SETTINGS: Record<ClothPreset, Omit<ClothPiece, 'preset' | 'points' | 'closed' | 'texture' | 'color' | 'alt_color'>> = {
+  hair: { length: 0.7, width: 0, rows: 6, columns: 2, mass: 5, drag: 0, gravity: 0, turbulence: 0, radius: 0.18, cutscenes: false },
+  tendrils: { length: 5, width: 0.01, rows: 6, columns: 2, mass: 0.01, drag: 1, gravity: 0, turbulence: 5, radius: 0, cutscenes: true },
+  cape: { length: 1.2, width: 0.5, rows: 8, columns: 5, mass: 5, drag: 0, gravity: 0, turbulence: 0, radius: 0.3, cutscenes: true },
+  tail: { length: 1, width: 0.07, rows: 8, columns: 2, mass: 0.05, drag: 1, gravity: 0, turbulence: 0, radius: 0, cutscenes: true },
+}
+export const CLOTH_FLOATS: Record<ClothPreset, boolean> = { hair: false, tendrils: true, cape: false, tail: true }
+
+export function clothPreset(preset: ClothPreset): ClothPiece {
+  const [points, closed] = CLOTH_POINTS[preset]
+  return { preset, points: structuredClone(points), closed, ...CLOTH_SETTINGS[preset], texture: null, color: '#000000', alt_color: '#000000' }
+}
+
+export function defaultCloth(): Cloth {
+  return { pieces: [] }
+}
+
+// Each panel's top edge, as point indexes.
+export function clothPanels(p: ClothPiece): [number, number][] {
+  const n = p.points.length
+  const out: [number, number][] = []
+  for (let i = 0; i + 1 < n; i++) out.push([i, i + 1])
+  if (p.closed && n > 2) out.push([n - 1, 0])
+  return out
+}
 export const PROJECTILE_LEAD: Record<string, number> = { ironman: 0.5 }
 export interface Projectile {
   on: boolean
@@ -345,6 +426,12 @@ export type SoundSource = { game: string } | { file: string }
 // A Z costume texture: 'normal' or 'alt' (that costume's), 'hue:<degrees>' (costume 1's, shifted) or a textures/ member.
 export const Z_COSTUMES = ['normal', 'alt'] as const
 export type ZCostume = (typeof Z_COSTUMES)[number]
+
+export function textureNamed(c: Pick<Character, 'materials' | 'zButton' | 'cloth'>, member: string): boolean {
+  return c.materials.some((m) => m.texture === member || m.alt === member || Z_COSTUMES.some((k) => m.damage[k].includes(member))) ||
+    Z_COSTUMES.some((k) => Object.values(c.zButton?.costume?.[k] ?? {}).includes(member)) ||
+    c.cloth.pieces.some((p) => p.texture === member)
+}
 export type ZStats = Partial<Record<DamageKey | 'damage_taken' | 'run_speed' | 'sprint_speed', number>> & { lift?: string }
 export const Z_STATS: (DamageKey | 'damage_taken' | 'run_speed' | 'sprint_speed')[] = [...DAMAGE_KEYS, 'damage_taken', 'run_speed', 'sprint_speed']
 
@@ -406,6 +493,7 @@ export interface Character {
   flames: Flames
   trails: Trails
   eyes: Eyes
+  cloth: Cloth
   projectile: Projectile
   stats: { normal: number[]; alt: number[] }
   gameplay: Gameplay
@@ -481,6 +569,7 @@ export function newCharacter(): Character {
     flames: defaultFlames(),
     trails: defaultTrails(),
     eyes: defaultEyes(),
+    cloth: defaultCloth(),
     projectile: defaultProjectile(),
     stats: defaultStats(),
     gameplay: {},
@@ -555,6 +644,7 @@ export function manifest(c: Character): Json {
     flames: hasFlames(c.flames) ? c.flames : undefined,
     trails: c.trails.parts.length ? c.trails : undefined,
     eyes: c.eyes.on ? { color: c.eyes.color, alt_color: c.eyes.alt_color, size: c.eyes.size, position: c.eyes.position } : undefined,
+    cloth: c.cloth.pieces.length ? c.cloth : undefined,
     projectile: c.projectile.on ? {
       base: c.projectile.base, color: c.projectile.color, alt_color: c.projectile.alt_color, from: c.projectile.from,
       ...(c.projectile.from === 'bone' ? { bone: c.projectile.bone, position: c.projectile.position } : {}),
@@ -645,6 +735,9 @@ export function problems(c: Character): Problem[] {
   const suffixes = c.materials.filter((m) => m.include).map((m) => m.suffix)
   if (new Set(suffixes).size !== suffixes.length) out.push(['error', 'two materials have the same game name suffix'])
   for (const m of c.materials) if (m.texture && !c.files.has(m.texture)) out.push(['error', `the texture of ${m.name} is missing`])
+  c.cloth.pieces.forEach((p, k) => {
+    if (p.texture && !c.files.has(p.texture)) out.push(['error', `the texture of cloth piece ${k + 1} is missing`])
+  })
   const enabled = c.damageStages.map((st, k): [DamageStage, number] => [st, k]).filter(([st]) => st.enabled)
   if (enabled.some(([st], i) => i && st.health >= enabled[i - 1][0].health)) out.push(['error', 'each damage stage must be at a lower health than the one before it: change the levels on the Materials page'])
   for (const m of c.materials) {
@@ -882,6 +975,52 @@ function readGlint(v: unknown): Glint {
   return { right: spot('right'), left: spot('left') }
 }
 
+function readCloth(v: unknown, files: Map<string, Uint8Array>): Cloth {
+  const cl = keys(v, ['pieces'], 'cloth')
+  const pieces = typed<unknown[]>(cl.pieces ?? [], 'array', 'cloth.pieces')
+  if (pieces.length > CLOTH_MAX_PIECES) throw new LabError(`manifest: cloth has at most ${CLOTH_MAX_PIECES} pieces`)
+  return {
+    pieces: pieces.map((p0, k) => {
+      const what = `cloth.pieces[${k}]`
+      const p = keys(p0, ['preset', 'points', 'closed', 'length', 'width', 'rows', 'columns', 'mass', 'drag', 'gravity', 'turbulence', 'radius', 'cutscenes', 'texture', 'color', 'alt_color'], what)
+      const preset = str(p.preset, `${what}.preset`, 10) as ClothPreset
+      if (!CLOTH_PRESETS.includes(preset)) throw new LabError(`manifest: ${what}.preset is one of ${CLOTH_PRESETS.join(', ')}`)
+      const d = clothPreset(preset)
+      const points = typed<unknown[]>(p.points, 'array', `${what}.points`)
+      if (points.length < 2 || points.length > CLOTH_MAX_POINTS) throw new LabError(`manifest: ${what}.points has 2 to ${CLOTH_MAX_POINTS} points`)
+      const texture = p.texture === undefined || p.texture === null ? null : str(p.texture, `${what}.texture`, 80)!
+      if (texture !== null && (!MEMBER.test(texture) || !texture.startsWith('textures/'))) throw new LabError(`manifest: ${what}.texture is not valid`)
+      if (texture !== null && !files.has(texture)) throw new LabError(`manifest: ${what}.texture names ${texture}, which the file lacks`)
+      const n = (key: 'length' | 'width' | 'rows' | 'columns' | 'mass' | 'drag' | 'gravity' | 'turbulence' | 'radius', range: [number, number], integer = false) =>
+        num(p[key] ?? d[key], `${what}.${key}`, ...range, false, integer)!
+      return {
+        preset,
+        points: points.map((q0, i) => {
+          const at = `${what}.points[${i}]`
+          const q = keys(q0, ['bone', 'offset'], at)
+          const bone = typeof q.bone === 'number' ? num(q.bone, `${at}.bone`, 0, 255, false, true)! : typed<string>(q.bone, 'string', `${at}.bone`)
+          if (typeof bone === 'string' && !PROJECTILE_BONES.includes(bone)) throw new LabError(`manifest: ${at}.bone is a game node or one of ${PROJECTILE_BONES.join(', ')}`)
+          return { bone, offset: three(q.offset, `${at}.offset`, CLOTH_POSITION) }
+        }),
+        closed: typed<boolean>(p.closed ?? d.closed, 'boolean', `${what}.closed`),
+        length: n('length', CLOTH_LENGTH),
+        width: n('width', CLOTH_WIDTH),
+        rows: n('rows', CLOTH_ROWS, true),
+        columns: n('columns', CLOTH_COLUMNS, true),
+        mass: n('mass', CLOTH_MASS),
+        drag: n('drag', CLOTH_DRAG),
+        gravity: n('gravity', CLOTH_GRAVITY),
+        turbulence: n('turbulence', CLOTH_TURBULENCE),
+        radius: n('radius', CLOTH_RADIUS),
+        cutscenes: typed<boolean>(p.cutscenes ?? d.cutscenes, 'boolean', `${what}.cutscenes`),
+        texture,
+        color: color(p.color ?? d.color, `${what}.color`),
+        alt_color: color(p.alt_color ?? d.alt_color, `${what}.alt_color`),
+      }
+    }),
+  }
+}
+
 function drawnMoves(v: unknown, what: string): Record<string, boolean> {
   const drawn: Record<string, boolean> = {}
   for (const [id, x] of Object.entries(typed<Record<string, unknown>>(v, 'object', what))) {
@@ -969,7 +1108,7 @@ function upgrade(m: Record<string, unknown>): Record<string, unknown> {
 }
 
 export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Character {
-  const m = keys(m0, ['format', 'version', 'game', 'generator', 'character', 'base', 'credits', 'model', 'aura', 'flames', 'trails', 'eyes', 'projectile', 'stats', 'ui', 'base_moves', 'moves', 'move_effects', 'move_lines', 'move_reach', 'move_idle', 'move_anims', 'move_anim_files', 'cutscenes', 'sounds', 'z_button', 'gun', 'files'], 'the manifest')
+  const m = keys(m0, ['format', 'version', 'game', 'generator', 'character', 'base', 'credits', 'model', 'aura', 'flames', 'trails', 'eyes', 'cloth', 'projectile', 'stats', 'ui', 'base_moves', 'moves', 'move_effects', 'move_lines', 'move_reach', 'move_idle', 'move_anims', 'move_anim_files', 'cutscenes', 'sounds', 'z_button', 'gun', 'files'], 'the manifest')
   if (m.format !== FORMAT) throw new LabError('not a .imperfect file')
   upgrade(m)
   if (m.game !== GAME) throw new LabError(`this file is for ${m.game}, not ${GAME}`)
@@ -1089,6 +1228,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
       position: at.map((v, i) => num(v, 'eyes.position', ...(i ? EYE_YZ : EYE_X), false)!) as [number, number, number],
     }
   }
+  c.cloth = m.cloth === undefined ? defaultCloth() : readCloth(m.cloth, files)
   const dp = defaultProjectile()
   if (m.projectile === undefined) c.projectile = dp
   else if ((m.projectile as Record<string, unknown> | null)?.remove !== undefined) {

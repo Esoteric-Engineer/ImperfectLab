@@ -9,6 +9,7 @@ import { Model } from '../model/glb'
 import * as mapping from '../model/mapping'
 import { Skeleton } from '../model/skeleton'
 import { airThrows, auraSet, glides, glintOf, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
+import * as cloth from './cloth'
 import * as effects from './effects'
 import * as effectsets from './effectsets'
 import { impersonationData } from './impersonate'
@@ -61,7 +62,7 @@ export function batchTints(source: GameSource, chars: Batch, target: BuildTarget
   const seen = new Map<string, number>()
   for (const t of tries) {
     const key = t.join()
-    if (!seen.has(key)) seen.set(key, effects.sharedExtra(source, t.map((level, i) => [bases[i], level, effects.hidden(chars[i].aura.color, chars[i].aura.alt_color), effectsets.setOf(auraSet(chars[i])) ?? undefined]), chars.map((c) => [c.flames, c.trails, c.eyes]), lines, target))
+    if (!seen.has(key)) seen.set(key, effects.sharedExtra(source, t.map((level, i) => [bases[i], level, effects.hidden(chars[i].aura.color, chars[i].aura.alt_color), effectsets.setOf(auraSet(chars[i])) ?? undefined]), chars.map((c) => [c.flames, c.trails, c.eyes, cloth.sized(c)]), lines, target))
     if (seen.get(key)! <= target.tintLimit) return [t, seen.get(key)!]
   }
   const last = tries[tries.length - 1]

@@ -249,7 +249,7 @@ describe.skipIf(!ISO)('main.dol', () => {
     const target = (from: number) => (from + ((((u32be(out, at(from)) << 6) >> 6) & ~3))) >>> 0
     expect(target(0x800fba50)).toBe(0x80137494)
     expect(target(0x80150240)).toBe(target(0x804619b0))
-    const code = 0x534
+    const code = 0x554
     for (const site of [0x800e09cc, 0x80150240, 0x8014fa14, 0x800b1890]) expect(target(site) > 0x80137494 && target(site) < 0x80137494 + code).toBe(true)
     expect(target(0x801a483c) > 0x80148b50 && target(0x801a483c) < 0x80148b50 + 0x1e0).toBe(true)
     expect(u32be(out, at(0x801a483c)) & 1).toBe(1)
@@ -260,6 +260,11 @@ describe.skipIf(!ISO)('main.dol', () => {
     expect([0x80138a08, 0x80138a0c, 0x80138a10, 0x80138a14, 0x80138a18].map((va) => u32be(out, at(va)))).toEqual([0x3d208054, 0x8009337c, 0x81293380, 0x7c004840, 0x40810008])
     expect(target(0x80138a20)).toBe(0x80148bd8)
     expect(u32be(out, at(0x80132838))).toBe(0x4e800020)
+    // the cloth effect's update goes through cloth_update
+    expect(target(0x803c2ccc)).toBe(0x801379c8)
+    expect(u32be(out, at(0x803c2ccc)) & 1).toBe(0)
+    expect(target(0x801379c8)).toBe(0x803931dc)
+    expect(target(0x801379c8 + 0x1c)).toBe(0x803c2cd0)
     expect(u32be(out, at(0x80085f4c))).toBe(0x80030304)
     expect(u32be(out, at(0x800b1884))).toBe(0x3804ffea)
     expect(target(0x80086c98)).toBe(0x800b1884)
@@ -276,7 +281,7 @@ describe.skipIf(!ISO)('main.dol', () => {
     const quick = small + 40
     expect([u32be(out, quick + 4), u32be(out, quick + 12)]).toEqual([64 | 128, 0x3e800000])
     expect(latin1(out, quick + 16, quick + 40)).toBe('plr_quick\0plr_altQuick\0\0')
-    const sites = [[0x804cc80c, 4], [0x804cc810 + 18 * 0x50, 0x50], [0x80137494, 0x858], [0x80138868, 0x1bc], [0x80148b50, 0x1e0], [0x80132838, 0x274], [0x80085f4c, 0x30],
+    const sites = [[0x804cc80c, 4], [0x804cc810 + 18 * 0x50, 0x50], [0x80137494, 0x858], [0x803c2ccc, 4], [0x80138868, 0x1bc], [0x80148b50, 0x1e0], [0x80132838, 0x274], [0x80085f4c, 0x30],
       [0x800b1884, 0x68], [0x80086c80, 0x5c], [0x800fba50, 4], [0x800e09cc, 4], [0x80150240, 4], [0x804619b0, 4], [0x8014fa14, 4], [0x801a483c, 4],
       [0x801afb8c, 4], [0x80094e88, 4], [0x8007487c, 4], [0x800748f8, 4], [0x80061af0, 4], [0x800bd30c, 4], [0x800bd3e4, 4]]
       .map(([va, n]) => [at(va), at(va) + n])

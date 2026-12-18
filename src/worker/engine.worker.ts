@@ -12,7 +12,7 @@ import { blobReader, decodeImage } from '../web'
 declare const self: DedicatedWorkerGlobalScope
 
 const service = new Service()
-const FRESH = new Set(['preview', 'holsterPreview', 'eyesPreview', 'projectilePreview', 'laserPreview', 'glintPreview', 'materialPreview', 'movePreview', 'materialThumbs', 'materialPngs', 'compose', 'layout', 'bases', 'stripOutlines', 'cutscenePcm', 'cutsceneAnimation', 'moveAnimations', 'encodeCutsceneAudio', 'decodeCutsceneAudio', 'soundPcm', 'encodeSound', 'menuArt'])
+const FRESH = new Set(['preview', 'holsterPreview', 'eyesPreview', 'clothPreview', 'projectilePreview', 'laserPreview', 'glintPreview', 'materialPreview', 'movePreview', 'materialThumbs', 'materialPngs', 'compose', 'layout', 'bases', 'stripOutlines', 'cutscenePcm', 'cutsceneAnimation', 'moveAnimations', 'encodeCutsceneAudio', 'decodeCutsceneAudio', 'soundPcm', 'encodeSound', 'menuArt'])
 
 service.decoder = decodeImage
 
@@ -89,6 +89,7 @@ const handlers: Record<string, (progress: (stage: string, done?: number, total?:
   projectilePreview: (_p, c) => service.projectilePreview(c),
   laserPreview: (_p, c) => service.laserPreview(c),
   glintPreview: (_p, c) => service.glintPreview(c),
+  clothPreview: (_p, c) => service.clothPreview(c),
   glintFit: (_p, c, node: number) => service.glintFit(c, node),
   movePreview: (_p, c, moveId: string, from: string | null, timing: 'clip' | null = null, travel: 'base' | null = null) => service.movePreview(c, moveId, from, timing, travel),
   moveTravels: (_p, base: string) => service.moveTravels(base),

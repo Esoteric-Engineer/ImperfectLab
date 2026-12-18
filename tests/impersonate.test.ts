@@ -79,7 +79,7 @@ describe.skipIf(!ISO)('impersonation', () => {
 
   it('marks its parts in the Z table', () => {
     const out = D.zActions(gameSource().dol, [zOnly('Synth', { impersonate: { moves: true, model: false, stats: true } }), zOnly('Other', { impersonate: { moves: false, model: true, stats: false } })])
-    const t = D.fileOffset(out, 0x80137494) + 0x534
+    const t = D.fileOffset(out, 0x80137494) + 0x554
     expect(u32be(out, t + 4)).toBe(D.IMP_MOVES | D.IMP_STATS)
     expect(latin1(out, t + 12, t + 36)).toBe('plr_synth\0plr_altSynth\0\0')
     expect(u32be(out, t + 36 + 4)).toBe(D.IMP_MODEL)

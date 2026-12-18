@@ -1,13 +1,19 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
+import * as cloth from '../../core/build/cloth'
 import * as effects from '../../core/build/effects'
 import * as effectsets from '../../core/build/effectsets'
 import * as projectileswap from '../../core/build/projectileswap'
 import * as trails from '../../core/build/trails'
-import { auraSet, copyCharacter, EYE_POSITION, EYE_SIZE, EYE_X, EYE_YZ, FLAME_SIZE, GLINT_BASES, GLINT_HANDS, GLINT_POSITION, glintDefault, type GlintHand, type GlintSpot, gunBone, gunOf, swapBone, TRAIL_LENGTH } from '../../core/package/imperfect'
+import { auraSet, CLOTH_COLUMNS, CLOTH_DRAG, CLOTH_FLOATS, CLOTH_GRAVITY, CLOTH_LENGTH, CLOTH_MASS, CLOTH_MAX_PIECES, CLOTH_MAX_POINTS, CLOTH_POSITION, CLOTH_PRESETS, CLOTH_RADIUS, CLOTH_ROWS, CLOTH_TURBULENCE, CLOTH_WIDTH,
+  clothPanels, clothPreset, type ClothPiece, type ClothPoint, type ClothPreset, clothUpload, copyCharacter, EYE_POSITION, EYE_SIZE, EYE_X, EYE_YZ, FLAME_SIZE, GLINT_BASES, GLINT_HANDS, GLINT_POSITION, glintDefault, type GlintHand, type GlintSpot, gunBone, gunOf, swapBone, textureNamed, TRAIL_LENGTH } from '../../core/package/imperfect'
 import { BoneSelect, PositionTable } from '../components/bones'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { engine, errorText } from '../engine'
+import { decodePicture, pickFile } from '../../io/files'
+import { encodePng } from '../../core/image/png'
+import type { RgbaImage } from '../../core/image/rgba'
 import { store, useStore } from '../store'
+import { PICTURES } from './MaterialsPage'
 import { PlacementView } from './MovesPage'
 
 const TEXTS: [string, string][] = [
@@ -74,11 +80,11 @@ export function AuraPage() {
   const flameMode = f.body ? 'body' : f.parts.length ? 'parts' : 'none'
   const t = c.trails
   const e = c.eyes
-  const extraBytes = trails.cost(f, t, e)
+  const extraBytes = trails.cost(f, t, e, cloth.sized(c))
   const fireBytes = trails.cost(f, { ...t, parts: [] })
   const trailBytes = trails.cost(f, t) - fireBytes
-  const eyeBytes = extraBytes - fireBytes - trailBytes
-  const extras = trails.label(f, t, e)
+  const eyeBytes = trails.cost(f, t, e) - fireBytes - trailBytes
+  const extras = trails.label(f, t, e, c.cloth)
   const shareBytes = extraBytes + projectileswap.bytes(c.projectile)
   const plans = (set ? details?.setTint?.[set.key] : details?.tint) ?? {}
   const hide = effects.hidden(c.aura.color, c.aura.alt_color)
@@ -296,6 +302,7 @@ export function AuraPage() {
         </div>
         {eyeBytes > 0 && <Note>The eyes add {eyeBytes} bytes to the game's effect memory.</Note>}
       </ToggleCard>
+      <ClothCard />
     </div>
   )
 }
@@ -399,5 +406,171 @@ function BladeSheen() {
       )}
       {mode !== 'keep' && <Note>This gives the character its own tuning file, as a tint does.</Note>}
     </OptionCard>
+  )
+}
+const CLOTH_LABELS: Record<ClothPreset, [string, string]> = {
+  hair: ['Hair', "Elektra's hair: heavy strips in layers down the back of the head."],
+  tendrils: ['Tendrils', "Paradox's tendrils: light strips from the chest and shoulders that float behind."],
+  cape: ['Cape', 'One wide strip across the back of the shoulders, as heavy as hair, flaring a little toward the bottom.'],
+  tail: ['Tail', 'Three narrow strips in a thin tube from the back of the pelvis, so it shows from every side; it floats behind.'],
+}
+const PHYSICS: [keyof Pick<ClothPiece, 'mass' | 'drag' | 'gravity' | 'turbulence' | 'radius'>, string, [number, number], number][] = [
+  ['mass', 'Weight', CLOTH_MASS, 0.01],
+  ['drag', 'Drag', CLOTH_DRAG, 0.1],
+  ['gravity', 'Gravity', CLOTH_GRAVITY, 0.5],
+  ['turbulence', 'Turbulence', CLOTH_TURBULENCE, 0.5],
+  ['radius', 'Collision radius (m)', CLOTH_RADIUS, 0.01],
+]
+
+function dropClothTexture(member: string | null) {
+  const c = store.character
+  if (member && !textureNamed(c, member)) c.files.delete(member)
+}
+
+function ClothCard() {
+  useStore()
+  const c = store.character
+  const cl = c.cloth
+  const edited = () => store.touch('character')
+  const [adding, setAdding] = useState<ClothPreset>('hair')
+  const bytes = trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) - trails.cost(c.flames, c.trails, c.eyes)
+  const setPieces = (pieces: ClothPiece[]) => {
+    const before = cl.pieces.map((p) => p.texture)
+    cl.pieces = pieces
+    for (const t of before) dropClothTexture(t)
+    edited()
+  }
+  const choose = async (p: ClothPiece) => {
+    const file = await pickFile(PICTURES)
+    if (!file) return false
+    return store.edit(async () => {
+      let im: RgbaImage
+      try {
+        im = await decodePicture(file)
+      } catch (e) {
+        store.fail(`The picture could not be read:\n${(e as Error).message}`)
+        return false
+      }
+      const old = p.texture
+      const member = clothUpload(c.files)
+      c.files.set(member, encodePng(im))
+      p.texture = member
+      if (p.color === '#000000') p.color = '#FFFFFF'
+      if (p.alt_color === '#000000') p.alt_color = '#FFFFFF'
+      dropClothTexture(old)
+      edited()
+      return true
+    })
+  }
+  return (
+    <ToggleCard title="Cloth" checked={cl.pieces.length > 0} onChange={(on) => setPieces(on ? [clothPreset('hair')] : [])}
+      note="Material strips that hang from the body and swing as it moves.">
+      <Note>
+        Each piece hangs a flat strip from every pair of neighboring points, as long as its length, with its picture stretched once from top to bottom.
+        A strip is as wide as the gap between its points only at the top, then narrows or widens to its width at the bottom: 0 tapers it to a point, as Elektra's hair does.
+        Points sit on a bone, in meters from it: X to the character's right, Y forward, Z up.
+      </Note>
+      {cl.pieces.map((p, k) => (
+        <ClothPieceCard key={k} index={k} onRemove={() => setPieces(cl.pieces.filter((_, i) => i !== k))}
+          onChoose={() => void choose(p)} onStock={() => { const old = p.texture; p.texture = null; dropClothTexture(old); edited() }} />
+      ))}
+      <div className="row tight">
+        <select value={adding} onChange={(ev) => setAdding(ev.target.value as ClothPreset)}>
+          {CLOTH_PRESETS.map((k) => <option key={k} value={k}>{CLOTH_LABELS[k][0]}</option>)}
+        </select>
+        <button disabled={cl.pieces.length >= CLOTH_MAX_PIECES} onClick={() => setPieces([...cl.pieces, clothPreset(adding)])}>Add a piece</button>
+      </div>
+      <PlacementView first="back" method="clothPreview" what="the cloth" />
+      <Note>
+        The preview shows each strip at rest, straight down. In the game they swing, so check them there.
+        {bytes > 0 ? ` The cloth adds ${bytes} bytes to the game's effect memory.` : ''} Each picture is added to the textures of each costume that shows its piece, at most {cloth.TEXTURE_MAX} pixels a side.
+      </Note>
+    </ToggleCard>
+  )
+}
+
+function ClothPieceCard({ index, onRemove, onChoose, onStock }: { index: number; onRemove: () => void; onChoose: () => void; onStock: () => void }) {
+  useStore()
+  const p = store.character.cloth.pieces[index]
+  const edited = () => store.touch('character')
+  const set = <K extends keyof ClothPiece>(key: K, v: ClothPiece[K]) => {
+    p[key] = v
+    edited()
+  }
+  const setPoint = (i: number, point: ClothPoint) => set('points', p.points.map((q, j) => (j === i ? point : q)))
+  const setAxis = (i: number, k: number, v: number) => setPoint(i, { ...p.points[i], offset: p.points[i].offset.map((x, j) => (j === k ? Math.round(v * 1000) / 1000 : x)) as ClothPoint['offset'] })
+  const reset = (preset: ClothPreset) => {
+    const d = clothPreset(preset)
+    Object.assign(p, { ...d, texture: p.texture, color: p.color, alt_color: p.alt_color })
+    edited()
+  }
+  const panels = clothPanels(p).length
+  return (
+    <div className="card">
+      <div className="row tight">
+        <h4>Piece {index + 1}</h4>
+        <select value={p.preset} onChange={(ev) => reset(ev.target.value as ClothPreset)}>
+          {CLOTH_PRESETS.map((k) => <option key={k} value={k}>{CLOTH_LABELS[k][0]}</option>)}
+        </select>
+        <button className="small" onClick={() => reset(p.preset)}>Reset</button>
+        <button className="small" onClick={onRemove}>Remove</button>
+      </div>
+      <Note>{CLOTH_LABELS[p.preset][1]} {panels} strip{panels === 1 ? '' : 's'}.</Note>
+      <div className="form">
+        <label>Picture</label>
+        <span className="row tight">
+          <select value={p.texture ? 'file' : 'stock'} onChange={(ev) => (ev.target.value === 'file' ? onChoose() : onStock())}>
+            <option value="stock">Elektra's hair</option>
+            <option value="file">{p.texture ? p.texture.slice('textures/'.length) : 'A picture...'}</option>
+          </select>
+          {p.texture && <button className="small" onClick={onChoose}>Choose...</button>}
+        </span>
+        <label>Costume 1 color</label>
+        <ColorButton color={p.color} alpha onChange={(v) => set('color', v)} />
+        <label>Costume 2 color</label>
+        <ColorButton color={p.alt_color} alpha onChange={(v) => set('alt_color', v)} />
+        <label>Length (m)</label>
+        <NumberInput value={p.length} min={CLOTH_LENGTH[0]} max={CLOTH_LENGTH[1]} step={0.05} onChange={(v) => set('length', v)} />
+        <label>Width at the bottom (m)</label>
+        <NumberInput value={p.width} min={CLOTH_WIDTH[0]} max={CLOTH_WIDTH[1]} step={0.01} onChange={(v) => set('width', v)} />
+        <label>Segments down</label>
+        <NumberInput value={p.rows} min={CLOTH_ROWS[0]} max={CLOTH_ROWS[1]} step={1} onChange={(v) => set('rows', Math.round(v))} />
+        <label>Segments across</label>
+        <NumberInput value={p.columns} min={CLOTH_COLUMNS[0]} max={CLOTH_COLUMNS[1]} step={1} onChange={(v) => set('columns', Math.round(v))} />
+      </div>
+      <label className="check"><input type="checkbox" checked={p.cutscenes} onChange={(ev) => set('cutscenes', ev.target.checked)} /> Show in cutscenes</label>
+      <Note>The color multiplies the picture: white keeps it as it is, black makes it black. A fully transparent color (0%) gives that costume none of this piece.</Note>
+      <table className="gameplay grid">
+        <thead><tr><th>Point</th><th>Bone</th><th>X</th><th>Y</th><th>Z</th><th /></tr></thead>
+        <tbody>
+          {p.points.map((q, i) => (
+            <tr key={i}>
+              <td>{i + 1}</td>
+              <td><BoneSelect value={String(q.bone)} onChange={(bone) => setPoint(i, { ...q, bone: /^\d+$/.test(bone) ? Number(bone) : bone })} /></td>
+              {[0, 1, 2].map((k) => (
+                <td key={k}><NumberInput className="short" min={CLOTH_POSITION[0]} max={CLOTH_POSITION[1]} step={0.005} value={q.offset[k]} onChange={(v) => setAxis(i, k, v)} /></td>
+              ))}
+              <td><button className="small" disabled={p.points.length <= 2} onClick={() => set('points', p.points.filter((_, j) => j !== i))}>Remove</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="row tight">
+        <button className="small" disabled={p.points.length >= CLOTH_MAX_POINTS} onClick={() => set('points', [...p.points, structuredClone(p.points[p.points.length - 1])])}>Add a point</button>
+        <label className="check"><input type="checkbox" checked={p.closed} disabled={p.points.length < 3} onChange={(ev) => set('closed', ev.target.checked)} /> Also join the last point to the first</label>
+      </div>
+      <details>
+        <summary>Physics</summary>
+        <Note>{CLOTH_FLOATS[p.preset] ? "Floats as Paradox's tendrils do." : "Hangs as Elektra's hair does."} The collision radius keeps the strips out of a ball on the character; 0 keeps the game's own.</Note>
+        <div className="form">
+          {PHYSICS.map(([key, label, [lo, hi], step]) => (
+            <Fragment key={key}>
+              <label>{label}</label>
+              <NumberInput value={p[key]} min={lo} max={hi} step={step} onChange={(v) => set(key, v)} />
+            </Fragment>
+          ))}
+        </div>
+      </details>
+    </div>
   )
 }

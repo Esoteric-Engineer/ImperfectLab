@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import * as cloth from '../../core/build/cloth'
 import * as effects from '../../core/build/effects'
 import * as effectsets from '../../core/build/effectsets'
 import * as projectileswap from '../../core/build/projectileswap'
@@ -45,13 +46,13 @@ export function ExportPage() {
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)
     const set = auraSet(c) !== 'base' ? auraSet(c) : null
     const plans = (set ? details?.setTint?.[set] : details?.tint) ?? {}
-    const level = details ? effects.tintLevel(plans, c.aura.tint, trails.cost(c.flames, c.trails, c.eyes) + projectileswap.bytes(c.projectile), hide) : c.aura.tint
+    const level = details ? effects.tintLevel(plans, c.aura.tint, trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile), hide) : c.aura.tint
     const plan = plans[effects.planKey(level, hide)]
     if (g && c.aura.mode === 'tint' && plan && !plan.roots.length && !plan.alt.length) {
       p.push(['error', `${s.base()?.label} has no effects to tint: choose another aura in the Aura step`])
     }
     if (g && c.aura.mode === 'tint' && level !== c.aura.tint) {
-      p.push(['warning', `${set ? 'The effect set' : s.base()?.label + "'s"} full tint${trails.label(c.flames, c.trails, c.eyes) ? ` with ${trails.label(c.flames, c.trails, c.eyes)}` : ''} needs more memory than a match can spare: ${effects.fallback(level, set ? effectsets.SETS[set] : null, s.base()?.label ?? 'the base')}`])
+      p.push(['warning', `${set ? 'The effect set' : s.base()?.label + "'s"} full tint${trails.label(c.flames, c.trails, c.eyes, c.cloth) ? ` with ${trails.label(c.flames, c.trails, c.eyes, c.cloth)}` : ''} needs more memory than a match can spare: ${effects.fallback(level, set ? effectsets.SETS[set] : null, s.base()?.label ?? 'the base')}`])
     }
     return p
     // eslint-disable-next-line react-hooks/exhaustive-deps

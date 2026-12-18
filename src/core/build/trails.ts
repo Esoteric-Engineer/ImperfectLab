@@ -4,7 +4,8 @@ import * as nfxtool from '../mnroi/nfxtool'
 import type * as ngmtool from '../mnroi/ngmtool'
 import type { Tri } from '../model/fit'
 import type { Skeleton } from '../model/skeleton'
-import type { Eyes, Flames, Trails } from '../package/imperfect'
+import type { Cloth, Eyes, Flames, Trails } from '../package/imperfect'
+import * as cloth from './cloth'
 import { Effects, hexAlpha, hexRgb, hidden, num } from './effects'
 import * as eyes from './eyes'
 import * as flames from './flames'
@@ -79,9 +80,9 @@ export function effectNames(fx: Effects, t: Trails, internal: string): [string |
   return [costume(t.color, 0), costume(t.alt_color, 1)]
 }
 
-// The flames, trails and eyes per costume, under one controller when a costume has more than one.
-export function alwaysOn(fx: Effects, f: Flames, t: Trails, internal: string, e: Eyes | null = null): [string | null, string | null] | null {
-  const all = [flames.effectNames(fx, f, internal), effectNames(fx, t, internal), e ? eyes.effectNames(fx, e, internal) : null]
+// The flames, trails, eyes and cloth per costume, under one controller when a costume has more than one.
+export function alwaysOn(fx: Effects, f: Flames, t: Trails, internal: string, e: Eyes | null = null, cl: Cloth | null = null): [string | null, string | null] | null {
+  const all = [flames.effectNames(fx, f, internal), effectNames(fx, t, internal), e ? eyes.effectNames(fx, e, internal) : null, cl ? cloth.effectNames(fx, cl, internal) : null]
     .filter((x): x is [string | null, string | null] => x !== null)
   if (!all.length) return null
   const prefix = `${fx.prefix(internal)}tr`
@@ -92,16 +93,16 @@ export function alwaysOn(fx: Effects, f: Flames, t: Trails, internal: string, e:
   return [costume(0), costume(1)]
 }
 
-export function label(f: Flames, t: Trails, e: Eyes | null = null): string {
-  const on = [flames.hasAny(f) ? 'flames' : '', hasAny(t) ? 'motion trails' : '', e && eyes.hasAny(e) ? 'glowing eyes' : ''].filter(Boolean)
+export function label(f: Flames, t: Trails, e: Eyes | null = null, cl: Cloth | null = null): string {
+  const on = [flames.hasAny(f) ? 'flames' : '', hasAny(t) ? 'motion trails' : '', e && eyes.hasAny(e) ? 'glowing eyes' : '', cloth.hasAny(cl) ? 'cloth' : ''].filter(Boolean)
   return on.length > 2 ? `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}` : on.join(' and ')
 }
 
-export function cost(f: Flames, t: Trails, e: Eyes | null = null): number {
-  if (!flames.hasAny(f) && !hasAny(t) && !(e && eyes.hasAny(e))) return 0
+export function cost(f: Flames, t: Trails, e: Eyes | null = null, cl: Cloth | null = null): number {
+  if (!flames.hasAny(f) && !hasAny(t) && !(e && eyes.hasAny(e)) && !cloth.hasAny(cl)) return 0
   const fx = new Effects(new Uint8Array())
   fx.append([new nfxtool.Block(nfxtool.TYPES.indexOf('partsys'), flames.BODY, [`partsys ${flames.BODY}`, 'material x', 'end'], true)])
   const before = fx.used()
-  alwaysOn(fx, f, t, 'xx', e)
+  alwaysOn(fx, f, t, 'xx', e, cl)
   return fx.used() - before
 }

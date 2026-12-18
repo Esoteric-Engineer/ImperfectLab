@@ -255,6 +255,10 @@ class Store {
     this.changeBatch(this.batch.filter((_, k) => k !== i))
   }
 
+  clearBatch() {
+    this.changeBatch([])
+  }
+
   moveInBatch(i: number, delta: number) {
     const j = i + delta
     if (j < 0 || j >= this.batch.length) return
