@@ -414,7 +414,7 @@ export function plan(src: GameSource, base: R.BaseCharacter, c: Character, given
         cut.chunks.forEach((ch, i) => {
           if (cuttool.buildChunk(ch).length > cuttool.LIMIT) throw new LabError(`chunk ${i + 1} of ${v.trim()} is more than the ${cuttool.LIMIT} bytes the game streams`)
         })
-        const name = `${prefix}_${kind}${++copies}`
+        const name = `${kind === 'finisher' ? 'fm_' : ''}${prefix}_${kind}${++copies}`
         if (src.has(cutPath(name))) throw new LabError(`the game already has ${cutPath(name)}: pick another internal name`)
         out.files.set(cutPath(name), cuttool.build(cut))
         renamed.set(key, name)

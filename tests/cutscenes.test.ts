@@ -233,10 +233,12 @@ describe.skipIf(!ISO)('cutscenes', () => {
     const c = character('daredevil')
     c.cutscenes = { finisher: 'thing', audio: {}, effects: {}, animation: {} }
     const p = cutscenes.plan(src(), new R.BaseCharacter(src(), 'daredevil'), c)
-    expect([...p.files.keys()]).toEqual(['Cutscenes/synth_finisher1.cut', 'Cutscenes/synth_finisher2.cut', 'Cutscenes/synth_finisher3.cut'])
-    expect(p.fields.get(206)![0]).toBe('synth_finisher1')
+    expect([...p.files.keys()]).toEqual(['Cutscenes/fm_synth_finisher1.cut', 'Cutscenes/fm_synth_finisher2.cut', 'Cutscenes/fm_synth_finisher3.cut'])
+    expect(p.fields.get(206)![0]).toBe('fm_synth_finisher1')
+    // music is only muted for cutscenes named fm* (fn_8011AFB0)
+    for (const fid of [206, 207, 208]) for (const v of p.fields.get(fid)!) expect(v.startsWith('fm')).toBe(true)
     const nodes = ngmtool.read(new R.BaseCharacter(src(), 'daredevil').bundleFiles()[0])[1][0].nodes.length
-    const own = cuttool.read(p.files.get('Cutscenes/synth_finisher1.cut')!)
+    const own = cuttool.read(p.files.get('Cutscenes/fm_synth_finisher1.cut')!)
     const theirs = cuttool.read(src().entry('Cutscenes/fm_th_male_1.cut'))
     own.chunks.forEach((ch, i) => ch.actors.forEach((a, k) => {
       const name = cuttool.recordName(a.record).toLowerCase()
@@ -284,13 +286,13 @@ describe.skipIf(!ISO)('cutscenes', () => {
     expect(p.fields.get(171)![0]).toBe('mp_wl_int_2')
     for (const [i, fid] of [206, 207, 208].entries()) {
       const name = p.fields.get(fid)![0]
-      expect(name).toBe(`synth_finisher${i + 1}`)
+      expect(name).toBe(`fm_synth_finisher${i + 1}`)
       expect(cuttool.streams(cuttool.read(p.files.get(`Cutscenes/${name}.cut`)!))[0]).toBe('synth_finisher_1.asf')
     }
     c.files.set('cutscenes/finisher_1.asf', clip(40))
     const long = cutscenes.plan(src(), new R.BaseCharacter(src(), 'daredevil'), c)
     for (const n of [1, 2, 3]) {
-      const cut = cuttool.read(long.files.get(`Cutscenes/synth_finisher${n}.cut`)!)
+      const cut = cuttool.read(long.files.get(`Cutscenes/fm_synth_finisher${n}.cut`)!)
       expect(cuttool.length(cut)).toBe(Math.ceil(40 * cuttool.fps(cut)))
     }
   })
@@ -464,7 +466,7 @@ describe.skipIf(!ISO)('cutscenes', () => {
     const [check] = checkBatch(src(), [a, b])
     expect(check.problems.filter(([l]) => l === 'error')).toEqual([])
     const r = buildBatch(src(), [a, b])
-    for (const n of ['Cutscenes/synth_finisher1.cut', 'Sounds/ASF/english/synth_finisher_1.asf', 'Misc/PLAYER_Synth.nvb', 'Misc/PLAYER_Other.nvb']) expect(r.adds.has(n)).toBe(true)
+    for (const n of ['Cutscenes/fm_synth_finisher1.cut', 'Sounds/ASF/english/synth_finisher_1.asf', 'Misc/PLAYER_Synth.nvb', 'Misc/PLAYER_Other.nvb']) expect(r.adds.has(n)).toBe(true)
     expect(fieldValues(r.adds.get('Misc/PLAYER_Other.nvb')!, 173)[0]).toBe('mp_el_ext_1')
   })
 })
