@@ -30,6 +30,11 @@ describe('Xbox formats', () => {
     const format = dxt1Format(4, 4, 1)
     const texs = [{ name: 'a', format, data: new Uint8Array(texBytes(format)).fill(7) }]
     expect(readXpr(writeXpr(texs))).toEqual(texs)
+    expect(new DataView(writeXpr(texs).buffer).getUint32(8, true)).toBe(2048)
+    const many = Array.from({ length: 60 }, (_, i) => ({ name: `texture_${i}`, format, data: new Uint8Array(texBytes(format)).fill(i) }))
+    const big = writeXpr(many)
+    expect(new DataView(big.buffer).getUint32(8, true)).toBe(4096)
+    expect(readXpr(big)).toEqual(many)
     const files: [string, Uint8Array][] = [['x.apt', Uint8Array.of(1, 2, 3)], ['x.const', Uint8Array.of(4)]]
     const [back, tag] = parseBig(saveBig(files, Uint8Array.of(9, 9)))
     expect(back).toEqual(files)

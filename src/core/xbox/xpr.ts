@@ -55,19 +55,19 @@ export function writeXpr(texs: XTex[]): Uint8Array {
   const nameOff: number[] = []; let p = base
   for (const e of enc) { nameOff.push(p); p += e.length + 1 }
   const tbl = (p + 15) & ~15
+  const hdr = (12 + tbl + 20 * n + 4 + 2047) & ~2047
   let body = 0; const offs: number[] = []
   for (const t of texs) { offs.push(body); body = (body + t.data.length + 127) & ~127 }
-  const end = 2048 + (offs.length ? offs[n - 1] + texs[n - 1].data.length : 0)
+  const end = hdr + (offs.length ? offs[n - 1] + texs[n - 1].data.length : 0)
   const total = (end + 2047) & ~2047
   const out = new Uint8Array(total).fill(0xad); const v = new DataView(out.buffer)
-  out.set([0x58, 0x50, 0x52, 0x31]); v.setUint32(4, total, true); v.setUint32(8, 2048, true)
+  out.set([0x58, 0x50, 0x52, 0x31]); v.setUint32(4, total, true); v.setUint32(8, hdr, true)
   out.fill(0, 12, 12 + tbl)
   v.setUint32(12, n, true)
   for (let i = 0; i < n; i++) { v.setUint32(16 + 8 * i, nameOff[i], true); v.setUint32(20 + 8 * i, tbl + 20 * i, true); out.set(enc[i], 12 + nameOff[i]); out[12 + nameOff[i] + enc[i].length] = 0 }
   for (let i = 0; i < n; i++) { const o = 12 + tbl + 20 * i; v.setUint32(o, 0x00040001, true); v.setUint32(o + 4, offs[i], true); v.setUint32(o + 8, 0, true); v.setUint32(o + 12, texs[i].format, true); v.setUint32(o + 16, 0, true) }
   v.setUint32(12 + tbl + 20 * n, 0xffffffff, true)
-  if (12 + tbl + 20 * n + 4 > 2048) throw new LabError('too many textures for one XPR header')
-  texs.forEach((t, i) => out.set(t.data, 2048 + offs[i]))
+  texs.forEach((t, i) => out.set(t.data, hdr + offs[i]))
   return out
 }
 
