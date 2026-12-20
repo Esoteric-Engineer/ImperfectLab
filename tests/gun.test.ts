@@ -227,4 +227,25 @@ describe('gun', () => {
     expect(parts).toEqual(['trail', 'partsys'])
     expect(gun.tracer(fx, 'Deadpool')).toBe(name)
   })
+
+  it("fans a burst's pellets: the first straight, then out from the middle by turns, each a little up, level or down", () => {
+    const f = gun.fan(7, 10), rad = 10 * 0.0174533
+    expect(f.length).toBe(7)
+    expect(f[0]).toEqual([0, 0])
+    const turn = (i: number) => Math.atan(f[i][0]) / rad
+    expect([1, 2, 3, 4, 5, 6].map((i) => Math.sign(f[i][0]))).toEqual([1, -1, 1, -1, 1, -1])
+    expect(turn(2)).toBeCloseTo(-turn(1), 6)
+    expect(Math.abs(turn(6))).toBeGreaterThan(Math.abs(turn(4)))
+    expect(Math.abs(turn(6))).toBeCloseTo(3 / 3.5, 2)
+    expect(f.map(([, r]) => r / rad)).toEqual([0, 0, 0.25, -0.25, 0, 0.25, -0.25].map((x, i) => (i ? x : 0)))
+    expect(gun.fan(2, 0).flat().every((x) => x === 0)).toBe(true)
+  })
+
+  it('keeps only the spine and what hangs from it for the reload', () => {
+    const n = nodes(40)
+    const rec: ngbtool.Record = { ...record(10, []), tracks: [0, 1, 2, 3, 23, 27, 39].map((b): ngbtool.Track => [b, 0, [[0, ngbtool.encodeRotation([0, 0, 0, 1])]]]), pointers: [0, 0, 0, 0, 0, 0, 0] }
+    const out = gun.upperBody(rec, { nodes: n }, 2)
+    expect(out.tracks.map(([b]) => b)).toEqual([2, 3, 23, 27, 39])
+    expect(out.pointers.length).toBe(5)
+  })
 })

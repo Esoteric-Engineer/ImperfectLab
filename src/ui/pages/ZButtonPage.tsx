@@ -4,7 +4,7 @@ import { formatG } from '../../core/format'
 import { LASER_TICK_SECONDS, Z_SECONDS, Z_SIZE, Z_SLOW, Z_VISIBLE, type ZAction } from '../../core/game/dol'
 import { label } from '../../core/game/roster'
 import { encodePng } from '../../core/image/png'
-import { defaultGun, defaultLaser, GAMEPLAY as RANGES, type Impersonate, IMPERSONATE_PARTS, LASER_DAMAGE, LASER_POSITION, LASER_RANGE, laserDefault, GUN_BULLETS, GUN_DAMAGE, GUN_ENERGY, GUN_PLACES, GUN_SIDES, gunBone, gunHolster, type GunPlace, type GunSide, LIFT, mirrorPlace, swapBone, soundRef, type ZButton, type ZCostume, Z_COSTUMES, type ZStats, zTexture } from '../../core/package/imperfect'
+import { animFiles, defaultGun, defaultLaser, type GunBurst, GAMEPLAY as RANGES, type Impersonate, IMPERSONATE_PARTS, LASER_DAMAGE, LASER_POSITION, LASER_RANGE, laserDefault, GUN_BULLETS, GUN_DAMAGE, GUN_ENERGY, GUN_PLACES, GUN_SIDES, gunBone, gunHolster, type GunPlace, type GunSide, LIFT, mirrorPlace, swapBone, soundRef, type ZButton, type ZCostume, Z_COSTUMES, type ZStats, zTexture } from '../../core/package/imperfect'
 import { decodePicture, pickFile } from '../../io/files'
 import { BoneSelect, PositionTable } from '../components/bones'
 import { ColorButton, Note, NumberInput, ToggleCard } from '../components/common'
@@ -347,6 +347,58 @@ function unbindGun(side: GunSide, swapOnly = false) {
 
 const PLACE_LABELS: Record<GunPlace, string> = { hip_right: 'Right hip', hip_left: 'Left hip', back_left: 'Back, over the left shoulder', back_right: 'Back, over the right shoulder' }
 
+function BurstRows() {
+  const c = store.character
+  const b = c.zButton!.gun!.burst
+  const setBurst = (next: Partial<GunBurst> | null) => {
+    const g = store.character.zButton!.gun!
+    const out: GunBurst | undefined = next ? { ...(g.burst ?? gun.DEFAULT_BURST), ...next } : undefined
+    if (out && !out.reload) delete out.reload
+    if (out) g.burst = out
+    else delete g.burst
+    store.touch('character')
+  }
+  const clips = animFiles(c).flatMap(([member, name, list]) => list.map((x) => ({ value: `${member}#${x.name}`, member, clip: x.name, text: `${name}: ${x.name} (${formatG(Math.round(x.seconds * 100) / 100)} s)`, long: x.seconds > gun.RELOAD_MAX })))
+  const reload = b?.reload ? `${b.reload.file}#${b.reload.clip}` : ''
+  const reloadOf = (v: string): GunBurst['reload'] => {
+    const pick = clips.find((x) => x.value === v)
+    return pick ? { file: pick.member, clip: pick.clip } : undefined
+  }
+  return (
+    <>
+      <tr>
+        <td>Burst</td>
+        <td><label className="check"><input type="checkbox" checked={Boolean(b)} onChange={(e) => setBurst(e.target.checked ? {} : null)} /> Each bullet fires several pellets in a fan, like a shotgun</label><br />
+        <span className="muted">Auto-aim is off for a burst gun. A cooldown stops the gun firing again for a while.</span></td>
+      </tr>
+      {b && <>
+        <tr>
+          <td>Pellets</td>
+          <td><NumberInput min={gun.PELLETS[0]} max={gun.PELLETS[1]} step={1} value={b.pellets} onChange={(v) => setBurst({ pellets: Math.round(v) })} /> <span className="muted">per bullet, each hitting for the bullet's damage</span></td>
+        </tr>
+        <tr>
+          <td>Spread</td>
+          <td><NumberInput min={gun.SPREAD[0]} max={gun.SPREAD[1]} step={1} value={b.spread} onChange={(v) => setBurst({ spread: v })} />° <span className="muted">either side of the gun barrel</span></td>
+        </tr>
+        <tr>
+          <td>Cooldown</td>
+          <td><NumberInput min={gun.COOLDOWN[0]} max={gun.COOLDOWN[1]} step={0.1} value={b.cooldown} onChange={(v) => setBurst({ cooldown: Math.round(v * 100) / 100 })} /> seconds <span className="muted">until the gun can fire again</span></td>
+        </tr>
+        <tr>
+          <td>Reload</td>
+          <td><select value={reload} onChange={(e) => setBurst({ reload: reloadOf(e.target.value) })}>
+            <option value="">(none)</option>
+            {reload && !clips.some((x) => x.value === reload) && <option value={reload}>{b.reload!.clip} (missing)</option>}
+            {clips.map((x) => <option key={x.value} value={x.value} disabled={x.long}>{x.text}{x.long ? ` (over ${gun.RELOAD_MAX} s)` : ''}</option>)}
+          </select><br />
+          <span className="muted">Plays on the upper body during stand, walk, and run. The gun can't fire until it ends.<br />
+          {!clips.length && ' Import a .glb on the Moves page (Imported animations) to pick its clip here.'}</span></td>
+        </tr>
+      </>}
+    </>
+  )
+}
+
 function Gun() {
   const c = store.character
   const z = c.zButton!, g = z.gun!
@@ -455,6 +507,7 @@ function Gun() {
             <td>Machine gun</td>
             <td><label className="check"><input type="checkbox" checked={g.automatic} onChange={(e) => set({ automatic: e.target.checked })} /> Keep shooting while attack is held</label></td>
           </tr>
+          <BurstRows />
         </tbody>
       </table>
       <HolsterPlace h={g.holster} from={from} view={g.holster.place.startsWith('back') ? 'back' : 'front'} kind="gun" what="the gun's middle"

@@ -5,7 +5,7 @@ import { laserOf, ownSounds, splitsCharge, stretchReturns, throwsDamage } from '
 export type DolFeature =
   | 'long_throw' | 'stretch_return' | 'charge_rate' | 'air_throw' | 'shield_throw' | 'throw_return' | 'throw_damage' | 'sounds'
   | 'z_energy' | 'z_stealth' | 'z_costume' | 'z_stats' | 'z_size' | 'z_bullet_time' | 'damage_stages' | 'gun' | 'laser'
-  | 'impersonate_moves' | 'impersonate_model' | 'impersonate_stats' | 'glide'
+  | 'impersonate_moves' | 'impersonate_model' | 'impersonate_stats' | 'glide' | 'gun_burst'
 
 export function dolFeatures(c: Character): DolFeature[] {
   const z = c.zButton
@@ -31,6 +31,7 @@ export function dolFeatures(c: Character): DolFeature[] {
     ['impersonate_model', Boolean(z?.impersonate?.model)],
     ['impersonate_stats', Boolean(z?.impersonate?.stats)],
     ['glide', glides(c)],
+    ['gun_burst', Boolean(gunOf(c)?.burst)],
   ]
   return out.flatMap(([f, on]) => (on ? [f] : []))
 }

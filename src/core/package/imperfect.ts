@@ -11,7 +11,7 @@ import { CLUB, LEFT_CLUB, THROW_MOVES } from '../build/basemoves'
 import { CLUB_MOVES, defaultDrawn } from '../build/holster'
 import { type DamageKey, KEYS as DAMAGE_KEYS } from '../build/damage'
 import { COSTS, type EnergyKey, FALLBACK, RECHARGE, type RechargeKey } from '../build/energy'
-import { BULLETS as GUN_BULLETS, DAMAGE as GUN_DAMAGE, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
+import { BULLETS as GUN_BULLETS, COOLDOWN as GUN_COOLDOWN, DAMAGE as GUN_DAMAGE, PELLETS as GUN_PELLETS, RELOAD_MAX as GUN_RELOAD_MAX, SPREAD as GUN_SPREAD, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
 import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RANGED, RECOVER, SHOT_STATES, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
 import { type ClipInfo, clipList } from '../build/moveanim'
 import { DISTANCE, JUMP_DISTANCE, JUMPS, type Limb, LIMBS, PULLS } from '../build/reach'
@@ -216,6 +216,14 @@ export interface Gun {
   holster: { place: GunPlace; position: [number, number, number]; rotation: [number, number, number] }
   swap?: { position: [number, number, number]; rotation: [number, number, number] }
   sound?: GunSound
+  burst?: GunBurst
+}
+
+export interface GunBurst {
+  pellets: number
+  spread: number
+  cooldown: number
+  reload?: { file: string; clip: string }
 }
 
 export interface BaseMoves {
@@ -879,7 +887,7 @@ export function problems(c: Character): Problem[] {
     }
   }
   for (const member of Object.keys(c.moveAnimFiles)) if (!c.files.has(member)) out.push(['error', `the animation file ${member} is missing`])
-  const usedAnims = new Set(Object.values(c.moveAnims).map((p) => p.file))
+  const usedAnims = new Set([...Object.values(c.moveAnims).map((p) => p.file), ...(gunOf(c)?.burst?.reload ? [gunOf(c)!.burst!.reload!.file] : [])])
   for (const member of c.files.keys()) {
     if (ANIM_FILE.test(member) && !usedAnims.has(member)) out.push(['warning', `the animation file ${member.slice('animations/'.length)} is in the project, but no move plays it: remove it on the Moves page to keep the file small`])
   }
@@ -893,6 +901,15 @@ export function problems(c: Character): Problem[] {
     if (!c.mapping.has(bone) && !c.materials.some((m) => m.include && m.bind === bone)) out.push(['error', `nothing is fixed to game bone ${bone} to be the gun: pick the gun's material on the Z-Button Actions page`])
     const swap = swapBone(c.base, g.side)
     if (g.swap && !c.mapping.has(swap) && !c.materials.some((m) => m.include && m.bind === swap)) out.push(['error', `nothing is fixed to game bone ${swap} to swap into the gun's holster: pick its material on the Z-Button Actions page`])
+    const r = g.burst?.reload
+    if (r) {
+      const data = c.files.get(r.file)
+      const seconds = data && clipList(data).find((x) => x.name === r.clip)?.seconds
+      if (!data) out.push(['error', `the gun's reload animation file (${r.file}) is missing`])
+      else if (seconds === undefined) out.push(['error', `the gun's reload plays ${r.clip}, which ${r.file} doesn't have`])
+      else if (seconds > GUN_RELOAD_MAX) out.push(['error', `the gun's reload clip lasts ${formatG(Math.round(seconds * 100) / 100)} s, longer than ${GUN_RELOAD_MAX} s: pick a shorter one on the Z-Button Actions page`])
+    }
+    if (g.burst && g.burst.cooldown > 0 && g.bullets > 1) out.push(['warning', `the gun cools down after its first bullet, so only 1 of each shot's ${g.bullets} bullets fires: set Bullets to 1 or Cooldown to 0 on the Z-Button Actions page`])
   }
   if (c.zButton?.gun && c.zButton.laser) out.push(['error', 'the Gun and the Laser Beam both fire with Z: pick one on the Z-Button Actions page'])
   if (c.zButton?.laser && !c.zButton.requires.energy) out.push(['note', 'the laser beam never runs out: tick Drains Energy on the Z-Button Actions page to limit it'])
@@ -1058,8 +1075,8 @@ function readLaser(v: unknown): Laser {
   }
 }
 
-function readGun(v: unknown, what: string, legacy = false): Gun {
-  const g = keys(v, ['side', 'damage', 'energy', 'bullets', 'automatic', 'holster', 'swap', 'sound', ...(legacy ? ['drawn'] : [])], what)
+function readGun(v: unknown, what: string, files: Map<string, Uint8Array>, legacy = false): Gun {
+  const g = keys(v, ['side', 'damage', 'energy', 'bullets', 'automatic', 'holster', 'swap', 'sound', 'burst', ...(legacy ? ['drawn'] : [])], what)
   const side = str(g.side ?? 'right', `${what}.side`, 8)! as GunSide
   if (!GUN_SIDES.includes(side)) throw new LabError(`manifest: ${what}.side is right or left`)
   const h0 = keys(g.holster ?? {}, ['place', 'position', 'rotation'], `${what}.holster`)
@@ -1076,7 +1093,24 @@ function readGun(v: unknown, what: string, legacy = false): Gun {
     holster: { place, position: three(h.position, `${what}.holster.position`, HOLSTER_POSITION), rotation: three(h.rotation, `${what}.holster.rotation`, HOLSTER_ROTATION) },
     ...(sw ? { swap: { position: three(sw.position ?? h.position, `${what}.swap.position`, HOLSTER_POSITION), rotation: three(sw.rotation ?? h.rotation, `${what}.swap.rotation`, HOLSTER_ROTATION) } } : {}),
     ...(g.sound !== undefined && g.sound !== null ? { sound: readGunSound(g.sound, `${what}.sound`) } : {}),
+    ...(g.burst !== undefined && g.burst !== null ? { burst: readGunBurst(g.burst, `${what}.burst`, files) } : {}),
   }
+}
+
+function readGunBurst(v: unknown, what: string, files: Map<string, Uint8Array>): GunBurst {
+  const b = keys(v, ['pellets', 'spread', 'cooldown', 'reload'], what)
+  const out: GunBurst = {
+    pellets: num(b.pellets, `${what}.pellets`, GUN_PELLETS[0], GUN_PELLETS[1], false, true)!,
+    spread: num(b.spread, `${what}.spread`, GUN_SPREAD[0], GUN_SPREAD[1], false)!,
+    cooldown: num(b.cooldown, `${what}.cooldown`, GUN_COOLDOWN[0], GUN_COOLDOWN[1], false)!,
+  }
+  if (b.reload !== undefined && b.reload !== null) {
+    const r = keys(b.reload, ['file', 'clip'], `${what}.reload`)
+    const file = str(r.file, `${what}.reload.file`, 80, ANIM_FILE)!
+    if (!files.has(file)) throw new LabError(`manifest: ${what}.reload names ${file}, which the file lacks`)
+    out.reload = { file, clip: str(r.clip, `${what}.reload.clip`, 200)! }
+  }
+  return out
 }
 
 function readDamage(v: unknown, files: Map<string, Uint8Array>): Record<ZCostume, string[]> {
@@ -1521,7 +1555,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     }
     const size = num(z.size, 'z_button.size', ...Z_SIZE)
     const bullet = num(z.bullet, 'z_button.bullet', ...Z_SLOW)
-    const gun = z.gun !== undefined && z.gun !== null ? readGun(z.gun, 'z_button.gun') : null
+    const gun = z.gun !== undefined && z.gun !== null ? readGun(z.gun, 'z_button.gun', files) : null
     const laser = z.laser !== undefined && z.laser !== null ? readLaser(z.laser) : null
     let impersonate: Impersonate | null = null
     if (z.impersonate !== undefined && z.impersonate !== null) {
@@ -1544,7 +1578,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
   // an earlier build's gun, drawn with R
   if (m.gun !== undefined && m.gun !== null) {
     if (c.zButton?.gun) throw new LabError('manifest: the gun is in z_button.gun, not also gun')
-    const gun = readGun(m.gun, 'gun', true)
+    const gun = readGun(m.gun, 'gun', files, true)
     c.zButton = c.zButton ? { ...c.zButton, gun } : { stealth: null, costume: null, stats: null, size: null, bullet: null, gun, laser: null, impersonate: null, requires: {} }
   }
   c.glb = files.get('model/model.glb') ?? null

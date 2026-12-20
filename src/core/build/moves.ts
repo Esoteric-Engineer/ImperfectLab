@@ -5,7 +5,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { toHex } from '../bytes'
 import { formatG } from '../format'
 import { LabError } from '../errors'
-import { GUN_MOTIONS } from '../game/dol'
+import { GUN_MOTIONS, GUN_RELOAD } from '../game/dol'
 import * as R from '../game/roster'
 import type { GameSource } from '../game/source'
 import * as ngbtool from '../mnroi/ngbtool'
@@ -621,7 +621,7 @@ function reachFor(move: Move, p: reach.Plan, want: MoveReach, far: reach.Limb | 
 
 // The gun's shots, under motion ids no base uses (game/gun.s plays them in place of the attacks while Z holds the gun).
 function gunMoves(src: GameSource, base: R.BaseCharacter, own: nmstool.MotionSet, bundles: Map<string, ngbtool.Record[]>, model: ngmtool.Model,
-  shooter: gun.Plan, size: number): string {
+  shooter: gun.Plan, size: number, plain: ngmtool.Model = model): string[] {
   const prop = shooter.holster.prop!, g = gun.sized(shooter.geometry, size)
   const arm = holster.armOf(new Skeleton(model, base.body), prop.side)
   const donor = source(src, base, gun.DONOR)
@@ -666,7 +666,24 @@ function gunMoves(src: GameSource, base: R.BaseCharacter, own: nmstool.MotionSet
   own.set({ state: GUN_MOTIONS.air, anim: put(airShot, airSlots), opts: airOpts })
   const n = shooter.bullets, sound = shooter.sound
   const heard = sound ? `with sound event ${sound.join(':')}` : 'silently'
-  return `gun: with Z held, an attack fires ${n === 1 ? 'a bullet' : `a burst of ${n} bullets`} from the ${prop.side === 'R' ? 'right' : 'left'} hand instead, ${heard} (the arm aimed over ${base.label}'s stand, walk or run on the ground, Elektra's super jump attack in the air)`
+  const b = shooter.burst
+  let burst = ''
+  const extra: string[] = []
+  if (b) {
+    burst = `; each bullet fires ${b.pellets} pellets in a fan ${formatG(b.spread)}° either side, straight out (no auto-aim)${b.cooldown > 0 ? `, then the gun cools down ${formatG(b.cooldown)} s` : ''}`
+    if (b.reload) {
+      const sk = new Skeleton(plain, base.body), spine = sk.node('spine')
+      if (spine === undefined) throw new LabError(`${base.label} has no spine for the gun's reload to play from`)
+      const rt = new Retarget(b.reload.rig, sk, b.reload.file, b.reload.turn)
+      for (const n of rt.notes) extra.push(`gun: reload ${b.reload.clip}: ${n}`)
+      const template = size !== 1 ? scaleRecord(standRec, 1 / size) : standRec
+      const made = rt.record({ ...template, name: 'Gun_Reload.nad', events: [] }, b.reload.clip, plain.nodes, motionFps(groundOpts))
+      const rec = gun.upperBody(size !== 1 ? scaleRecord(made, size) : made, plain, spine)
+      own.set({ state: GUN_RELOAD, anim: put(rec, groundSlots), opts: [...groundOpts, ...gun.MIXED] })
+      burst += `, and plays ${b.reload.clip} over the upper body to reload (${formatG(Math.round(b.reload.seconds * 100) / 100)} s, the gun held)`
+    }
+  }
+  return [`gun: with Z held, an attack fires ${n === 1 ? 'a bullet' : `a burst of ${n} bullets`} from the ${prop.side === 'R' ? 'right' : 'left'} hand instead, ${heard} (the arm aimed over ${base.label}'s stand, walk or run on the ground, Elektra's super jump attack in the air)${burst}`, ...extra]
 }
 
 export interface MotionFiles {
@@ -1146,7 +1163,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
     notes.push(`projectile: ${moved} animation${moved === 1 ? '' : 's'} launch from the new point`)
   }
   if (shield) notes.push(shieldMoves(src, own, bundles, displaced))
-  if (shooter) notes.push(gunMoves(src, base, own, bundles, models[0], shooter, size))
+  if (shooter) notes.push(...gunMoves(src, base, own, bundles, models[0], shooter, size, plainModel))
   // Reworks every played record whose role isn't null, one copy per role and record.
   const rework = (roleOf: (m: nmstool.Motion) => holster.Role | null, make: (role: holster.Role, anim: string, rec: ngbtool.Record) => ngbtool.Record): number => {
     const groups = new Map<string, [holster.Role, string, nmstool.Motion[]]>()
