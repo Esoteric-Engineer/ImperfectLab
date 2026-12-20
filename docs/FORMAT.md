@@ -346,6 +346,11 @@ Optional, left out when Z does nothing (default). Holding Z runs every action gi
     - `position`: the gun's middle from the place's bone at bind, in the character's axes (X right, Y forward, Z up): three numbers from -0.6 to 0.6, in meters. `rotation`: three numbers from -180 to 180, degrees about X, Y and Z, X first.
   - `swap`: optional, left out when nothing swaps. What the gun hand holds while the gun is holstered.
   - `sound`: optional, what each shot plays from the character's sound bank: a sound event and its variant as `"<event>:<variant>"` (event 0-65535, variant 0-4294967295), as an animation event 0x17 has them. Left out, the gun is silent.
+  - `burst`: optional, left out for a plain gun. Each bullet fires several pellets straight out along the character's facing, with no auto-aim.
+    - `pellets`: integer 2-16, the pellets each bullet fires.
+    - `spread`: 0-45, how far the outermost pellets turn, in degrees either side.
+    - `cooldown`: 0-60, seconds from a shot until the gun can shoot again. With a cooldown, only the first bullet of each shot fires.
+    - `reload`: optional, left out for no reload. `file` (an `animations/` member, as in `move_anims`) and `clip` (one of its clips, at most 30 s long), played over the upper body after a shot, retargeted like a `move_anims` clip.
 - `laser`: optional, Laser Beam. Holding Z fires a tinted copy of Iron Man's finisher beam from a bone, level along the character's facing. Not with `gun`. Any base.
   - `color`, `alt_color`: `#RRGGBB` (default `#FF2010`), costume 1's and 2's beam.
   - `bone`: one of `projectile.bone`'s (default `chest`), the bone the beam leaves from.

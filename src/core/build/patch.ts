@@ -40,7 +40,7 @@ import * as shield from './shield'
 import * as holster from './holster'
 import { impersonationData } from './impersonate'
 import * as laser from './laser'
-import { animsOf } from './moveanim'
+import { animsOf, ClipFile, clipList } from './moveanim'
 import * as moves from './moves'
 import * as portraits from './portraits'
 import * as reach from './reach'
@@ -722,7 +722,15 @@ export class Builder {
 
   // The gun's plan, once the model has given the gun's middle and shape.
   gunPlan(): gun.Plan | null {
-    return gunPlanOf(this.c, ngmtool.read(this.base.bundleFiles()[0])[1][0], this.base.body, this.propCenter, this.gunGeometry, this.swapCenter)
+    const plan = gunPlanOf(this.c, ngmtool.read(this.base.bundleFiles()[0])[1][0], this.base.body, this.propCenter, this.gunGeometry, this.swapCenter)
+    const r = gunOf(this.c)?.burst?.reload
+    if (!plan?.burst || !r) return plan
+    const c = this.c, data = c.files.get(r.file)
+    const seconds = data && clipList(data).find((x) => x.name === r.clip)?.seconds
+    if (!data || seconds === undefined) throw new LabError(`the gun's reload clip ${r.clip} is not in ${r.file}`)
+    if (seconds > gun.RELOAD_MAX) throw new LabError(`the gun's reload clip lasts more than ${gun.RELOAD_MAX} s`)
+    const rig = { model: c.glb ? (this.model ?? new Model(c.glb)) : null, mapping: c.mapping, overrides: c.overrides, fit: c.fit }
+    return { ...plan, burst: { ...plan.burst, reload: { file: new ClipFile(data), clip: r.clip, turn: c.moveAnimFiles[r.file]?.turn ?? 0, rig, seconds } } }
   }
 
   gunEntry(plan: gun.Plan): D.GunCharacter {
@@ -731,7 +739,7 @@ export class Builder {
     const model = this.c.size !== 1 ? bundle.scaleModel(rigged, this.c.size) : rigged
     const arm = holster.armOf(new Skeleton(rigged, this.base.body), gunSide(this.c))
     const swap = plan.swap && { ...holster.sized(plan.swap, this.c.size), bone: plan.swap.bone }
-    return gun.entry(this.c.internalName, model, holster.sized(plan.holster, this.c.size), g.energy, g.automatic, arm, swap)
+    return gun.entry(this.c.internalName, model, holster.sized(plan.holster, this.c.size), g.energy, g.automatic, arm, swap, undefined, plan.burst)
   }
 
   // The character's own motion set, when a move changes an animation.
@@ -956,7 +964,8 @@ export function gunPlanOf(c: Character, baseModel: ngmtool.Model, body: string, 
   const { place, position, rotation } = g.holster
   const prop = gun.prop(baseModel, body, gunSide(c), place)
   const swap = g.swap && swapCenter ? { ...g.swap, center: swapCenter, bone: gun.swapBone(baseModel, body, gunSide(c)) } : null
-  return { place, holster: { position, rotation, center, prop }, swap, geometry, sound: g.sound ?? null, bullets: g.bullets, automatic: g.automatic }
+  const burst = g.burst ? { pellets: g.burst.pellets, spread: g.burst.spread, cooldown: g.burst.cooldown, reload: null } : null
+  return { place, holster: { position, rotation, center, prop }, swap, geometry, sound: g.sound ?? null, bullets: g.bullets, automatic: g.automatic, burst }
 }
 
 // A stretched hit that comes back from where it lands needs RETURN_ABILITY and main.dol's mirrored skip.

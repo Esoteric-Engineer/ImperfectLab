@@ -260,7 +260,8 @@ const TURN_TEXT: Record<number, string> = { [-90]: '90° to the left', 90: '90°
 function AnimationFiles() {
   const c = store.character
   const files = animFiles(c)
-  const users = (member: string) => Object.entries(c.moveAnims).filter(([, p]) => p.file === member).map(([id]) => MOVE_IDS.get(id)?.label ?? id)
+  const users = (member: string) => [...Object.entries(c.moveAnims).filter(([, p]) => p.file === member).map(([id]) => MOVE_IDS.get(id)?.label ?? id),
+    ...(c.zButton?.gun?.burst?.reload?.file === member ? ["the gun's reload"] : [])]
 
   const importGlb = async () => {
     const file = await pickFile('.glb')

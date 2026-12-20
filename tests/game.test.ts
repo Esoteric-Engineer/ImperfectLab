@@ -10,6 +10,9 @@ import * as gun from '../src/core/build/gun'
 import * as holster from '../src/core/build/holster'
 import * as basemoves from '../src/core/build/basemoves'
 import * as moves from '../src/core/build/moves'
+import * as moveexport from '../src/core/build/moveexport'
+import { animGlb, clipList } from '../src/core/build/moveanim'
+import { dolFeatures } from '../src/core/build/features'
 import * as projectiles from '../src/core/build/projectiles'
 import * as projectileswap from '../src/core/build/projectileswap'
 import * as reach from '../src/core/build/reach'
@@ -335,7 +338,8 @@ describe.skipIf(!ISO)('main.dol', () => {
       expect([...out.subarray(first, first + 8)]).toEqual([39, 27, 65, 66, 1, 23, 25, 72])
       expect([...out.subarray(first + D.GUN_ENTRY_SIZE, first + D.GUN_ENTRY_SIZE + 8)]).toEqual([81, 27, 58, 82, 0, 23, 25, 0xff])
       expect([0xe0, 0xe4, 0xec, 0x104, 0x108, 0x10c, 0x110, 0x114, 0x118].map((o) => f32be(out, first + o))).toEqual([0, 1, -1, 0.5, 0.25, 2, 0.75, 0, 1.55].map(Math.fround))
-      expect(D.GUN_ENTRY_SIZE).toBe(0x120)
+      expect(D.GUN_ENTRY_SIZE).toBe(0x1b0)
+      expect(D.GUN_ENTRY_SIZE_LE).toBe(0x120)
       expect([0x8, 0xc, 0x18, 0x3c, 0x44].map((o) => u32be(out, first + o))).toEqual([0x40f00000, 0x3f000000, 0x3f800000, 0x3dcccccd, 0x3e99999a])
       expect([0x48, 0x50, 0x54, 0x5c, 0x60, 0x68].map((o) => f32be(out, first + o))).toEqual([0.2, 1.55, 0.48, 1.55, 0.75, 1.55].map(Math.fround))
       expect(f32be(out, first + 0x6c)).toBeCloseTo(1 / 250, 9)
@@ -351,6 +355,34 @@ describe.skipIf(!ISO)('main.dol', () => {
     }
     expect(() => D.gun(dol, Array.from({ length: 5 }, () => guns[0]))).toThrow(/room/)
     expect(() => D.gun(dol, [{ ...guns[0], moves: [[23, 130], [], []] }])).toThrow(/128/)
+  })
+
+  it("hooks the launch only for a burst gun, and puts its pellets, cooldown, reload and fan after the shared fields", () => {
+    const dol = D.zActions(gameSource().dol, [{ internal: 'Synth', seconds: 0, regen: false, undetected: false, untouchable: false, visible: 1, costume: false,
+      damage: [null, null, null, null, null], taken: null, lift: null, run: null, sprint: null, size: null, slow: null, gun: true }])
+    const plain: D.GunCharacter = { internal: 'Synth', bone: 81, hand: 27, anchor: 58, nodes: 82, automatic: false, energy: 0, bind: [0, 0, 1], k: new Array(12).fill(0), swap: null,
+      upper: 23, fore: 25, arm: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], draw: D.GUN_DRAW, moves: [[], [], []] }
+    const fan = gun.fan(7, 10)
+    const burst = { ...plain, burst: { fan, cooldown: 5000, reload: 3767 } }
+    const target = (out: Uint8Array, from: number) => (from + ((((u32be(out, D.fileOffset(out, from)) << 6) >> 6) & ~3))) >>> 0
+    const without = D.gun(dol, [plain])
+    expect(u32be(without, D.fileOffset(without, 0x800f0c70))).toBe(0x9421fe90)
+    expect(u32be(without, D.fileOffset(without, 0x800f0fd4))).toBe(0x801f0018)
+    const out = D.gun(dol, [plain, burst])
+    const slot = [2, 3, 4, 5, 6].find((i) => u32be(out, 0x90 + 4 * i) && !u32be(dol, 0x90 + 4 * i))!
+    const lo = u32be(out, 0x48 + 4 * slot), at = u32be(out, 4 * slot)
+    expect(target(out, 0x800f0c70)).toBe(lo + D.GUN_LAUNCH)
+    expect(u32be(out, D.fileOffset(out, 0x800f0c70)) & 1).toBe(0)
+    expect(target(out, 0x800f0fd4)).toBe(lo + D.GUN_NOLOCK)
+    expect(u32be(out, D.fileOffset(out, 0x800f0fd4)) & 1).toBe(1)
+    const first = at + D.GUN_DATA + D.GUN_ENTRIES
+    expect(u32be(out, at + D.GUN_DATA + D.GUN_COUNT)).toBe(2)
+    expect(out[first + 0x120]).toBe(0)
+    const second = first + D.GUN_ENTRY_SIZE
+    expect([out[second + 0x120], u32be(out, second + 0x124), u32be(out, second + 0x128)]).toEqual([7, 5000, 3767])
+    expect(fan.flatMap((_, i) => [f32be(out, second + 0x130 + 8 * i), f32be(out, second + 0x134 + 8 * i)])).toEqual(fan.flat().map(Math.fround))
+    expect(D.gunTableLE([plain, burst]).length).toBe(4 + 2 * D.GUN_ENTRY_SIZE_LE)
+    expect(() => D.gun(dol, [{ ...plain, burst: { fan: gun.fan(17, 10), cooldown: 0, reload: 0 } }])).toThrow(/2 to 16/)
   })
 
   it("adds the damage stages' code in a text section of its own and hooks the posing", () => {
@@ -2561,6 +2593,32 @@ describe.skipIf(!ISO)('gun', () => {
   const motions = (r: { adds: Map<string, Uint8Array> }, internal = 'Synth') => nmstool.parse(r.adds.get(`Motions/${internal}.nms`)!).motions()
   const records = (r: { adds: Map<string, Uint8Array> }, stem = 'synth') => new Map(ngbtool.parse(r.adds.get(`Bundles/${stem}.ngb`)!).map((x) => [x.name.toLowerCase(), x]))
 
+  it("plays a burst gun's reload clip over the upper body as action5, and gives main.dol its pellets, fan, cooldown and reload", () => {
+    const c = armed('wolverine')
+    const base = new R.BaseCharacter(src(), 'wolverine')
+    const glb = animGlb(moveexport.movesGlb(src(), base))
+    const clip = clipList(glb).find((x) => x.seconds > 1 && x.seconds < 4)!
+    c.files.set('animations/reload.glb', glb)
+    c.zButton!.gun = { ...c.zButton!.gun!, bullets: 1, burst: { pellets: 7, spread: 10, cooldown: 5, reload: { file: 'animations/reload.glb', clip: clip.name } } }
+    expect(imperfect.problems(c).filter(([k]) => k === 'error')).toEqual([])
+    const r = new Builder(src(), c).build()
+    const set = motions(r), recs = records(r)
+    const line = set.get(D.GUN_RELOAD)!
+    expect(line.opts).toEqual(['noloop', 'mix', 'nofadeout'])
+    const rec = recs.get(line.anim.toLowerCase())!
+    expect(rec.name).toMatch(/^Gun_Reload_[0-9a-f_]+\.nad$/)
+    expect(rec.length).toBe(Math.round(clip.seconds * moves.motionFps(line.opts)))
+    const model = ngmtool.read(base.bundleFiles()[0])[1][0], sk = new Skeleton(model, base.body)
+    const bones = new Set(rec.tracks.map(([b]) => b & 0xffff))
+    expect(bones.has(sk.node('spine')!) && bones.has(sk.node('R.hand')!) && bones.has(sk.node('head')!)).toBe(true)
+    for (const role of ['pelvis', 'R.thigh', 'L.calf']) expect(bones.has(sk.node(role)!)).toBe(false)
+    expect(bones.has(0)).toBe(false)
+    expect(r.gun!.burst).toEqual({ fan: gun.fan(7, 10), cooldown: 5000, reload: Math.round(clip.seconds * 1000) })
+    expect(u32be(r.dol!, D.fileOffset(r.dol!, 0x800f0c70)) >>> 26).toBe(18)
+    expect(r.notes.some((n) => n.includes('7 pellets in a fan 10° either side') && n.includes(`plays ${clip.name} over the upper body`))).toBe(true)
+    expect(dolFeatures(c)).toContain('gun_burst')
+  })
+
   it('puts the gun and the swap on the bones the manifest names, on every base', () => {
     for (const key of R.keys()) {
       const base = new R.BaseCharacter(src(), key)
@@ -2572,12 +2630,12 @@ describe.skipIf(!ISO)('gun', () => {
     }
   })
 
-  it('leaves tuning field 176 and motions action1 to action4 to the gun', () => {
+  it('leaves tuning field 176 and motions action1 to action5 to the gun', () => {
     for (const key of R.keys()) {
       const base = new R.BaseCharacter(src(), key)
       expect(new tuning.Tuning(src(), base).value(gun.FIELD, 0) ?? '').toBe('')
       const set = nmstool.parse(src().entry(`Motions/${moves.motionSetOf(base)}`)).motions()
-      for (const state of Object.values(D.GUN_MOTIONS)) expect(set.has(state)).toBe(false)
+      for (const state of [...Object.values(D.GUN_MOTIONS), D.GUN_RELOAD]) expect(set.has(state), `${key} ${state}`).toBe(false)
     }
   })
 

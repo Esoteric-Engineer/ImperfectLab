@@ -361,6 +361,48 @@ describe('round trip', () => {
     rejected(withManifest({ 'model/model.glb': glb }, (m) => { m.gun = { side: 'right' }; m.z_button = { gun: { side: 'left' } } }), 'not also gun')
   })
 
+  it("saves and loads a burst gun and its reload clip, and checks the clip and the bullets a cooldown drops", () => {
+    const c = character()
+    c.materials[0].bind = 88
+    const burst: imperfect.GunBurst = { pellets: 7, spread: 10, cooldown: 5 }
+    c.base = 'daredevil'
+    c.zButton = { stealth: null, costume: null, stats: null, size: null, bullet: null, gun: { ...imperfect.defaultGun('right'), bullets: 1, burst }, laser: null, impersonate: null, requires: {} }
+    const errors = (x: imperfect.Character) => imperfect.problems(x).filter(([l]) => l === 'error').map(([, m]) => m).join(' ')
+    const warnings = (x: imperfect.Character) => imperfect.problems(x).filter(([l]) => l === 'warning').map(([, m]) => m).join(' ')
+    expect(errors(c)).toBe('')
+    expect(imperfect.gunOf(imperfect.load(imperfect.save(c)))!.burst).toEqual(burst)
+    expect((imperfect.manifest(c) as Record<string, Record<string, Record<string, Json>>>).z_button.gun.burst).toEqual({ pellets: 7, spread: 10, cooldown: 5 })
+    c.zButton.gun!.bullets = 3
+    expect(warnings(c)).toContain('only 1 of each shot')
+    c.zButton.gun!.burst = { ...burst, cooldown: 0 }
+    expect(warnings(c)).not.toContain('only 1 of each shot')
+    c.files.set('animations/reload.glb', makeGlb())
+    c.zButton.gun!.burst = { ...burst, reload: { file: 'animations/reload.glb', clip: 'reload' } }
+    expect(errors(c)).toContain("plays reload, which animations/reload.glb doesn't have")
+    expect(warnings(c)).not.toContain('reload.glb is in the project')
+    expect(imperfect.gunOf(imperfect.load(imperfect.save(c)))!.burst).toEqual(c.zButton.gun!.burst)
+    c.files.delete('animations/reload.glb')
+    expect(errors(c)).toContain("the gun's reload animation file (animations/reload.glb) is missing")
+  })
+
+  it('reads a burst gun from a file', () => {
+    const glb = makeGlb()
+    const files = { 'model/model.glb': glb, 'animations/reload.glb': glb }
+    const ok = (burst: Json) => imperfect.gunOf(imperfect.load(withManifest(files, (m) => { m.z_button = { gun: { burst } } })))!.burst
+    expect(ok({ pellets: 2, spread: 0, cooldown: 0 })).toEqual({ pellets: 2, spread: 0, cooldown: 0 })
+    expect(ok({ pellets: 16, spread: 45, cooldown: 60, reload: { file: 'animations/reload.glb', clip: 'x' } })).toEqual({ pellets: 16, spread: 45, cooldown: 60, reload: { file: 'animations/reload.glb', clip: 'x' } })
+    const bad = (burst: Json, text: string) => rejected(withManifest(files, (m) => { m.z_button = { gun: { burst } } }), text)
+    bad({ pellets: 1, spread: 0, cooldown: 0 }, 'gun.burst.pellets')
+    bad({ pellets: 17, spread: 0, cooldown: 0 }, 'gun.burst.pellets')
+    bad({ pellets: 2.5, spread: 0, cooldown: 0 }, 'gun.burst.pellets')
+    bad({ pellets: 2, spread: 46, cooldown: 0 }, 'gun.burst.spread')
+    bad({ pellets: 2, spread: 0, cooldown: 61 }, 'gun.burst.cooldown')
+    bad({ pellets: 2, spread: 0 }, 'gun.burst.cooldown')
+    bad({ pellets: 2, spread: 0, cooldown: 0, superthrow: 2 }, 'unknown key')
+    bad({ pellets: 2, spread: 0, cooldown: 0, reload: { file: 'animations/other.glb', clip: 'x' } }, 'the file lacks')
+    bad({ pellets: 2, spread: 0, cooldown: 0, reload: { file: 'model/model.glb', clip: 'x' } }, 'gun.burst.reload.file')
+  })
+
   it('saves and loads the range grab', () => {
     const c = character()
     c.base = 'daredevil'

@@ -11,6 +11,7 @@ import { Skeleton } from '../model/skeleton'
 import type { Effects } from './effects'
 import { OWN_EFFECTS } from './effectslots'
 import * as holster from './holster'
+import type { AnimRig, ClipFile } from './moveanim'
 import { PICK, FIRE, SPAWN, SPAWN_KIND } from './projectiles'
 import { HIT_ON } from './reach'
 import * as templates from './templates'
@@ -29,6 +30,11 @@ export const ENERGY: [number, number] = [0, 100]
 export const DEFAULT_ENERGY = 5
 export const BULLETS: [number, number] = [1, 10]
 export const DEFAULT_BULLETS = 2
+export const PELLETS: [number, number] = [2, 16]
+export const SPREAD: [number, number] = [0, 45]
+export const COOLDOWN: [number, number] = [0, 60]
+export const RELOAD_MAX = 30
+export const DEFAULT_BURST = { pellets: 7, spread: 10, cooldown: 5 }
 export const THROW_SOUND = 21
 export const SOUND = 0x17
 export type Sound = [number, number]
@@ -318,6 +324,21 @@ export interface Swap {
   bone: number
 }
 
+export interface Reload {
+  file: ClipFile
+  clip: string
+  turn: number
+  rig: AnimRig
+  seconds: number
+}
+
+export interface Burst {
+  pellets: number
+  spread: number
+  cooldown: number
+  reload: Reload | null
+}
+
 export interface Plan {
   place: Place
   holster: holster.Plan
@@ -326,6 +347,28 @@ export interface Plan {
   sound: Sound | null
   bullets: number
   automatic: boolean
+  burst: Burst | null
+}
+
+// Each pellet's [tan of its turn about the vertical, rise]. First is straight, then outwards alternating sides.
+export function fan(pellets: number, spread: number): [number, number][] {
+  const half = (pellets - 1) * 0.5, rad = spread * 0.0174533
+  return Array.from({ length: pellets }, (_, i): [number, number] => {
+    if (!i) return [0, 0]
+    const k = half > 0 ? Math.floor((i + 1) / 2) / (half + 0.5) : 0
+    const a = (i & 1 ? 1 : -1) * k * rad
+    return [a + (a * a * a) / 3, ((i % 3) - 1) * 0.25 * rad]
+  })
+}
+
+// Keeps the spine and what hangs from it, so the legs stay with the stand, walk or run.
+export function upperBody(rec: ngbtool.Record, model: Pick<ngmtool.Model, 'nodes'>, spine: number): ngbtool.Record {
+  const above = (b: number) => {
+    for (let n = b, k = 0; n >= 0 && n < model.nodes.length && k < model.nodes.length; n = model.nodes[n][2], k++) if (n === spine) return true
+    return false
+  }
+  const keep = rec.tracks.map(([b]) => above(b & 0xffff))
+  return { ...rec, tracks: rec.tracks.filter((_, i) => keep[i]), pointers: rec.pointers.filter((_, i) => keep[i]) }
 }
 
 // The bones under each of the arm's, the gun's left out.
@@ -348,7 +391,7 @@ function holsterK(bind: [Mat3, Vec3][], anchor: number, place: { position: Vec3;
 
 // The gun's entry in gun.s's table.
 export function entry(internal: string, model: Pick<ngmtool.Model, 'nodes'>, plan: holster.Plan, energy: number, automatic: boolean,
-  arm: holster.Arm, swap: Swap | null = null, draw = GUN_DRAW): GunCharacter {
+  arm: holster.Arm, swap: Swap | null = null, draw = GUN_DRAW, burst: Burst | null = null): GunCharacter {
   const p = plan.prop!
   const bind = ngbtool.pose(model, null, 0)
   const moves = reachBones(model, arm, p.bone)
@@ -357,5 +400,6 @@ export function entry(internal: string, model: Pick<ngmtool.Model, 'nodes'>, pla
     bind: bind[p.bone][1], k: holsterK(bind, p.anchor, plan),
     swap: swap && { bone: swap.bone, bind: bind[swap.bone][1], k: holsterK(bind, p.anchor, swap) },
     upper: arm.upper, fore: arm.fore, arm: [arm.upper, arm.fore, arm.hand].map((b) => bind[b][1]), draw, moves,
+    burst: burst && { fan: fan(burst.pellets, burst.spread), cooldown: Math.round(burst.cooldown * 1000), reload: burst.reload ? Math.round(burst.reload.seconds * 1000) : 0 },
   }
 }

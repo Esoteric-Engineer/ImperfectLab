@@ -9,29 +9,43 @@
 #     --defsym fn_800F0C70=0x800F0C70 -o gun.elf gun.o
 #   powerpc-eabi-objcopy -O binary -j .text gun.elf gun.bin
 # `data`: {u32 clock ms of the last refresh, PLAYERS x {actor, entry or 0, the attack its shot plays for, f32 draw progress,
-# u32 clock ms it was last posed, the controller that last asked for its presses}, u32 count, count x entry}, written by
-# dol.ts.
+# u32 clock ms it was last posed, the controller that last asked for its presses, clock ms the burst's cooldown ends (0 none),
+# 1 while a reload is due, clock ms the reload ends (0 none)}, u32 1 while a burst launches, u32 count, count x entry},
+# written by dol.ts.
 # An entry: {u8 gun bone, hand, holster anchor, nodes a model needs, u8 flags (1 machine gun), u8 upper arm, forearm,
 # swap bone or 0xff, f32 energy per shot, f32 gun bone's bind position[3], f32 holster K[4][3] (the gun's skin matrix is K
 # times the anchor's), f32 bind positions[3] of the upper arm, forearm and hand, f32 draw progress per ms, u8 bone
 # masks[16] of the upper arm, forearm and hand with what hangs from them (the gun bone left out), char[32] entity name,
-# char[32] alt entity name, f32 swap K[4][3], f32 swap bone's bind position[3], pad[4]}.
+# char[32] alt entity name, f32 swap K[4][3], f32 swap bone's bind position[3], pad[4], u8 pellets (0 no burst), pad[3],
+# u32 cooldown ms, u32 reload ms, pad[4], f32 [16][2] each pellet's tan of its turn off the aim and its rise}.
 	.text
-	.globl gun_pose, gun_play, gun_pressed, gun_pick, gun_motion, gun_event, gun_stop, gun_rage
+	.globl gun_pose, gun_play, gun_pressed, gun_pick, gun_motion, gun_event, gun_stop, gun_rage, gun_launch, gun_nolock
 	.set GROUND, 0x14e          # action1
 	.set RUNSHOT, 0x150         # action3: the ground shot aimed over the run
 	.set WALKSHOT, 0x151        # action4: and over the walk
 	.set WALK, 3
+	.set RELOAD, 0x152          # action5
 	.set AIR, 0x14f             # action2
 	.set MAGIC, 86              # event 0x4E value 87: tuning field 176
 	.set PLAYERS, 4
-	.set SLOT, 24
+	.set SLOT, 36
+	.set S_READY, 24
+	.set S_DUE, 28
+	.set S_RELOAD, 32
+	.set FLAG, 4 + SLOT * PLAYERS
+	.set COUNT, FLAG + 4
+	.set ENTRIES, COUNT + 4
 	.set STAND, 2               # controller states (+0x8) Stand, Walk and Run
 	.set RUN, 4
 	.set MUZZLE, 3              # gun.ts's muzzle attachment index and kind
 	.set MUZZLE_KIND, 0x15
-	.set ENTRY, 0x120
+	.set ENTRY, 0x1b0
 	.set NAMES, 0xa0
+	.set E_PELLETS, 0x120
+	.set E_COOL, 0x124
+	.set E_RELOAD, 0x128
+	.set E_FAN, 0x130
+	.set ROWS, 0x78             # the actor's world matrix rows, the facing at +0x88
 	.set C_ZERO, 0
 	.set C_HALF, 0xc
 	.set C_ONE, 0x10
@@ -105,7 +119,12 @@ gun_pose:
 	li r5, 128
 	call stealth_test
 	mr r23, r0
-	bl here
+	cmpwi r23, 0
+	bne 1f
+	mr r3, r24
+	bl reloading
+	mr r23, r3
+1:	bl here
 	addi r31, r11, consts - data
 	lis r9, 0x8059
 	lwz r3, 0x3c2c(r9)
@@ -409,6 +428,11 @@ charge:
 	fcmpu cr0, f0, f1
 	li r3, 0
 	bne 9f
+	mr r3, r11
+	bl cooling
+	cmpwi r3, 0
+	li r3, 0
+	bne 9f
 	mr r3, r31
 	lfs f1, 8(r30)
 	call fn_80084B68
@@ -429,6 +453,17 @@ charge:
 # attack (1, attack held) never is, attack (2) isn't during a shot, and with the machine gun is while attack is held. In
 # Stand, Walk and Run, not carrying, an attack plays the shot here and answers no, so the actor moves on as before.
 gun_pressed:
+	stwu r1, -0x20(r1)
+	mflr r0
+	stw r0, 0x24(r1)
+	stw r3, 0x8(r1)
+	stw r4, 0xc(r1)
+	bl reload_start
+	lwz r3, 0x8(r1)
+	lwz r4, 0xc(r1)
+	lwz r0, 0x24(r1)
+	mtlr r0
+	addi r1, r1, 0x20
 	cmplwi r4, 1
 	blt 8f
 	cmplwi r4, 2
@@ -712,11 +747,13 @@ gun_rage:
 	stwu r1, -0x10(r1)
 	jump 0x80086A30
 
-# cr0 eq when motion r3 is a ground shot, standing or on the move.
+# cr0 eq when motion r3 is a ground shot, standing or on the move, or the reload.
 is_ground:
 	cmpwi r3, GROUND
 	beqlr
 	cmpwi r3, RUNSHOT
+	beqlr
+	cmpwi r3, RELOAD
 	beqlr
 	cmpwi r3, WALKSHOT
 	blr
@@ -725,6 +762,269 @@ is_ground:
 motion_raw:
 	stwu r1, -0x10(r1)
 	jump 0x8009B050
+
+# fn_800F0C70's first instruction: a burst gun's muzzle bullet launches its fan, each pellet with the facing turned.
+# Only the first pellet costs anything, then the cooldown starts and a reload falls due. r3 = the first pellet's launch.
+gun_launch:
+	lbz r0, 0x40b(r3)
+	cmplwi r0, MUZZLE
+	bne 8f
+	lbz r0, 0x40c(r3)
+	cmplwi r0, MUZZLE_KIND
+	bne 8f
+	stwu r1, -0xa0(r1)
+	mflr r0
+	stw r0, 0xa4(r1)
+	stmw r23, 0x7c(r1)
+	stw r3, 0x8(r1)
+	stw r4, 0xc(r1)
+	stw r5, 0x10(r1)
+	stw r6, 0x14(r1)
+	stw r7, 0x18(r1)
+	mr r24, r3
+	bl refresh
+	mr r3, r24
+	call fn_800CC5E0
+	mr r30, r3
+	mr r4, r3
+	bl gun_of
+	mr. r29, r9
+	beq 7f
+	mr r28, r11
+	lbz r27, E_PELLETS(r29)
+	cmpwi r27, 0
+	beq 7f
+	lwz r9, S_READY(r28)
+	cmpwi r9, 0
+	beq 1f
+	lis r10, 0x8059
+	lwz r0, 0x3c2c(r10)
+	subf r0, r9, r0
+	cmpwi r0, 0
+	li r3, 0
+	blt 9f
+1:	addi r9, r24, 0x409 - 1
+	addi r10, r1, 0x1c - 1
+	li r0, 16
+	mtctr r0
+2:	lbzu r0, 1(r9)
+	stbu r0, 1(r10)
+	bdnz 2b
+	addi r9, r30, ROWS - 4
+	addi r10, r1, 0x2c - 4
+	li r0, 12
+	mtctr r0
+3:	lwzu r0, 4(r9)
+	stwu r0, 4(r10)
+	bdnz 3b
+	bl here
+	addi r31, r11, consts - data
+	li r0, 1
+	stw r0, FLAG(r11)
+	li r26, 0
+	li r25, 0
+4:	cmpwi r26, 0
+	beq 5f
+	addi r9, r1, 0x1c - 1
+	addi r10, r24, 0x409 - 1
+	li r0, 16
+	mtctr r0
+6:	lbzu r0, 1(r9)
+	stbu r0, 1(r10)
+	bdnz 6b
+	li r0, 0
+	stw r0, 0x414(r24)
+	slwi r9, r26, 3
+	add r9, r9, r29
+	lfs f6, E_FAN(r9)
+	lfs f7, E_FAN + 4(r9)
+	lfs f1, 0x3c(r1)
+	lfs f2, 0x40(r1)
+	lfs f3, 0x44(r1)
+	fnmsubs f4, f6, f2, f1
+	fmadds f5, f6, f1, f2
+	fadds f6, f3, f7
+	fmuls f8, f1, f1
+	fmadds f8, f2, f2, f8
+	fmadds f8, f3, f3, f8
+	fmuls f9, f4, f4
+	fmadds f9, f5, f5, f9
+	fmadds f9, f6, f6, f9
+	lfs f0, C_TINY(r31)
+	fcmpo cr0, f8, f0
+	ble 5f
+	fcmpo cr0, f9, f0
+	ble 5f
+	rsq f10, f8
+	fmuls f8, f8, f10
+	rsq f10, f9
+	fmuls f8, f8, f10
+	fmuls f4, f4, f8
+	fmuls f5, f5, f8
+	fmuls f6, f6, f8
+	stfs f4, 0x88(r30)
+	stfs f5, 0x8c(r30)
+	stfs f6, 0x90(r30)
+5:	lwz r3, 0x8(r1)
+	lwz r4, 0xc(r1)
+	lwz r5, 0x10(r1)
+	lwz r6, 0x14(r1)
+	lwz r7, 0x18(r1)
+	bl launch_raw
+	cmpwi r26, 0
+	bne 0f
+	mr r25, r3
+0:	addi r26, r26, 1
+	cmpw r26, r27
+	blt 4b
+	addi r9, r1, 0x2c - 4
+	addi r10, r30, ROWS - 4
+	li r0, 12
+	mtctr r0
+3:	lwzu r0, 4(r9)
+	stwu r0, 4(r10)
+	bdnz 3b
+	bl here
+	li r0, 0
+	stw r0, FLAG(r11)
+	lis r10, 0x8059
+	lwz r10, 0x3c2c(r10)
+	lwz r0, E_COOL(r29)
+	cmpwi r0, 0
+	beq 1f
+	add. r0, r0, r10
+	bne 2f
+	li r0, 1
+2:	stw r0, S_READY(r28)
+1:	lwz r0, E_RELOAD(r29)
+	cmpwi r0, 0
+	beq 1f
+	li r0, 1
+	stw r0, S_DUE(r28)
+	li r0, 0
+	stw r0, S_RELOAD(r28)
+1:	mr r3, r25
+9:	lmw r23, 0x7c(r1)
+	lwz r0, 0xa4(r1)
+	mtlr r0
+	addi r1, r1, 0xa0
+	blr
+7:	lwz r3, 0x8(r1)
+	lwz r4, 0xc(r1)
+	lwz r5, 0x10(r1)
+	lwz r6, 0x14(r1)
+	lwz r7, 0x18(r1)
+	lmw r23, 0x7c(r1)
+	lwz r0, 0xa4(r1)
+	mtlr r0
+	addi r1, r1, 0xa0
+8:	stwu r1, -0x170(r1)
+	jump 0x800F0C74
+
+# fn_800F0C70 itself.
+launch_raw:
+	stwu r1, -0x170(r1)
+	jump 0x800F0C74
+
+# fn_800F0C70, in place of its lwz r0, 24(r31) once the target (80(r31)) is picked: none while a burst launches.
+gun_nolock:
+	mflr r12
+	bl here
+	mtlr r12
+	lwz r0, FLAG(r11)
+	cmpwi r0, 0
+	beq 1f
+	li r0, 0
+	stw r0, 80(r31)
+1:	lwz r0, 24(r31)
+	blr
+
+# Plays the reload over controller r3's Stand, Walk or Run once it is due and no shot plays.
+reload_start:
+	stwu r1, -0x20(r1)
+	mflr r0
+	stw r0, 0x24(r1)
+	stmw r29, 0x14(r1)
+	mr r31, r3
+	bl refresh
+	mr r3, r31
+	call fn_800CC5E0
+	mr r30, r3
+	mr r4, r3
+	bl gun_of
+	cmpwi r9, 0
+	beq 9f
+	mr r29, r11
+	lwz r0, S_DUE(r29)
+	cmpwi r0, 0
+	beq 9f
+	lbz r0, 8(r31)
+	cmplwi r0, STAND
+	blt 9f
+	cmplwi r0, RUN
+	bgt 9f
+	mr r3, r30
+	bl motion_raw
+	bl is_ground
+	beq 9f
+	cmpwi r3, AIR
+	beq 9f
+	li r0, 0
+	stw r0, S_DUE(r29)
+	lwz r9, 4(r29)
+	lwz r0, E_RELOAD(r9)
+	lis r10, 0x8059
+	lwz r10, 0x3c2c(r10)
+	add. r0, r0, r10
+	bne 1f
+	li r0, 1
+1:	stw r0, S_RELOAD(r29)
+	bl here
+	mr r9, r11
+	mr r3, r30
+	li r4, RELOAD
+	li r5, 0
+	li r6, 0
+	lfs f1, consts - data + C_THIRTY(r9)
+	lfs f2, consts - data + C_BLEND(r9)
+	lfs f3, consts - data + C_NEG(r9)
+	call fn_80097CE8
+9:	lmw r29, 0x14(r1)
+	lwz r0, 0x24(r1)
+	mtlr r0
+	addi r1, r1, 0x20
+	blr
+
+# r3 = 1 while slot r3's reload is due or playing. Uses r0, r9.
+reloading:
+	lwz r0, S_DUE(r3)
+	cmpwi r0, 0
+	bne 1f
+	lwz r9, S_RELOAD(r3)
+	cmpwi r9, 0
+	beq 2f
+	lis r3, 0x8059
+	lwz r0, 0x3c2c(r3)
+	subf r0, r9, r0
+	cmpwi r0, 0
+	blt 1f
+2:	li r3, 0
+	blr
+1:	li r3, 1
+	blr
+
+# r3 = 1 while slot r3's burst cools down or reloads. Uses r0, r9, r10.
+cooling:
+	lwz r9, S_READY(r3)
+	cmpwi r9, 0
+	beq reloading
+	lis r10, 0x8059
+	lwz r0, 0x3c2c(r10)
+	subf r0, r9, r0
+	cmpwi r0, 0
+	bge reloading
+	li r3, 1
+	blr
 
 # r9 = actor r4's gun entry, or 0, and r11 its slot. Uses r0, r10, ctr.
 gun_of:
@@ -777,8 +1077,8 @@ refresh:
 	mr r29, r3
 	call fn_8042FF2C
 	mr r25, r3
-	lwz r27, 4 + SLOT * PLAYERS(r31)
-	addi r26, r31, 8 + SLOT * PLAYERS
+	lwz r27, COUNT(r31)
+	addi r26, r31, ENTRIES
 3:	cmpwi r27, 0
 	ble 4f
 	addi r3, r29, 4
@@ -802,6 +1102,9 @@ refresh:
 	stw r0, 12(r28)
 	stw r0, 16(r28)
 	stw r0, 20(r28)
+	stw r0, 4 + S_READY(r28)
+	stw r0, 4 + S_DUE(r28)
+	stw r0, 4 + S_RELOAD(r28)
 6:	stw r25, 4(r28)
 	stw r26, 8(r28)
 	addi r30, r30, 1
