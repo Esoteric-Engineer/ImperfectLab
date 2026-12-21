@@ -171,6 +171,15 @@ export function frameList(a: number, b: number): number[] {
   return out
 }
 
+// K takes a vertex at bind to where the anchor's skin matrix puts it: R p + anchor + position - R center.
+export function holsterK(bind: [Mat3, Vec3][], anchor: number, place: { position: Vec3; rotation: Vec3; center: Vec3 }): number[] {
+  const R = turn(place.rotation)
+  return kOf(R, add(sub(bind[anchor][1], apply(R, place.center)), place.position))
+}
+
+// A 4x3 row-vector transform for p -> R p + t.
+export const kOf = (R: Mat3, t: Vec3): number[] => [...[0, 1, 2].flatMap((i) => [R[0][i], R[1][i], R[2][i]]), ...t]
+
 // The prop's world rotation and place in its holster for a posed skeleton.
 export function stowedAt(model: Model, plan: Plan): (posed: Posed) => [Mat3, Vec3] {
   const { bone, anchor } = propOf(plan)

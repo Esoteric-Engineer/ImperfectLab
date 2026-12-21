@@ -497,7 +497,7 @@ const GUN_PLAYERS = 4
 // The slots per player, the burst flag, the count, then the entries, as gun.s's header lays them out.
 const GUN_SLOT = 36
 export const GUN_COUNT = 8 + GUN_SLOT * GUN_PLAYERS, GUN_ENTRIES = GUN_COUNT + 4
-// main.dol's entries add the burst after the fields Turlin Engine's gun.bin shares (its .burst file has the rest)
+// main.dol's entries add the burst after the fields they share with gunTableLE's
 export const GUN_ENTRY_SIZE = 0x1b0, GUN_ENTRY_SIZE_LE = 0x120
 export const GUN_PELLETS = 16
 // fn_801A479C's bl fn_8019D5E0, and the first instructions of fn_80097CE8, fn_800CC0BC, fn_8009B04C, fn_800CDF84, fn_8009AEC8 and fn_80086A2C.
@@ -587,20 +587,24 @@ function gunEntries(out: Uint8Array, at: number, guns: GunCharacter[], putF32: (
 
 // Needs zActions first: the gun is drawn while the character's Z slot is live (gun.s calls its stealth_test).
 // body in a new text section where the arena started, which then starts after it.
+// A free text section, or with none free, the last added one grown, when it ends at both the file's end and the arena.
 function textSection(dol: Uint8Array, body: Uint8Array): [Uint8Array, number] {
-  const slot = (() => {
-    for (let i = 2; i < 7; i++) if (!u32be(dol, 0x90 + 4 * i)) return i
-    throw new LabError('main.dol has no free text section')
-  })()
   const size = (body.length + 0x1f) & ~0x1f
   const lo = arenaLo(dol)
   const at = (dol.length + 0x1f) & ~0x1f
+  const slots = [2, 3, 4, 5, 6], length = (i: number) => u32be(dol, 0x90 + 4 * i)
+  const slot = slots.find((i) => !length(i))
+  const grow = slot === undefined ? slots.find((i) => length(i) && u32be(dol, 4 * i) + length(i) === at && u32be(dol, 0x48 + 4 * i) + length(i) === lo) : undefined
+  if (slot === undefined && grow === undefined) throw new LabError('main.dol has no free text section')
   const out = new Uint8Array(at + size)
   out.set(dol)
   out.set(body, at)
-  putU32be(out, 4 * slot, at)
-  putU32be(out, 0x48 + 4 * slot, lo)
-  putU32be(out, 0x90 + 4 * slot, size)
+  if (grow !== undefined) putU32be(out, 0x90 + 4 * grow, length(grow) + size)
+  else {
+    putU32be(out, 4 * slot!, at)
+    putU32be(out, 0x48 + 4 * slot!, lo)
+    putU32be(out, 0x90 + 4 * slot!, size)
+  }
   for (const [lis, addi] of ARENA_REFS) retarget(out, lis, addi, address(out, lis, addi), lo + size)
   return [out, lo]
 }
@@ -621,6 +625,71 @@ export function gun(dol: Uint8Array, guns: GunCharacter[]): Uint8Array {
   const [pick, pickOld] = GUN_PICK_SITE
   const next = concat([fromHex('7e639b78809f0010'), word(branch(pick + 8, lo + GUN_PICK, true)), fromHex('7c601b784800001c'), fromHex('60000000'.repeat(6))])
   put(out, fileOffset(out, pick), fromHex(pickOld), next)
+  return out
+}
+
+// props.s, in a text section of its own like the gun's, then its table.
+const PROPS_CODE =
+  '9421ffb07c0802a690010054be81001083bf00087fdcf378480003c9818b00047d8903a64e80042148000295389dff88480002517d3b4b7941820124813c000088090009895b00407c00504041800110835c0064387dff88480002157c781b783ae00000881b00417c170000' +
+  '408000f056f630323ad600447ed6da143a8000003aa000ff393b0144895b00422c0a000040810034a00900007c00c0004082001c880900027c00b800408200103a8000018aa900034800001039290004394affff4bffffcc88760000546330327c7a1a142c1400004182004c' +
+  '88b6000154a530327cba2a14281500ff418200181c950030388401c47c84da144800007948000038380000107c0903a63925fffc3943fffc84090004940a00044200fff8480000183896001088b6000254a530327cba2a144800004188160000807c00a8540920367c634a14' +
+  '540530327cba2a1438960004480000cd3af700014bffff0cba810010800100547c0803a6382100504e8000207ca92b787c8a23787c6b1b78380000047c0903a6c02a0000c04a0004c06a0008c0090000ec810032c0090010ec82203ac0090020ec83203ac0090004eca10032' +
+  'c0090014eca2283ac0090024eca3283ac0090008ecc10032c0090018ecc2303ac0090028ecc3303a4240001cd08b0000d0ab0004d0cb0008394a000c396b00104bffff94c0090030ec84002ac0090034eca5002ac0090038ecc6002ad08b0000d0ab0004d0cb00084e800020' +
+  'c0240000c0440004c0640008394000007c05542eec810032396a00107c055c2eec82203a396a00207c055c2eec83203a396a00307c055c2eec84002a7c83552e394a00042c0a000c4180ffc84e8000209421fff03d80800a398cb0507d8903a64e8004207d4802a64800015d' +
+  '7d4803a6396b0008380000047c0903a6812b00007c0920004082000c812b00044e800020396b00084200ffe8392000004e8000209421ffd07c0802a690010034bf210014480001157d7f5b783d20805980093c2c813f00007c004800418200e8901f00003bc000002c1e0004' +
+  '408000d857dc18387f9cfa143b2000003b4000003c608055386321103d808043398c49007d8903a64e8004217c1e1800408000983c608055386321107fc4f3783d808043398c17bc7d8903a64e8004217c7d1b783d808043398cff2c7d8903a64e8004217c791b78837f0028' +
+  '3b5f002c2c1b000040810050387d00047f44d3783d808017398c26547d8903a64e8004212c03000041820034387d0004389a00203d808017398c26547d8903a64e8004212c030000418200143b5a03503b7bffff4bffffb03b400000933c0008935c000c3bde00014bffff28' +
+  'bb210014800100347c0803a6382100304e8000207c0802a6429f00057d6802a67c0803a6396b00104e800020'
+export const PROPS_POSE = 0, PROPS_DATA = 0x3f8
+const PROPS_PLAYERS = 4
+export const PROPS_NEXT = 4, PROPS_COUNT = 8 + 8 * PROPS_PLAYERS, PROPS_ENTRIES = PROPS_COUNT + 4
+export const PROPS_ENTRY_SIZE = 0x350, PROPS_MAX = 4, PROPS_LINES = 32, PROPS_GRIPS = 8
+const PROPS_AT = 0x44, PROPS_LINES_AT = 0x144, PROPS_GRIPS_AT = 0x1c4
+
+export interface PropsCharacter {
+  internal: string
+  nodes: number
+  props: { bone: number; hand: number; anchor: number; bind: [number, number, number]; k: number[] }[]
+  lines: { prop: number; motion: number; grip: number | null }[]
+  grips: number[][] // 4x3 row-vector transforms from the hand's skin matrix to the prop's
+}
+
+function propsTable(chars: PropsCharacter[]): Uint8Array {
+  const out = new Uint8Array(PROPS_ENTRIES + PROPS_ENTRY_SIZE * chars.length)
+  putU32be(out, PROPS_COUNT, chars.length)
+  chars.forEach((c, i) => {
+    const o = PROPS_ENTRIES + PROPS_ENTRY_SIZE * i
+    if (c.props.length > PROPS_MAX) throw new LabError(`a character holds at most ${PROPS_MAX} props, not ${c.props.length}`)
+    if (c.lines.length > PROPS_LINES) throw new LabError(`props are held in at most ${PROPS_LINES} states, not ${c.lines.length}`)
+    if (c.grips.length > PROPS_GRIPS) throw new LabError(`props have at most ${PROPS_GRIPS} grips of their own, not ${c.grips.length}`)
+    if ([...c.props.flatMap((p) => p.k), ...c.grips.flat()].length !== 12 * (c.props.length + c.grips.length)) throw new LabError('a prop holster or grip is a 4x3 matrix')
+    entityNames(c.internal).forEach((name, j) => out.set(field(name), o + 0x20 * j))
+    out.set([c.nodes, c.props.length, c.lines.length], o + 0x40)
+    c.props.forEach((p, j) => {
+      const at = o + PROPS_AT + 0x40 * j
+      out.set([p.bone, p.hand, p.anchor], at)
+      p.bind.forEach((v, n) => putF32be(out, at + 4 + 4 * n, v))
+      p.k.forEach((v, n) => putF32be(out, at + 0x10 + 4 * n, v))
+    })
+    c.lines.forEach((l, j) => {
+      const at = o + PROPS_LINES_AT + 4 * j
+      if (l.prop >= c.props.length || (l.grip !== null && l.grip >= c.grips.length)) throw new LabError('a prop line names a prop or grip the character lacks')
+      out.set([l.motion >> 8, l.motion & 0xff, l.prop, l.grip ?? 0xff], at)
+    })
+    c.grips.flat().forEach((v, n) => putF32be(out, o + PROPS_GRIPS_AT + 4 * n, v))
+  })
+  return out
+}
+
+// Chains after the gun's hook, if any.
+export function props(dol: Uint8Array, chars: PropsCharacter[]): Uint8Array {
+  const [out, lo] = textSection(dol, concat([fromHex(PROPS_CODE), propsTable(chars)]))
+  const [pose] = GUN_POSE_SITE
+  const at = fileOffset(out, pose), old = u32be(out, at)
+  if ((old & 0xfc000003) >>> 0 !== 0x48000001) throw new LabError(`main.dol has no pose call at 0x${pose.toString(16)}`)
+  const next = (pose + (((old & 0x3fffffc) << 6) >> 6)) >>> 0
+  putU32be(out, fileOffset(out, lo + PROPS_DATA + PROPS_NEXT), next)
+  put(out, at, word(old), word(branch(pose, lo + PROPS_POSE, true)))
   return out
 }
 
@@ -908,7 +977,7 @@ function shieldTable(chars: ShieldCharacter[]): Uint8Array {
   return table
 }
 
-// Turlin Engine's: u32 count, then the entries
+// Little-endian: u32 count, then the entries
 export function shieldTableLE(chars: ShieldCharacter[]): Uint8Array {
   const table = new Uint8Array(4 + SHIELD_ENTRY_SIZE * chars.length)
   putU32le(table, 0, chars.length)

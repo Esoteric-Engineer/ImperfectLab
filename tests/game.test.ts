@@ -8,12 +8,14 @@ import { EFFECT_FIELDS } from '../src/core/build/effectslots'
 import * as flames from '../src/core/build/flames'
 import * as gun from '../src/core/build/gun'
 import * as holster from '../src/core/build/holster'
+import { impersonationData } from '../src/core/build/impersonate'
 import * as basemoves from '../src/core/build/basemoves'
 import * as moves from '../src/core/build/moves'
 import * as moveexport from '../src/core/build/moveexport'
 import { animGlb, clipList } from '../src/core/build/moveanim'
 import { dolFeatures } from '../src/core/build/features'
 import * as projectiles from '../src/core/build/projectiles'
+import * as props from '../src/core/build/props'
 import * as projectileswap from '../src/core/build/projectileswap'
 import * as reach from '../src/core/build/reach'
 import { buildSecret } from '../src/core/build/secret'
@@ -3096,5 +3098,114 @@ describe.skipIf(!ISO)('projectile removal', () => {
     const kept = armed(true)
     expect(kept.some(([, n]) => (n as number) > 0)).toBe(true)
     expect(kept).toEqual(armed(false))
+  })
+})
+
+describe.skipIf(!ISO)('props', () => {
+  const src = () => gameSource()
+  const held = (base: string, bone: number): imperfect.Character => {
+    const c = tinted(base)
+    c.aura = { ...c.aura, mode: 'base' }
+    c.materials[0].bind = bone
+    c.props = [{ bone, hand: 'right', anchor: 'R.thigh', holster: { position: [0.1, 0, -0.1], rotation: [0, 90, 0] },
+      moves: { SuperAttack1: null, SuperAirThrow: { position: [0, 0.02, 0], rotation: [0, 0, 90] } } }]
+    return c
+  }
+  const target = (dol: Uint8Array, from: number) => (from + ((((u32be(dol, D.fileOffset(dol, from)) << 6) >> 6) & ~3))) >>> 0
+
+  it("numbers motions as main.dol does", () => {
+    const states = D.motionStates(src().dol)
+    expect(['SuperAttack1', 'SuperAttack3', 'SuperAttackStomp', 'SuperRiseAttack', 'SuperJumpAttackDesc', 'SuperWallAttackStart', 'SuperWallAttackLoop', 'DodgeExitSuperAttack', 'SuperAirThrow', 'SuperAirThrowBrute', D.GUN_RELOAD].map((s) => states.get(s)))
+      .toEqual([47, 49, 52, 54, 60, 69, 71, 93, 179, 181, 0x152])
+  })
+
+  it('grows the last text section when gun, damage stages, laser, move hooks and impersonation take all five', () => {
+    const z: D.ZCharacter = { internal: 'Synth', seconds: 0, regen: false, undetected: false, untouchable: false, visible: 1, costume: true, staged: true,
+      damage: [null, null, null, null, null], taken: null, lift: null, run: null, sprint: null, size: null, slow: null, gun: true, impersonate: { moves: true, model: true, stats: true } }
+    let dol = D.moveHooks(D.zActions(src().dol, [z]), [{ internal: 'Synth', drop: 0.85 }], [])
+    dol = D.health(dol, [{ internal: 'Synth', stages: [0.75, 0.25], kept: 2, z: 1 }])
+    const gunned = D.gun(dol, [{ internal: 'Synth', bone: 39, hand: 27, anchor: 3, nodes: 82, automatic: false, energy: 0, bind: [0, 0, 1], k: new Array(12).fill(0), swap: null,
+      upper: 23, fore: 25, arm: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], draw: D.GUN_DRAW, moves: [[], [], []] }])
+    dol = D.laser(gunned, [{ internal: 'Synth', range: 10, damage: 5, size: 1, effects: ['a', 'b'] }])
+    dol = D.impersonate(dol, impersonationData())
+    expect([2, 3, 4, 5, 6].every((i) => u32be(dol, 0x90 + 4 * i))).toBe(true)
+    const lo = D.arenaLo(dol), last = [2, 3, 4, 5, 6].find((i) => u32be(dol, 0x48 + 4 * i) + u32be(dol, 0x90 + 4 * i) === lo)!
+    const one: D.PropsCharacter = { internal: 'Synth', nodes: 66, props: [{ bone: 41, hand: 27, anchor: 3, bind: [0.5, 0, 1.5], k: new Array(12).fill(0.5) }], lines: [{ prop: 0, motion: 52, grip: null }], grips: [] }
+    const out = D.props(dol, [one])
+    expect(equal(out.subarray(0, 0x90 + 4 * last), dol.subarray(0, 0x90 + 4 * last))).toBe(true)
+    for (const i of [2, 3, 4, 5, 6]) expect(equal(out.subarray(u32be(dol, 4 * i), u32be(dol, 4 * i) + u32be(dol, 0x90 + 4 * i)), dol.subarray(u32be(dol, 4 * i), u32be(dol, 4 * i) + u32be(dol, 0x90 + 4 * i)))).toBe(true)
+    const size = u32be(out, 0x90 + 4 * last) - u32be(dol, 0x90 + 4 * last)
+    expect(size).toBeGreaterThan(D.PROPS_DATA)
+    expect(D.arenaLo(out)).toBe(lo + size)
+    expect(target(out, 0x801a4a08)).toBe(lo + D.PROPS_POSE)
+    const table = u32be(out, 4 * last) + u32be(dol, 0x90 + 4 * last) + D.PROPS_DATA
+    expect(u32be(out, table + D.PROPS_NEXT)).toBe(target(gunned, 0x801a4a08))
+    expect(u32be(out, table + D.PROPS_COUNT)).toBe(1)
+  })
+
+  it('leaves out exactly the moves main.dol never numbers', () => {
+    const states = D.motionStates(src().dol)
+    const missing = moves.MOVES.filter((m) => props.heldStates(m.id).some((s) => !states.has(s))).map((m) => m.id)
+    expect(missing.sort()).toEqual([...props.NO_MOTION].sort())
+  })
+
+  it("adds the props' code in a text section of its own, called in place of whatever pose the site called, the gun's too", () => {
+    const one: D.PropsCharacter = { internal: 'Synth', nodes: 66, props: [{ bone: 41, hand: 27, anchor: 3, bind: [0.5, 0, 1.5], k: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1, 0.2, 0.3] }, { bone: 40, hand: 47, anchor: 65, bind: [0, 0, 1], k: new Array(12).fill(0.5) }],
+      lines: [{ prop: 0, motion: 52, grip: null }, { prop: 1, motion: 179, grip: 0 }], grips: [[0, 1, 0, -1, 0, 0, 0, 0, 1, 0.5, 0.25, 2]] }
+    const gunned = D.gun(src().dol, [{ internal: 'Other', bone: 81, hand: 27, anchor: 58, nodes: 82, automatic: false, energy: 0, bind: [0, 0, 1], k: new Array(12).fill(0), swap: null,
+      upper: 23, fore: 25, arm: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], draw: D.GUN_DRAW, moves: [[], [], []] }])
+    for (const [before, next] of [[src().dol, 0x8019d5e0], [gunned, target(gunned, 0x801a4a08)]] as const) {
+      const lo = D.arenaLo(before)
+      const out = D.props(before, [one])
+      const slot = [6, 5, 4, 3, 2].find((i) => u32be(out, 0x48 + 4 * i) === lo)!
+      const at = u32be(out, 4 * slot)
+      expect(target(out, 0x801a4a08)).toBe(lo + D.PROPS_POSE)
+      expect(u32be(out, D.fileOffset(out, 0x801a4a08)) & 1).toBe(1)
+      const table = at + D.PROPS_DATA
+      expect(u32be(out, table + D.PROPS_NEXT)).toBe(next)
+      expect(u32be(out, table + D.PROPS_COUNT)).toBe(1)
+      const e = table + D.PROPS_ENTRIES
+      expect(latin1(out, e, e + 0x40)).toBe('plr_synth' + '\0'.repeat(23) + 'plr_altSynth' + '\0'.repeat(20))
+      expect([...out.subarray(e + 0x40, e + 0x43)]).toEqual([66, 2, 2])
+      expect([...out.subarray(e + 0x44, e + 0x47), ...out.subarray(e + 0x84, e + 0x87)]).toEqual([41, 27, 3, 40, 47, 65])
+      expect([0x48, 0x50, 0x54, 0x78, 0x80].map((o) => f32be(out, e + o))).toEqual([0.5, 1.5, 1, 0.1, 0.3].map(Math.fround))
+      expect([...out.subarray(e + 0x144, e + 0x14c)]).toEqual([0, 52, 0, 0xff, 0, 179, 1, 0])
+      expect([0x1c4, 0x1c8, 0x1cc, 0x1f0].map((o) => f32be(out, e + o))).toEqual([0, 1, 0, 2])
+      const changed = [...out.subarray(0, before.length)].flatMap((b, i) => (b !== before[i] ? [i] : []))
+      const site = D.fileOffset(out, 0x801a4a08)
+      expect(changed.every((i) => i < 0x100 || (i >= site && i < site + 4) || [0x177bc4, 0x177bc8, 0x177bfc, 0x177c00].some((r) => i >= r && i < r + 4))).toBe(true)
+    }
+    expect(() => D.props(src().dol, [{ ...one, lines: [{ prop: 2, motion: 1, grip: null }] }])).toThrow(LabError)
+    expect(() => D.props(src().dol, [{ ...one, lines: Array(33).fill(one.lines[0]) }])).toThrow(/32/)
+  })
+
+  it('holds a prop for the thrower states of its moves on Daredevil, and holsters it on the thigh', () => {
+    const c = held('daredevil', 40)
+    expect(imperfect.problems(c).filter(([k]) => k === 'error')).toEqual([])
+    const r = new Builder(src(), c).build()
+    const e = r.props!
+    expect(e.lines.map((l) => [l.motion, l.grip])).toEqual([[47, null], [179, 0], [180, 0], [181, 0]])
+    const base = new R.BaseCharacter(src(), 'daredevil')
+    const sk = new Skeleton(ngmtool.read(base.bundleFiles()[0])[1][0], base.body)
+    expect(e.props[0]).toMatchObject({ bone: 40, hand: sk.node('R.hand'), anchor: sk.node('R.thigh') })
+    expect(e.nodes).toBe(Math.max(40, sk.node('R.hand')!, sk.node('R.thigh')!) + 1)
+    expect(target(r.dol!, 0x801a4a08)).not.toBe(0x8019d5e0)
+    expect(r.notes.some((n) => n.startsWith('props: game bone 40 in the right hand for 4 motions'))).toBe(true)
+    expect(dolFeatures(c)).toContain('props')
+  })
+
+  it('refuses a bone that is not a prop bone, as on a female skeleton', () => {
+    const c = held('elektra', 30)
+    expect(() => new Builder(src(), c).build()).toThrow(/not a prop bone of Elektra \(its skeleton has none\)/)
+    const d = held('wolverine', 27)
+    expect(() => new Builder(src(), d).build()).toThrow(/pick one of 38, 39, 40, 41, 58, 59/)
+  })
+
+  it('leaves a character without props byte for byte as before', () => {
+    const c = tinted('wolverine')
+    const r = buildBatch(src(), [c])
+    expect(r.propsChars).toEqual([])
+    expect(target(r.dol!, 0x801a4a08)).toBe(0x8019d5e0)
+    expect(props.heldStates('Stand')).toEqual(['Stand'])
   })
 })

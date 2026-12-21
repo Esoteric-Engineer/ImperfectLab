@@ -412,7 +412,29 @@ export class Service {
     }
   }
 
-  holsterPreview(c: imperfect.Character, kind: 'club' | 'gun' | 'swap' | 'grip' = 'club'): { meshes: MeshData[]; bones: BoneLine[] } | string {
+  holsterPreview(c: imperfect.Character, kind: 'club' | 'gun' | 'swap' | 'grip' | 'prop' | 'propgrip' = 'club', index = 0, move = ''): { meshes: MeshData[]; bones: BoneLine[] } | string {
+    if (kind === 'prop' || kind === 'propgrip') {
+      const p = c.props[index]
+      if (!p) return 'the prop is gone'
+      try {
+        const { m, sk, included, tris } = this.fitted(c)
+        const images = materialImages(m, c)
+        const bySlot = new Map(included.map((x, i) => [i, images.get(x.gltfMaterial) ?? null]))
+        let moved = tris
+        c.props.forEach((q, i) => {
+          if (kind === 'propgrip' && i === index) return
+          const anchor = sk.node(q.anchor)
+          if (anchor === undefined) throw new LabError(`the skeleton has no ${q.anchor} bone to holster a prop on`)
+          moved = holsteredTris(moved, sk, q.holster, q.bone, anchor)
+        })
+        const grip = kind === 'propgrip' ? p.moves[move] : null
+        if (grip) moved = grippedTris(moved, grip, p.bone)
+        return { meshes: previewTextures(fittedMeshes(moved, bySlot, c.size)), bones: gameBones(sk, c.size) }
+      } catch (e) {
+        if (!(e instanceof LabError)) throw e
+        return e.message
+      }
+    }
     if (kind === 'grip') {
       const grip = c.baseMoves.grip
       if (!grip) return 'the club is held in Daredevil\'s grip'

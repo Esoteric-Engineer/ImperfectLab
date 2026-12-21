@@ -14,6 +14,7 @@ import { COSTS, type EnergyKey, FALLBACK, RECHARGE, type RechargeKey } from '../
 import { BULLETS as GUN_BULLETS, COOLDOWN as GUN_COOLDOWN, DAMAGE as GUN_DAMAGE, PELLETS as GUN_PELLETS, RELOAD_MAX as GUN_RELOAD_MAX, SPREAD as GUN_SPREAD, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
 import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RANGED, RECOVER, SHOT_STATES, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
 import { type ClipInfo, clipList } from '../build/moveanim'
+import { GRIPS_MAX as PROP_GRIPS_MAX, heldStates, MAX as PROPS_MAX, NO_MOTION, STATES_MAX as PROP_STATES_MAX } from '../build/props'
 import { DISTANCE, JUMP_DISTANCE, JUMPS, type Limb, LIMBS, PULLS } from '../build/reach'
 import { envMap, type Finish, FINISH_STRENGTH } from '../build/shaders'
 import { Z_SECONDS, Z_SIZE, Z_SLOW, Z_VISIBLE } from '../game/dol'
@@ -108,6 +109,15 @@ const GUN_BONES: Record<string, [number, number]> = {
   daredevil: [88, 59], paradox: [81, 81], elektra: [81, 81], storm: [81, 81], aftershock: [89, 89], heatwave: [81, 81], defcon: [97, 97],
   thing: [66, 66], venom: [88, 88], megalith: [90, 90], roekel: [84, 84],
 }
+export interface HeldProp {
+  bone: number
+  hand: GunSide
+  anchor: string // a PROJECTILE_BONES role
+  holster: { position: [number, number, number]; rotation: [number, number, number] }
+  moves: Record<string, { position: [number, number, number]; rotation: [number, number, number] } | null>
+}
+export { PROPS_MAX, PROP_STATES_MAX, PROP_GRIPS_MAX }
+export const defaultHeldProp = (bone: number): HeldProp => ({ bone, hand: 'right', anchor: 'chest', holster: { position: [0, -0.2, 0.05], rotation: [0, 0, 0] }, moves: {} })
 export const gunBone = (base: string, side: GunSide): number => (GUN_BONES[base] ?? [39, 59])[side === 'right' ? 0 : 1]
 // The swap's game bone per base, right and left (gun.ts, swapBone).
 const SWAP_BONES: Record<string, [number, number]> = {
@@ -516,6 +526,7 @@ export interface Character {
   cutscenes: Cutscenes
   sounds: Record<string, SoundSource>
   zButton: ZButton | null
+  props: HeldProp[]
   ui: { select: Partial<Record<Pose, Placement>>; fade: number; strip_scale: number | null; ready_voice: string | null; banner: boolean }
   files: Map<string, Uint8Array>
 }
@@ -592,6 +603,7 @@ export function newCharacter(): Character {
     cutscenes: { audio: {}, effects: {}, animation: {} },
     sounds: {},
     zButton: null,
+    props: [],
     ui: { select: {}, fade: 36, strip_scale: null, ready_voice: null, banner: true },
     files: new Map(),
   }
@@ -669,6 +681,7 @@ export function manifest(c: Character): Json {
     move_anim_files: Object.keys(c.moveAnimFiles).length ? c.moveAnimFiles : undefined,
     cutscenes: hasCutscenes(c.cutscenes) ? { ...c.cutscenes, effects: Object.keys(c.cutscenes.effects).length ? c.cutscenes.effects : undefined, animation: Object.keys(c.cutscenes.animation).length ? c.cutscenes.animation : undefined } : undefined,
     sounds: Object.keys(c.sounds).length ? c.sounds : undefined,
+    props: c.props.length ? c.props : undefined,
     z_button: z && (z.stealth || z.costume || zStats || z.size !== null || z.bullet !== null || z.gun || z.laser || zImpersonate) ? {
       stealth: z.stealth ? { undetected: z.stealth.undetected || undefined, untouchable: z.stealth.untouchable || undefined, visible: z.stealth.visible ?? undefined } : undefined,
       costume: z.costume ?? undefined,
@@ -926,6 +939,7 @@ export function problems(c: Character): Problem[] {
       for (const v of Object.values(c.zButton.costume[costume])) if (zMember(v) && !c.files.has(v)) out.push(['error', `a Z costume texture (${v}) is missing`])
     }
   }
+  out.push(...propProblems(c))
   if (!c.files.get('ui/select_ready.png')) out.push(['warning', "no select-screen portrait: the base's portraits are used"])
   return out
 }
@@ -1051,6 +1065,68 @@ export const soundRef = (s: GunSound) => s.join(':')
 
 const GUN_SOUND = /^(\d{1,5}):(\d{1,10})$/
 
+function readProps(v: unknown): HeldProp[] {
+  const list = typed<unknown[]>(v, 'array', 'props')
+  if (list.length > PROPS_MAX) throw new LabError(`manifest: props holds at most ${PROPS_MAX} props`)
+  return list.map((v0, i) => {
+    const what = `props[${i}]`
+    const p = keys(v0, ['bone', 'hand', 'anchor', 'holster', 'moves'], what)
+    const hand = str(p.hand ?? 'right', `${what}.hand`, 8)!
+    if (!(GUN_SIDES as readonly string[]).includes(hand)) throw new LabError(`manifest: ${what}.hand is one of ${GUN_SIDES.join(', ')}`)
+    const anchor = str(p.anchor, `${what}.anchor`, 20)!
+    if (!PROJECTILE_BONES.includes(anchor)) throw new LabError(`manifest: ${what}.anchor is one of ${PROJECTILE_BONES.join(', ')}`)
+    const place = (d: unknown, at: string) => {
+      const q = keys(d ?? {}, ['position', 'rotation'], at)
+      return { position: three(q.position ?? [0, 0, 0], `${at}.position`, HOLSTER_POSITION), rotation: three(q.rotation ?? [0, 0, 0], `${at}.rotation`, HOLSTER_ROTATION) }
+    }
+    const moves: HeldProp['moves'] = {}
+    for (const [id, g] of Object.entries(typed<Record<string, unknown>>(p.moves ?? {}, 'object', `${what}.moves`))) {
+      if (!MOVE_IDS.has(id)) throw new LabError(`manifest: unknown move ${JSON.stringify(id.slice(0, 40))} in ${what}.moves`)
+      moves[id] = g === null ? null : place(g, `${what}.moves.${id}`)
+    }
+    return { bone: num(p.bone, `${what}.bone`, 0, 255, false, true)!, hand: hand as GunSide, anchor, holster: place(p.holster, `${what}.holster`), moves }
+  })
+}
+
+// Game bones that something other than a prop already uses, and what uses them.
+export function propTakenBones(c: Character): Map<number, string> {
+  const g = gunOf(c), taken = new Map<number, string>()
+  if (g) {
+    taken.set(gunBone(c.base, g.side), 'the gun')
+    if (g.swap) taken.set(swapBone(c.base, g.side), "what swaps into the gun's holster")
+  }
+  if (c.base === 'daredevil') taken.set(CLUB, "Daredevil's club")
+  if (c.baseMoves.grip?.hand === 'left') taken.set(LEFT_CLUB, 'the club in the left hand')
+  return taken
+}
+
+// Checks that need no skeleton; build/props.ts does the rest.
+export function propProblems(c: Character): Problem[] {
+  const out: Problem[] = []
+  if (!c.props.length) return out
+  if (c.props.length > PROPS_MAX) out.push(['error', `at most ${PROPS_MAX} props can be held: remove some on the Moves page`])
+  const taken = propTakenBones(c)
+  let states = 0, grips = 0
+  c.props.forEach((p, i) => {
+    const name = `the prop on game bone ${p.bone}`
+    if (taken.has(p.bone)) out.push(['error', `${name} is ${taken.get(p.bone)}'s bone too: pick another bone on the Moves page`])
+    taken.set(p.bone, `prop ${i + 1}`)
+    if (!c.mapping.has(p.bone) && !c.materials.some((m) => m.include && m.bind === p.bone)) out.push(['error', `nothing is fixed to game bone ${p.bone} to be a prop: fix it to the bone on the Materials page`])
+    const ids = Object.keys(p.moves)
+    if (!ids.length) out.push(['warning', `${name} is never held: pick the moves that hold it on the Moves page`])
+    for (const id of ids) {
+      const held = heldStates(id).length
+      if (!held) out.push(['error', `${MOVE_IDS.get(id)?.label ?? id} is the opponent's, so ${name} can't be held in it: untick it on the Moves page`])
+      else if (NO_MOTION.has(id)) out.push(['error', `${MOVE_IDS.get(id)?.label ?? id} is never played by the game, so ${name} can't be held in it: remove it on the Moves page`])
+      states += held
+      if (p.moves[id]) grips++
+    }
+  })
+  if (states > PROP_STATES_MAX) out.push(['error', `props are held in ${states} motions, more than ${PROP_STATES_MAX}: untick some moves on the Moves page`])
+  if (grips > PROP_GRIPS_MAX) out.push(['error', `props have ${grips} grips of their own, more than ${PROP_GRIPS_MAX}: hold some as modeled on the Moves page`])
+  return out
+}
+
 function readGunSound(v: unknown, what: string): GunSound {
   const ref = str(v, what, 20)!
   const m = GUN_SOUND.exec(ref)
@@ -1142,7 +1218,7 @@ function upgrade(m: Record<string, unknown>): Record<string, unknown> {
 }
 
 export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Character {
-  const m = keys(m0, ['format', 'version', 'game', 'generator', 'character', 'base', 'credits', 'model', 'aura', 'flames', 'trails', 'eyes', 'cloth', 'projectile', 'stats', 'ui', 'base_moves', 'moves', 'move_effects', 'move_lines', 'move_reach', 'move_idle', 'move_anims', 'move_anim_files', 'cutscenes', 'sounds', 'z_button', 'gun', 'files'], 'the manifest')
+  const m = keys(m0, ['format', 'version', 'game', 'generator', 'character', 'base', 'credits', 'model', 'aura', 'flames', 'trails', 'eyes', 'cloth', 'projectile', 'stats', 'ui', 'base_moves', 'moves', 'move_effects', 'move_lines', 'move_reach', 'move_idle', 'move_anims', 'move_anim_files', 'cutscenes', 'sounds', 'z_button', 'props', 'gun', 'files'], 'the manifest')
   if (m.format !== FORMAT) throw new LabError('not a .imperfect file')
   upgrade(m)
   if (m.game !== GAME) throw new LabError(`this file is for ${m.game}, not ${GAME}`)
@@ -1581,6 +1657,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     const gun = readGun(m.gun, 'gun', files, true)
     c.zButton = c.zButton ? { ...c.zButton, gun } : { stealth: null, costume: null, stats: null, size: null, bullet: null, gun, laser: null, impersonate: null, requires: {} }
   }
+  c.props = m.props === undefined || m.props === null ? [] : readProps(m.props)
   c.glb = files.get('model/model.glb') ?? null
   files.delete('model/model.glb')
   c.files = files

@@ -35,6 +35,7 @@ import * as glint from './glint'
 import * as flames from './flames'
 import * as gun from './gun'
 import * as projectiles from './projectiles'
+import * as props from './props'
 import * as projectileswap from './projectileswap'
 import * as shield from './shield'
 import * as holster from './holster'
@@ -71,9 +72,11 @@ export class Result {
   adds = new Map<string, Uint8Array>()
   notes: string[] = []
   gun: D.GunCharacter | null = null
+  props: D.PropsCharacter | null = null
   laser: D.LaserCharacter | null = null
   shield: D.ShieldCharacter | null = null
   guns: D.GunCharacter[] = []
+  propsChars: D.PropsCharacter[] = []
   lasers: D.LaserCharacter[] = []
   shields: D.ShieldCharacter[] = []
 }
@@ -114,6 +117,7 @@ export class Builder {
   gunGeometry: gun.Geometry | null = null
   swapCenter: [number, number, number] | null = null
   gripCenter: [number, number, number] | null = null
+  propCenters: [number, number, number][] = []
   shot: projectileswap.Shot | null = null
   shieldSparkle: string | null = null
   shieldBind: [number, number, number] | null = null
@@ -180,6 +184,7 @@ export class Builder {
     const health = healthCharacters([c])
     if (health.length) this.r.dol = D.health(this.r.dol, health)
     if (this.r.gun) this.r.dol = D.gun(this.r.dol, [this.r.gun])
+    if (this.r.props) this.r.dol = D.props(this.r.dol, [this.r.props])
     if (this.r.laser) this.r.dol = D.laser(this.r.dol, [this.r.laser])
     if (impersonates(c)) this.r.dol = D.impersonate(this.r.dol, impersonationData())
     return this.r
@@ -204,7 +209,27 @@ export class Builder {
     this.r.adds = new Map([...this.uiAdds, ...this.bundleAdds, ...this.r.adds])
     const sh = this.c.baseMoves.shield_throw
     if (sh) this.r.shield = shield.character(this.c.internalName, sh.return, this.shieldSparkle!, shieldBone(this.c), this.shieldBind!, this.c.size)
+    if (this.c.props.length) this.r.props = this.propsEntry()
     return this.r
+  }
+
+  // The props' entry in props.s's table; needs propCenters from the fitted model.
+  propsEntry(): D.PropsCharacter {
+    const c = this.c, base0 = ngmtool.read(this.base.bundleFiles()[0])[1][0]
+    const rigged = gunOf(c) ? gun.rig(base0, this.base.body, gunSide(c), gunSwaps(c)) : base0
+    const sk = new Skeleton(rigged, this.base.body)
+    const plans = c.props.map((p, i) => propPlanOf(p, sk, this.base.label, this.propCenters[i]))
+    plans.forEach((p, i) => {
+      const far = holster.norm(holster.sub(p.center, sk.nodes[p.hand].pos))
+      if (far > props.HAND_REACH) this.note(`warning: the prop on game bone ${p.bone} is ${formatG(Math.round(far * 100) / 100)} m from the ${c.props[i].hand} hand as modeled, so it floats away from the hand while held: model it in the hand that holds it`)
+    })
+    const model = c.size !== 1 ? bundle.scaleModel(rigged, c.size) : rigged
+    const e = props.entry(c.internalName, model, plans.map((p) => props.sized(p, c.size)), D.motionStates(this.src.dol))
+    for (const [i, p] of c.props.entries()) {
+      const n = e.lines.filter((l) => l.prop === i).length
+      this.note(`props: game bone ${p.bone} in the ${p.hand} hand for ${n} motion${n === 1 ? '' : 's'}, otherwise holstered on the ${p.anchor} bone`)
+    }
+    return e
   }
 
   // Elektra's star, used as a single-node base for the shield
@@ -293,6 +318,7 @@ export class Builder {
     const fitted = f.triangles(slots)
     ;[this.propCenter, this.gunGeometry, this.swapCenter] = propShape(c, baseModel, base.body, fitted, sk)
     this.gripCenter = gripCenterOf(c, fitted)
+    this.propCenters = c.props.map((p) => holster.center(fitted.values(), p.bone))
     const tris = gripTris(c, fitted)
     const far = Object.keys(c.moveReach).length ? moves.farLimb(this.src, base, c.moveReach, c.moves) : null
     const imgs = this.materialImages(model)
@@ -955,6 +981,17 @@ export function gripTris(c: Character, tris: Map<number, Tri[]>): Map<number, Tr
   const to = basemoves.LEFT_CLUB
   const moved = (w: [number, number][]): [number, number][] => w.map(([b, x]) => [b === basemoves.CLUB ? to : b, x])
   return new Map([...tris].map(([slot, list]) => [slot, list.map((t) => t.map((v): Tri[number] => [v[0], v[1], v[2], moved(v[3])]) as Tri)]))
+}
+
+export function propPlanOf(p: Character['props'][number], sk: Skeleton, label: string, center: ngbtool.Vec3): props.Plan {
+  if (!props.isPropBone(sk, p.bone)) {
+    const free = props.propBones(sk)
+    throw new LabError(`game bone ${p.bone} is not a prop bone of ${label}${free.length ? `: pick one of ${free.join(', ')}` : ' (its skeleton has none)'}`)
+  }
+  const hand = sk.node(`${p.hand === 'left' ? 'L' : 'R'}.hand`), anchor = sk.node(p.anchor)
+  if (hand === undefined) throw new LabError(`the skeleton has no ${p.hand} hand to hold a prop`)
+  if (anchor === undefined) throw new LabError(`the skeleton has no ${p.anchor} bone to holster a prop on`)
+  return { bone: p.bone, hand, anchor, holster: p.holster, center, moves: p.moves }
 }
 
 export function gunPlanOf(c: Character, baseModel: ngmtool.Model, body: string, center: ngbtool.Vec3 | null, geometry: gun.Geometry | null,

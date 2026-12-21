@@ -86,6 +86,7 @@ Unknown keys are an error. A reader refuses a `version` newer than it knows and 
   "move_anim_files": { "animations/cyclops.glb": { "turn": -90 } },
   "cutscenes": { "finisher": "wolverine", "audio": { "finisher_1": "cutscenes/finisher_1.asf" } },
   "sounds": { "3": {"file": "sounds/sound3.dsp"}, "10": {"game": "spiderman:4"} },
+  "props": [{ "bone": 41, "hand": "right", "anchor": "chest", "holster": { "position": [0.05, -0.2, 0.05], "rotation": [-90, 45, 180] }, "moves": { "SuperAttackStomp": null, "SuperAirThrow": { "position": [0, 0.02, 0], "rotation": [0, 0, 90] } } }],
   "z_button": { "stealth": { "undetected": true, "untouchable": true, "visible": 0.2 }, "costume": { "normal": { "0": "alt" }, "alt": { "0": "textures/mat0_altz.png" } }, "stats": { "attack_damage_3": 40, "damage_taken": 0.5, "lift": "heavy" }, "size": 2, "bullet": 0.5, "gun": { "side": "right", "damage": 10, "energy": 5, "bullets": 3, "automatic": true, "holster": { "place": "back_right", "position": [0.05, -0.2, 0.05], "rotation": [-90, 45, 180] }, "swap": { "position": [0.05, -0.2, 0.05], "rotation": [-90, 45, 0] }, "sound": "116:3" }, "requires": { "energy": { "seconds": 8, "regen": false } } },
   "files": {"model/model.glb": "<sha256>", "ui/select_ready.png": "<sha256>"}
 }
@@ -363,6 +364,14 @@ Optional, left out when Z does nothing (default). Holding Z runs every action gi
   - `stats`: their damage, damage taken, speeds, energy costs and recharge, rage, max health and lifting strength. Not with `stats`.
 - `requires`: optional, left out when empty. What the action needs.
   - `energy`: the action drains energy and can't start with none. `seconds` (1 to 60) is how long a full bar lasts. `regen` (optional, `false` by default) keeps the game's energy regeneration running while active, so the bar lasts longer.
+
+### `props`
+Optional, left out when empty. Up to 4 props, each held in a hand during its moves and holstered on the body otherwise. Only bases with prop bones (the male skeleton's 38-41, 58 and 59) can have props. Each prop:
+- `bone`: integer 0-255, the game bone the prop is fixed to (by `model.mapping` or a material's `bind`). It has to be a prop bone of the base that Daredevil's club, the gun and other props don't use.
+- `hand`: `right` or `left` (default `right`), the hand that holds it.
+- `anchor`: one of `projectile.bone`'s, the bone it is holstered on.
+- `holster`: optional, the `position` and `rotation` of the prop's middle from `anchor`, as `z_button.gun.holster`'s (default zero).
+- `moves`: optional, the moves that hold the prop, by `moves` id. A value is `null` (held as modeled) or `{position, rotation}`, a grip of its own about the prop's middle. A character's props are held in at most 32 motions in all, with at most 8 grips of their own.
 
 ### `gun`
 Only in files from ImperfectLab builds before the gun became a Z action, where R drew it. A reader takes it as `z_button.gun` and ignores its `drawn`; a writer leaves it out.
