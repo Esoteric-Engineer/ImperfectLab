@@ -32,6 +32,7 @@ const CASES: [DolFeature, (c: imperfect.Character) => void][] = [
   ['impersonate_stats', (c) => { c.zButton = z({ impersonate: { moves: false, model: false, stats: true } }) }],
   ['glide', (c) => { c.gameplay = { glide: true } }],
   ['gun_burst', (c) => { c.zButton = z({ gun: { ...imperfect.defaultGun('right'), burst: { pellets: 7, spread: 10, cooldown: 5 } } }) }],
+  ['props', (c) => { c.props = [imperfect.defaultHeldProp(41)] }],
 ]
 
 describe('main.dol features', () => {

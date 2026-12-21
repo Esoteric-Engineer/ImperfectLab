@@ -403,6 +403,66 @@ describe('round trip', () => {
     bad({ pellets: 2, spread: 0, cooldown: 0, reload: { file: 'model/model.glb', clip: 'x' } }, 'gun.burst.reload.file')
   })
 
+  it('saves and loads props, and leaves the key out without them', () => {
+    const c = character()
+    expect(imperfect.manifest(c).props).toBeUndefined()
+    c.base = 'daredevil'
+    c.mapping.set(41, 'mixamorig:Hips')
+    c.props = [{ bone: 41, hand: 'right', anchor: 'chest', holster: { position: [0.05, -0.2, 0.05], rotation: [-90, 45, 180] },
+      moves: { SuperAttackStomp: null, SuperAirThrow: { position: [0, 0.02, 0], rotation: [0, 0, 90] } } }]
+    const d = imperfect.load(imperfect.save(c))
+    expect(d.props).toEqual(c.props)
+    expect(imperfect.save(d)).toEqual(imperfect.save(c))
+    expect(imperfect.propProblems(c)).toEqual([])
+  })
+
+  it('reads props from a file', () => {
+    const files = { 'model/model.glb': makeGlb() }
+    const ok = (props: Json) => imperfect.load(withManifest(files, (m) => { m.props = props })).props
+    expect(ok([{ bone: 40, anchor: 'R.thigh' }])).toEqual([{ bone: 40, hand: 'right', anchor: 'R.thigh', holster: { position: [0, 0, 0], rotation: [0, 0, 0] }, moves: {} }])
+    const bad = (props: Json, text: string) => rejected(withManifest(files, (m) => { m.props = props }), text)
+    bad([{ bone: 40, anchor: 'tail' }], 'props[0].anchor')
+    bad([{ bone: 40, anchor: 'chest', hand: 'both' }], 'props[0].hand')
+    bad([{ bone: 256, anchor: 'chest' }], 'props[0].bone')
+    bad([{ bone: 40, anchor: 'chest', moves: { Dance: null } }], 'unknown move')
+    bad([{ bone: 40, anchor: 'chest', holster: { position: [0, 0, 0.7] } }], 'props[0].holster.position')
+    bad([{ bone: 40, anchor: 'chest', strap: 66 }], 'unknown key')
+    bad(Array(5).fill({ bone: 40, anchor: 'chest' }), 'at most 4')
+  })
+
+  it('checks what the props are fixed to and how often they are held', () => {
+    const c = character()
+    c.base = 'daredevil'
+    const prop = (bone: number, moves: imperfect.HeldProp['moves']): imperfect.HeldProp => ({ ...imperfect.defaultHeldProp(bone), moves })
+    const errors = () => imperfect.propProblems(c).filter(([l]) => l === 'error').map(([, t]) => t).join('\n')
+    c.props = [prop(40, { SuperAttack1: null })]
+    expect(errors()).toContain('nothing is fixed to game bone 40')
+    c.mapping.set(40, 'mixamorig:Hips')
+    expect(errors()).toBe('')
+    c.props = [prop(39, { SuperAttack1: null })]
+    c.mapping.set(39, 'mixamorig:Hips')
+    expect(errors()).toContain("Daredevil's club")
+    expect([...imperfect.propTakenBones(c)]).toEqual([[39, "Daredevil's club"]])
+    c.baseMoves = { grip: imperfect.defaultGrip('left') }
+    expect([...imperfect.propTakenBones(c).keys()]).toEqual([39, 59])
+    c.baseMoves = {}
+    c.props = [prop(40, { SuperAttack1: null }), prop(40, { SuperAttack2: null })]
+    expect(errors()).toContain('prop 1')
+    c.props = [prop(40, { HugeReactFloor2: null, Special1: null })]
+    expect(errors().match(/is never played by the game/g)).toHaveLength(2)
+    c.props = [prop(40, {})]
+    expect(imperfect.propProblems(c)).toEqual([['warning', 'the prop on game bone 40 is never held: pick the moves that hold it on the Moves page']])
+    const all = Object.fromEntries(['SuperAirThrow', 'AirThrow', 'Throw', 'SuperThrow', 'SuperWallAttackStart', 'WallAttackStart', 'SuperAttack1', 'SuperAttack2', 'SuperAttack3', 'Attack1', 'Attack2', 'Attack3', 'Block', 'DodgeForward', 'DodgeBack', 'SuperJumpAttackDesc'].map((id) => [id, null]))
+    c.props = [prop(40, all)]
+    expect(errors()).toContain('more than 32')
+    c.props = [prop(40, Object.fromEntries(['Attack1', 'Attack2', 'Attack3', 'Attack4', 'SuperAttack1', 'SuperAttack2', 'SuperAttack3', 'SuperAttack4', 'AttackFar'].map((id) => [id, { position: [0, 0, 0], rotation: [0, 0, 0] }])))]
+    expect(errors()).toContain('more than 8')
+    c.base = 'wolverine'
+    c.zButton = { stealth: null, costume: null, stats: null, size: null, bullet: null, gun: imperfect.defaultGun('right'), laser: null, impersonate: null, requires: {} }
+    c.props = [prop(39, { SuperAttack1: null })]
+    expect(errors()).toContain('the gun')
+  })
+
   it('saves and loads the range grab', () => {
     const c = character()
     c.base = 'daredevil'

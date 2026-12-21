@@ -4,12 +4,13 @@ import type { Changes } from '../../core/build/moveexport'
 import { addOptions, animatable, animations, CATEGORIES, GLIDE, hasHits, shotAt, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, RECOVER, UNPLAYED, WALL_JUMPS } from '../../core/build/moves'
 import * as basemoves from '../../core/build/basemoves'
 import * as projectileswap from '../../core/build/projectileswap'
+import { holdable, propBones } from '../../core/build/props'
 import { clubTip, giveProjectile, launchable, launchMoves, rangedAdded, shooters, takeShots } from '../projectiles'
 import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
 import { formatG } from '../../core/format'
 import { keys, label } from '../../core/game/roster'
-import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHolster, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, type MoveEffect, NO_SHOTS, type NoThrow, PICKUP_BASES, shieldThrows, type ShieldReturn, STUN_BASES, THROW_REACH, throwReachName, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
+import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, propTakenBones, defaultHolster, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, type MoveEffect, NO_SHOTS, type NoThrow, PICKUP_BASES, shieldThrows, type ShieldReturn, STUN_BASES, THROW_REACH, throwReachName, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
 import type { BoneLine, MeshData } from '../../core/preview'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { MovePreviewDialog } from '../components/MovePreviewDialog'
@@ -108,6 +109,7 @@ export function MovesPage() {
       {mine && <LowEnergyStun cat={cat!} />}
       {mine && PICKUP_BASES.includes(c.base) && <RangeGrab cat={cat!} />}
       {ownMoves && <BaseMoves cat={cat} />}
+      {mine && <Props cat={cat!} />}
       {mine && <Stretching cat={cat!} />}
       <LineColors cat={cat} />
     </div>
@@ -743,7 +745,7 @@ function Stretching({ cat }: { cat: Catalog }) {
   const rows = MOVES.map((m): [Move, reach.Summary | null] => [m, stretchOf(cat, m)]).filter(([m, p]) => p || c.moveReach[m.id])
   if (!rows.length) return null
   return (
-    <OptionCard plain head="Stretching limbs" note="A stretched move sends a limb out and brings it back within the move.">
+    <OptionCard plain head="Stretching Limbs" note="A stretched move sends a limb out and brings it back within the move.">
       <details>
         <summary><b>How each kind of move stretches</b></summary>
         <ul className="note">
@@ -993,8 +995,8 @@ function GripPlace() {
 }
 
 // Where a holster sits from its bone (from), as numbers and in 3D.
-export function HolsterPlace({ h, from, view, kind = 'club', title = 'Holster Location', what = "the prop's middle", onChange }: {
-  h: HolsterPlan; from: string; view: 'back' | 'right' | 'front'; kind?: HolsterKind; title?: string; what?: string; onChange: (h: HolsterPlan) => void
+export function HolsterPlace({ h, from, view, kind = 'club', title = 'Holster Location', what = "the prop's middle", previewArgs, onChange }: {
+  h: HolsterPlan; from: string; view: 'back' | 'right' | 'front'; kind?: HolsterKind; title?: string; what?: string; previewArgs?: unknown[]; onChange: (h: HolsterPlan) => void
 }) {
   const changed = Object.keys(h.drawn ?? {}).length
   const set = (what: 'position' | 'rotation', k: number, v: number) => {
@@ -1023,13 +1025,13 @@ export function HolsterPlace({ h, from, view, kind = 'club', title = 'Holster Lo
             ))}
           </tbody>
         </table>
-        <PlacementView first={view} method="holsterPreview" args={[kind]} what={kind === 'grip' ? 'the grip' : 'the holster'} />
+        <PlacementView first={view} method="holsterPreview" args={previewArgs ?? [kind]} what={kind === 'grip' || kind === 'propgrip' ? 'the grip' : 'the holster'} />
       </div>
     </>
   )
 }
 
-export type HolsterKind = 'club' | 'gun' | 'swap' | 'grip'
+export type HolsterKind = 'club' | 'gun' | 'swap' | 'grip' | 'prop' | 'propgrip'
 
 // The fitted model from a worker preview (holsterPreview, eyesPreview), turnable to three views.
 export function PlacementView({ first, method, args = [], what }: { first: 'back' | 'right' | 'front'; method: string; args?: unknown[]; what: string }) {
@@ -1078,6 +1080,99 @@ export function PlacementView({ first, method, args = [], what }: { first: 'back
           <button key={n} className="small" onClick={() => view.current?.view(n)}>{n[0].toUpperCase() + n.slice(1)}</button>
         ))}
       </div>
+    </div>
+  )
+}
+
+const PROP_PLACE = { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number] }
+
+function setProp(i: number, next: HeldProp | null) {
+  const c = store.character
+  c.props = next ? c.props.map((p, j) => (j === i ? next : p)) : c.props.filter((_, j) => j !== i)
+  store.touch('character')
+}
+
+function addProp(bone: number) {
+  const c = store.character
+  c.props = [...c.props, defaultHeldProp(bone)]
+  store.touch('character')
+}
+
+function Props({ cat }: { cat: Catalog }) {
+  const c = store.character
+  const sk = store.skeleton()
+  const free = sk ? propBones(sk) : []
+  const taken = propTakenBones(c)
+  const unused = free.filter((b) => !taken.has(b) && !c.props.some((p) => p.bone === b))
+  return (
+    <OptionCard plain head="Held Props" note="Assign props for certain moves and holster them the rest of the time. Props move between the two states immediately (no animation).">
+      {!free.length ? <Note>{label(c.base)}'s skeleton has no prop bones to hold props on.</Note> : <>
+        {c.props.map((p, i) => <PropCard key={i} cat={cat} index={i} prop={p} free={free} taken={taken} />)}
+        {c.props.length < PROPS_MAX && <div className="row"><button disabled={!unused.length} onClick={() => addProp(unused[0])}>Add a prop</button>{!unused.length && <span className="muted">every prop bone is taken</span>}</div>}
+      </>}
+    </OptionCard>
+  )
+}
+
+function PropCard({ cat, index, prop, free, taken }: { cat: Catalog; index: number; prop: HeldProp; free: number[]; taken: Map<number, string> }) {
+  const c = store.character
+  const sk = store.skeleton()!
+  const [gripOf, setGripOf] = useState<string | null>(null)
+  const boneName = (b: number) => sk.nodes[b]?.name ?? `bone ${b}`
+  const roleName = (r: string) => (sk.node(r) === undefined ? r : boneName(sk.node(r)!))
+  const set = (more: Partial<HeldProp>) => setProp(index, { ...prop, ...more })
+  const offered = MOVES.filter((m) => holdable(m.id) && !prop.moves[m.id] && prop.moves[m.id] !== null && (animations(cat, c.base, m) || c.moves[m.id]))
+  const picked = Object.keys(prop.moves)
+  const grip = gripOf && prop.moves[gripOf]
+  return (
+    <div className="card">
+      <div className="row">
+        <label>Prop {index + 1}: game bone</label>
+        <select value={prop.bone} onChange={(e) => set({ bone: Number(e.target.value) })}>
+          {free.map((b) => <option key={b} value={b} disabled={b !== prop.bone && (taken.has(b) || c.props.some((q) => q.bone === b))}>{b} {boneName(b)}{taken.has(b) ? ` (${taken.get(b)})` : ''}</option>)}
+        </select>
+        <label>held in the</label>
+        <select value={prop.hand} onChange={(e) => set({ hand: e.target.value as HeldProp['hand'] })}>
+          <option value="right">right hand</option><option value="left">left hand</option>
+        </select>
+        <label>holstered on</label>
+        <select value={prop.anchor} onChange={(e) => set({ anchor: e.target.value })}>
+          {PROJECTILE_BONES.filter((r) => sk.node(r) !== undefined).map((r) => <option key={r} value={r}>{roleName(r)}</option>)}
+        </select>
+        <span className="spacer" />
+        <button onClick={() => setProp(index, null)}>Remove</button>
+      </div>
+      <HolsterPlace h={prop.holster} from={`the ${roleName(prop.anchor).toLowerCase()}`} view="back" kind="prop" previewArgs={['prop', index]} onChange={(next) => set({ holster: { position: next.position, rotation: next.rotation } })} />
+      <h4>Held in the hand for</h4>
+      {picked.length > 0 && (
+        <table className="gameplay grid">
+          <thead><tr><th>Move</th><th>Grip</th><th /></tr></thead>
+          <tbody>{picked.map((id) => (
+            <tr key={id}>
+              <td>{MOVE_IDS.get(id)?.label ?? id}</td>
+              <td><label className="check"><input type="checkbox" checked={prop.moves[id] !== null} onChange={(e) => {
+                set({ moves: { ...prop.moves, [id]: e.target.checked ? { ...PROP_PLACE } : null } })
+                setGripOf(e.target.checked ? id : null)
+              }} /> its own</label>{prop.moves[id] && <button className="small" onClick={() => setGripOf(gripOf === id ? null : id)}>{gripOf === id ? 'Hide' : 'Edit'}</button>}</td>
+              <td><button className="small" onClick={() => {
+                set({ moves: Object.fromEntries(Object.entries(prop.moves).filter(([k]) => k !== id)) })
+                if (gripOf === id) setGripOf(null)
+              }}>Remove</button></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      )}
+      <div className="row">
+        <select value="" onChange={(e) => e.target.value && set({ moves: { ...prop.moves, [e.target.value]: null } })}>
+          <option value="">Add a move...</option>
+          {CATEGORIES.map((cat) => {
+            const list = offered.filter((m) => m.category === cat)
+            return list.length ? <optgroup key={cat} label={cat}>{list.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</optgroup> : null
+          })}
+        </select>
+      </div>
+      {gripOf && grip && <HolsterPlace h={grip} from="where it is modeled in the hand, turning about its middle" view="front" kind="propgrip" title={`Grip for ${MOVE_IDS.get(gripOf)?.label.toLowerCase() ?? gripOf}`} what="the prop"
+        previewArgs={['propgrip', index, gripOf]} onChange={(next) => set({ moves: { ...prop.moves, [gripOf]: { position: next.position, rotation: next.rotation } } })} />}
     </div>
   )
 }
@@ -1219,7 +1314,8 @@ function Gliding({ cat }: { cat: Catalog }) {
       setGlide(cat, v)
       edited()
     }} note={<>
-      {flyer ? `Turns ${label(c.base)}'s flight into a glide` : `Lets ${label(c.base)} glide`}: hold L in the air to glide down at a steady speed, at the same energy cost as flight. A glider can't take off from the ground or gain height.
+      {flyer ? `Turns ${label(c.base)}'s flight into a glide` : `Lets ${label(c.base)} glide`}: hold L in the air to glide down at a steady speed, at the same energy cost as flight.
+      Disables ground takeoff and flying up.
     </>}>
       {gp.glide && (
         <>
@@ -1263,7 +1359,7 @@ function ProjectileMoves({ cat }: { cat: Catalog }) {
       giveProjectile(cat, v)
       store.touch('character')
     }} note={<>
-      {label(c.base)} has no projectile of its own. Ticked, it launches {projectileswap.labelOf(p)} from the moves below; the projectile, its color and where it leaves from are set on the Projectiles page.
+      {label(c.base)} has no projectile of its own. Ticked, it launches {projectileswap.labelOf(p)} from the moves below. Customize the projectile on the Projectiles page.
       {c.base === 'daredevil' && <><br />{clubTip(`${label(c.base)}-specific moves below`)}</>}
     </>}>
       {p.on && (

@@ -382,13 +382,6 @@ export function reachBones(model: Pick<ngmtool.Model, 'nodes'>, arm: holster.Arm
   return [arm.upper, arm.fore, arm.hand].map(under)
 }
 
-// K takes a vertex at bind to where the anchor's skin matrix puts it: R p + anchor + position - R center.
-function holsterK(bind: [Mat3, Vec3][], anchor: number, place: { position: Vec3; rotation: Vec3; center: Vec3 }): number[] {
-  const R = holster.turn(place.rotation)
-  const kt = holster.add(holster.sub(bind[anchor][1], holster.apply(R, place.center)), place.position)
-  return [...[0, 1, 2].flatMap((i) => [R[0][i], R[1][i], R[2][i]]), ...kt]
-}
-
 // The gun's entry in gun.s's table.
 export function entry(internal: string, model: Pick<ngmtool.Model, 'nodes'>, plan: holster.Plan, energy: number, automatic: boolean,
   arm: holster.Arm, swap: Swap | null = null, draw = GUN_DRAW, burst: Burst | null = null): GunCharacter {
@@ -397,8 +390,8 @@ export function entry(internal: string, model: Pick<ngmtool.Model, 'nodes'>, pla
   const moves = reachBones(model, arm, p.bone)
   return {
     internal, bone: p.bone, hand: p.hand!, anchor: p.anchor, nodes: Math.max(p.bone, p.anchor, swap?.bone ?? 0, ...moves.flat()) + 1, automatic, energy,
-    bind: bind[p.bone][1], k: holsterK(bind, p.anchor, plan),
-    swap: swap && { bone: swap.bone, bind: bind[swap.bone][1], k: holsterK(bind, p.anchor, swap) },
+    bind: bind[p.bone][1], k: holster.holsterK(bind, p.anchor, plan),
+    swap: swap && { bone: swap.bone, bind: bind[swap.bone][1], k: holster.holsterK(bind, p.anchor, swap) },
     upper: arm.upper, fore: arm.fore, arm: [arm.upper, arm.fore, arm.hand].map((b) => bind[b][1]), draw, moves,
     burst: burst && { fan: fan(burst.pellets, burst.spread), cooldown: Math.round(burst.cooldown * 1000), reload: burst.reload ? Math.round(burst.reload.seconds * 1000) : 0 },
   }

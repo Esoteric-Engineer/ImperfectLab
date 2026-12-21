@@ -131,6 +131,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   })
 
   r.guns = results.flatMap((x) => (x.gun ? [x.gun] : []))
+  r.propsChars = results.flatMap((x) => (x.props ? [x.props] : []))
   r.lasers = results.flatMap((x) => (x.laser ? [x.laser] : []))
   r.shields = results.flatMap((x) => (x.shield ? [x.shield] : []))
   r.notes = [...notes, ...results.flatMap((x, i) => x.notes.map((n) => `${batch[i].displayName}: ${n}`))]
@@ -159,6 +160,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   const health = healthCharacters(batch)
   if (health.length) r.dol = D.health(r.dol, health)
   if (r.guns.length) r.dol = D.gun(r.dol, r.guns)
+  if (r.propsChars.length) r.dol = D.props(r.dol, r.propsChars)
   if (r.lasers.length) r.dol = D.laser(r.dol, r.lasers)
   if (batch.some(impersonates)) r.dol = D.impersonate(r.dol, impersonationData())
   return r

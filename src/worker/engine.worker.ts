@@ -83,7 +83,7 @@ const handlers: Record<string, (progress: (stage: string, done?: number, total?:
   autoMap: (_p, key: string) => service.autoMap(key),
   preview: (_p, c, needBase: boolean) => service.preview(c, needBase),
   fitCheck: (_p, c) => service.fitCheck(c),
-  holsterPreview: (_p, c, kind) => service.holsterPreview(c, kind),
+  holsterPreview: (_p, c, kind, index, move) => service.holsterPreview(c, kind, index, move),
   materialPreview: (_p, c, alt: boolean) => service.materialPreview(c, alt),
   eyesPreview: (_p, c) => service.eyesPreview(c),
   projectilePreview: (_p, c) => service.projectilePreview(c),
