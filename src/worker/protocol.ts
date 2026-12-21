@@ -1,3 +1,4 @@
+import type { Figures } from '../core/build/budget'
 import type { TintPlan } from '../core/build/effects'
 import type { ClipInfo } from '../core/build/moveanim'
 import type { Limb } from '../core/build/reach'
@@ -40,6 +41,7 @@ export interface BaseDetails {
   health: number
   tint: Record<string, TintPlan>
   setTint: Record<string, Record<string, TintPlan>>
+  effects: Figures
   sizes: Record<string, [number, number]>
 }
 

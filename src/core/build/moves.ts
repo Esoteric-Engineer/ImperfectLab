@@ -449,11 +449,12 @@ function source(src: GameSource, base: R.BaseCharacter, from: string): Source {
 }
 
 const effectKs = (recs: ngbtool.Record[]) => recs.flatMap((r) => r.events.filter(([, t]) => OWN_EFFECTS.has(t)).map(([, , k]) => k))
+const pickedFields = (r: ngbtool.Record) => r.events.filter(([, t]) => t === gun.FLASH_PICK).map(([, , v]) => gun.LAUNCH_FIELD + Math.min(Math.max(v - 1, 0), 3))
 
 interface Donor {
   other: R.BaseCharacter
   motions: Map<string, nmstool.Motion>
-  records: [string, number[]][]
+  records: [string, number[], number[]][]
 }
 
 // Cached per disc and donor; callers must not edit it.
@@ -465,7 +466,7 @@ function donor(src: GameSource, base: R.BaseCharacter, from: string): Donor {
   let d = byKey.get(from)
   if (!d) {
     const s = source(src, base, from)
-    d = { other: s.other, motions: s.motions, records: [...s.bundles.values()].flat().map((r) => [r.name.toLowerCase(), effectKs([r])]) }
+    d = { other: s.other, motions: s.motions, records: [...s.bundles.values()].flat().map((r) => [r.name.toLowerCase(), effectKs([r]), pickedFields(r)]) }
     byKey.set(from, d)
   }
   return d
@@ -474,6 +475,19 @@ function donor(src: GameSource, base: R.BaseCharacter, from: string): Donor {
 // Every k the base's own animations fire.
 export function baseEffects(src: GameSource, base: R.BaseCharacter): number[] {
   return donor(src, base, base.key).records.flatMap(([, ks]) => ks)
+}
+
+// Launch-effect fields (94-97) picked by the base's and swapped moves' animations (event 0x50).
+export function launchPicks(src: GameSource, base: R.BaseCharacter, moves: Record<string, string>): number[] {
+  const out = new Set(donor(src, base, base.key).records.flatMap(([, , fids]) => fids))
+  for (const [id, from] of Object.entries(moves)) {
+    const move = MOVE_IDS.get(id)
+    if (!move) continue
+    const d = donor(src, base, from)
+    const anims = new Set(move.states.filter((st) => !VICTIM.test(st)).flatMap((st) => d.motions.get(st.toLowerCase())?.anim.toLowerCase() ?? []))
+    for (const [name, , fids] of d.records) if (anims.has(name)) fids.forEach((f) => out.add(f))
+  }
+  return [...out].sort((a, b) => a - b)
 }
 
 export interface Moved {
@@ -645,12 +659,12 @@ function gunMoves(src: GameSource, base: R.BaseCharacter, own: nmstool.MotionSet
   }
   const [ground, groundSlots, groundOpts] = taken(gun.DONOR_GROUND)
   const [air, airSlots, airOpts] = taken(gun.DONOR_AIR)
-  const [groundEvents, length] = gun.shotEvents(ground.events, shooter.sound, shooter.bullets, ground.length, true, shooter.automatic)
+  const [groundEvents, length] = gun.shotEvents(ground.events, shooter.sound, shooter.bullets, ground.length, true, shooter.automatic, shooter.flash)
   const shot = gun.armOnly(gun.aim({ ...ground, name: 'Gun_Shot.nad', length, tracks: standRec.tracks.map((t) => fitTrack(t, standRec.length, length)),
     pointers: standRec.pointers, events: groundEvents }, model, prop, g, arm, shooter.automatic), arm)
   const moving = (state: string, name: string) =>
     gun.armOnly(gun.aim({ ...ground, name, length, ...gun.meanPose(loop(state), length), events: groundEvents }, model, prop, g, arm, shooter.automatic), arm)
-  const airShot = gun.aim({ ...air, name: 'Gun_AirShot.nad', events: gun.shotEvents(air.events, shooter.sound, shooter.bullets, air.length)[0] }, model, prop, g, arm)
+  const airShot = gun.aim({ ...air, name: 'Gun_AirShot.nad', events: gun.shotEvents(air.events, shooter.sound, shooter.bullets, air.length, false, false, shooter.flash)[0] }, model, prop, g, arm)
   const put = (rec: ngbtool.Record, slots: string[]) => {
     const named = ownName(rec)
     for (const slot of slots) {
@@ -665,7 +679,7 @@ function gunMoves(src: GameSource, base: R.BaseCharacter, own: nmstool.MotionSet
   own.set({ state: GUN_MOTIONS.walk, anim: put(moving('walk', 'Gun_WalkShot.nad'), groundSlots), opts: [...groundOpts, ...gun.MIXED] })
   own.set({ state: GUN_MOTIONS.air, anim: put(airShot, airSlots), opts: airOpts })
   const n = shooter.bullets, sound = shooter.sound
-  const heard = sound ? `with sound event ${sound.join(':')}` : 'silently'
+  const heard = sound ? `with sound event ${sound.join(':')}${shooter.flash ? ' and a muzzle flash' : ''}` : `silently${shooter.flash ? ', with a muzzle flash' : ''}`
   const b = shooter.burst
   let burst = ''
   const extra: string[] = []

@@ -16,7 +16,7 @@
 # swap bone or 0xff, f32 energy per shot, f32 gun bone's bind position[3], f32 holster K[4][3] (the gun's skin matrix is K
 # times the anchor's), f32 bind positions[3] of the upper arm, forearm and hand, f32 draw progress per ms, u8 bone
 # masks[16] of the upper arm, forearm and hand with what hangs from them (the gun bone left out), char[32] entity name,
-# char[32] alt entity name, f32 swap K[4][3], f32 swap bone's bind position[3], pad[4], u8 pellets (0 no burst), pad[3],
+# char[32] alt entity name, f32 swap K[4][3], f32 swap bone's bind position[3], u8 flash index, pad[3], u8 pellets (0 no burst), pad[3],
 # u32 cooldown ms, u32 reload ms, pad[4], f32 [16][2] each pellet's tan of its turn off the aim and its rise}.
 	.text
 	.globl gun_pose, gun_play, gun_pressed, gun_pick, gun_motion, gun_event, gun_stop, gun_rage, gun_launch, gun_nolock
@@ -41,6 +41,7 @@
 	.set MUZZLE_KIND, 0x15
 	.set ENTRY, 0x1b0
 	.set NAMES, 0xa0
+	.set E_FLASH, 0x11c          # the muzzle flash's launch-effect index (0 none)
 	.set E_PELLETS, 0x120
 	.set E_COOL, 0x124
 	.set E_RELOAD, 0x128
@@ -580,7 +581,7 @@ gun_event:
 	stwu r1, -0x30(r1)
 	mflr r0
 	stw r0, 0x34(r1)
-	stmw r30, 0x28(r1)
+	stmw r29, 0x24(r1)
 	stw r3, 0x8(r1)
 	stw r4, 0xc(r1)
 	stw r5, 0x10(r1)
@@ -595,14 +596,16 @@ gun_event:
 	bl gun_of
 	cmpwi r9, 0
 	beq 5f
+	mr r29, r9
 	mr r3, r30
 	bl motion_raw
 	bl is_ground
 	bne 5f
 	li r0, MAGIC
 	stb r0, 0x409(r31)
-	li r0, 0
+	lbz r0, E_FLASH(r29)
 	stb r0, 0x40a(r31)
+	li r0, 0
 	stw r0, 0x414(r31)
 	li r0, MUZZLE
 	stb r0, 0x40b(r31)
@@ -614,7 +617,9 @@ gun_event:
 	li r6, 1
 	li r7, 0
 	call fn_800F0C70
-	lmw r30, 0x28(r1)
+	li r0, 0
+	stb r0, 0x40a(r31)
+	lmw r29, 0x24(r1)
 	lwz r0, 0x34(r1)
 	mtlr r0
 	addi r1, r1, 0x30
@@ -624,7 +629,7 @@ gun_event:
 	lwz r5, 0x10(r1)
 	lwz r6, 0x14(r1)
 	lwz r7, 0x18(r1)
-	lmw r30, 0x28(r1)
+	lmw r29, 0x24(r1)
 	lwz r0, 0x34(r1)
 	mtlr r0
 	addi r1, r1, 0x30

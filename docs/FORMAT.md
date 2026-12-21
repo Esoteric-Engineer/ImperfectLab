@@ -352,6 +352,7 @@ Optional, left out when Z does nothing (default). Holding Z runs every action gi
     - `spread`: 0-45, how far the outermost pellets turn, in degrees either side.
     - `cooldown`: 0-60, seconds from a shot until the gun can shoot again. With a cooldown, only the first bullet of each shot fires.
     - `reload`: optional, left out for no reload. `file` (an `animations/` member, as in `move_anims`) and `clip` (one of its clips, at most 30 s long), played over the upper body after a shot, retargeted like a `move_anims` clip.
+  - `flash`: optional, left out for no muzzle flash. `true` for a warm flash at the muzzle with each shot, or `{color, alt_color}` (`#RRGGBB` each, `alt_color` defaulting to `color`) to tint it per costume. Not on Megalith or Van Roekel bases.
 - `laser`: optional, Laser Beam. Holding Z fires a tinted copy of Iron Man's finisher beam from a bone, level along the character's facing. Not with `gun`. Any base.
   - `color`, `alt_color`: `#RRGGBB` (default `#FF2010`), costume 1's and 2's beam.
   - `bone`: one of `projectile.bone`'s (default `chest`), the bone the beam leaves from.

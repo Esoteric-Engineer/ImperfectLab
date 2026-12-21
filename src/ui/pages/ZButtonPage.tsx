@@ -1,10 +1,11 @@
+import * as flash from '../../core/build/flash'
 import * as gun from '../../core/build/gun'
 import { soundChoices } from '../../core/build/moves'
 import { formatG } from '../../core/format'
 import { LASER_TICK_SECONDS, Z_SECONDS, Z_SIZE, Z_SLOW, Z_VISIBLE, type ZAction } from '../../core/game/dol'
 import { label } from '../../core/game/roster'
 import { encodePng } from '../../core/image/png'
-import { animFiles, defaultGun, defaultLaser, type GunBurst, GAMEPLAY as RANGES, type Impersonate, IMPERSONATE_PARTS, LASER_DAMAGE, LASER_POSITION, LASER_RANGE, laserDefault, GUN_BULLETS, GUN_DAMAGE, GUN_ENERGY, GUN_PLACES, GUN_SIDES, gunBone, gunHolster, type GunPlace, type GunSide, LIFT, mirrorPlace, swapBone, soundRef, type ZButton, type ZCostume, Z_COSTUMES, type ZStats, zTexture } from '../../core/package/imperfect'
+import { animFiles, defaultGun, defaultLaser, type GunBurst, type GunFlash, GAMEPLAY as RANGES, type Impersonate, IMPERSONATE_PARTS, LASER_DAMAGE, LASER_POSITION, LASER_RANGE, laserDefault, GUN_BULLETS, GUN_DAMAGE, GUN_ENERGY, GUN_PLACES, GUN_SIDES, gunBone, gunHolster, type GunPlace, type GunSide, LIFT, mirrorPlace, swapBone, soundRef, type ZButton, type ZCostume, Z_COSTUMES, type ZStats, zTexture } from '../../core/package/imperfect'
 import { decodePicture, pickFile } from '../../io/files'
 import { BoneSelect, PositionTable } from '../components/bones'
 import { ColorButton, Note, NumberInput, ToggleCard } from '../components/common'
@@ -51,6 +52,7 @@ export function ZButtonPage() {
   const setAction = (action: ZAction, on: boolean) => {
     if (action === 'gun' && !on && z?.gun) unbindGun(z.gun.side)
     const next: ZButton = { ...(z ?? { stealth: null, costume: null, stats: null, size: null, bullet: null, gun: null, laser: null, impersonate: null, requires: {} }), ...(on ? fresh(action) : { [action]: null }) }
+    if (on && next.gun && gun.FLASH_FULL.has(c.base)) delete next.gun.flash
     c.zButton = next.stealth || next.costume || next.stats || next.size !== null || next.bullet !== null || next.gun || next.laser || next.impersonate ? next : null
     edited()
   }
@@ -347,6 +349,29 @@ function unbindGun(side: GunSide, swapOnly = false) {
 
 const PLACE_LABELS: Record<GunPlace, string> = { hip_right: 'Right hip', hip_left: 'Left hip', back_left: 'Back, over the left shoulder', back_right: 'Back, over the right shoulder' }
 
+const FLASH_TINT = '#FFD060'
+
+function FlashSetting({ flash: f, full, base, onChange }: { flash: GunFlash | undefined; full: boolean; base: string; onChange: (f: GunFlash | undefined) => void }) {
+  const tint = f && f !== true ? f : null
+  return (
+    <>
+      <label className="check"><input type="checkbox" checked={Boolean(f)} disabled={full && !f} onChange={(e) => onChange(e.target.checked ? true : undefined)} /> A flash at the muzzle with each shot</label>
+      {full && <><br /><span className="muted">{base}'s own shots use all four launch-effect slots, so there's none left for a muzzle flash{f ? ': untick it' : ''}.</span></>}
+      {f && !full && <>
+        <br /><label className="check"><input type="checkbox" checked={Boolean(tint)} onChange={(e) => onChange(e.target.checked ? { color: FLASH_TINT, alt_color: FLASH_TINT } : true)} /> Change flash color</label>
+        {tint && <div className="form">
+          <label>Costume 1 color</label>
+          <ColorButton color={tint.color} onChange={(v) => onChange({ ...tint, color: v })} />
+          <label>Costume 2 color</label>
+          <ColorButton color={tint.alt_color} onChange={(v) => onChange({ ...tint, alt_color: v })} />
+        </div>}
+        {tint && tint.color.toUpperCase() !== tint.alt_color.toUpperCase() && flash.copyBytes() > 0 &&
+          <span className="muted">A different Costume 2 color adds a second copy of the flash: about {flash.copyBytes().toLocaleString('en-US')} bytes more effect memory.</span>}
+      </>}
+    </>
+  )
+}
+
 function BurstRows() {
   const c = store.character
   const b = c.zButton!.gun!.burst
@@ -409,6 +434,7 @@ function Gun() {
   const set = (next: Partial<typeof g>) => {
     z.gun = { ...g, ...next }
     if (!z.gun.swap) delete z.gun.swap
+    if (!z.gun.flash) delete z.gun.flash
     edited()
   }
   const mirror = (p: typeof g.holster.position, r: typeof g.holster.rotation) => ({ position: [-p[0], p[1], p[2]] as typeof p, rotation: [r[0], -r[1], -r[2]] as typeof r })
@@ -506,6 +532,10 @@ function Gun() {
           <tr>
             <td>Machine gun</td>
             <td><label className="check"><input type="checkbox" checked={g.automatic} onChange={(e) => set({ automatic: e.target.checked })} /> Keep shooting while attack is held</label></td>
+          </tr>
+          <tr>
+            <td>Muzzle flash</td>
+            <td><FlashSetting flash={g.flash} full={gun.FLASH_FULL.has(c.base)} base={label(c.base)} onChange={(flash) => set({ flash })} /></td>
           </tr>
           <BurstRows />
         </tbody>

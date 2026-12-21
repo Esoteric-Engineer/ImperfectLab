@@ -1,8 +1,8 @@
 import { Fragment, useState } from 'react'
+import * as budget from '../../core/build/budget'
 import * as cloth from '../../core/build/cloth'
 import * as effects from '../../core/build/effects'
 import * as effectsets from '../../core/build/effectsets'
-import * as projectileswap from '../../core/build/projectileswap'
 import * as trails from '../../core/build/trails'
 import { auraSet, CLOTH_COLUMNS, CLOTH_DRAG, CLOTH_FLOATS, CLOTH_GRAVITY, CLOTH_LENGTH, CLOTH_MASS, CLOTH_MAX_PIECES, CLOTH_MAX_POINTS, CLOTH_POSITION, CLOTH_PRESETS, CLOTH_RADIUS, CLOTH_ROWS, CLOTH_TURBULENCE, CLOTH_WIDTH,
   clothPanels, clothPreset, type ClothPiece, type ClothPoint, type ClothPreset, clothUpload, copyCharacter, EYE_POSITION, EYE_SIZE, EYE_X, EYE_YZ, FLAME_SIZE, GLINT_BASES, GLINT_HANDS, GLINT_POSITION, glintDefault, type GlintHand, type GlintSpot, gunBone, gunOf, swapBone, textureNamed, TRAIL_LENGTH } from '../../core/package/imperfect'
@@ -80,12 +80,11 @@ export function AuraPage() {
   const flameMode = f.body ? 'body' : f.parts.length ? 'parts' : 'none'
   const t = c.trails
   const e = c.eyes
-  const extraBytes = trails.cost(f, t, e, cloth.sized(c))
   const fireBytes = trails.cost(f, { ...t, parts: [] })
   const trailBytes = trails.cost(f, t) - fireBytes
   const eyeBytes = trails.cost(f, t, e) - fireBytes - trailBytes
   const extras = trails.label(f, t, e, c.cloth)
-  const shareBytes = extraBytes + projectileswap.bytes(c.projectile)
+  const shareBytes = budget.sharedBytes(c, budget.fromFigures(details?.effects))
   const plans = (set ? details?.setTint?.[set.key] : details?.tint) ?? {}
   const hide = effects.hidden(c.aura.color, c.aura.alt_color)
   const tooBig = (level: string) => effects.tintLevel(plans, level, shareBytes, hide) !== level

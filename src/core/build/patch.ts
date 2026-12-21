@@ -33,6 +33,8 @@ import * as cloth from './cloth'
 import * as eyes from './eyes'
 import * as glint from './glint'
 import * as flames from './flames'
+import * as budget from './budget'
+import * as flash from './flash'
 import * as gun from './gun'
 import * as projectiles from './projectiles'
 import * as props from './props'
@@ -485,10 +487,8 @@ export class Builder {
     return (this.namer ??= templates.namer(this.base.t, this.c.internalName))
   }
 
-  // The effect cache the laser beam takes, for the tint's budget.
-  laserBytes(): number {
-    const beam = laserOf(this.c)
-    return beam ? laser.bytes(() => this.nfx(), beam) : 0
+  sharedBytes(): number {
+    return budget.sharedBytes(this.c, budget.measure(() => this.nfx()))
   }
 
   private clothTextures(alt: boolean, has: (texture: string) => boolean, extra: [string, gxtex.TplImage][], template: gxtex.TplImage): [string, gxtex.TplImage][] {
@@ -547,6 +547,12 @@ export class Builder {
       extra.push(bullet)
       power = new Map([...(power ?? []), [gun.FIELD, Array(tuning.SLOTS).fill(bullet.name)]])
       this.note(`gun: each bullet launches ${bullet.name} (Elektra's sai without its model) from tuning field ${gun.FIELD}, hitting for ${g.damage}`)
+      if (g.flash) {
+        const fid = this.gunFlashField()!
+        const names = flash.values(fx, c.internalName, g.flash, tuning.SLOTS)
+        power = new Map([...(power ?? []), [fid, names]])
+        this.note(`gun: muzzle flash ${[...new Set(names)].join(' and ')} in tuning field ${fid}, started by each shot at the muzzle`)
+      }
     }
     if (shoots) {
       const shot = projectileswap.build(this.src, this.base, fx, c.projectile, c.internalName, this.templateName())
@@ -607,7 +613,7 @@ export class Builder {
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)
     let level: string | null = null
     if (c.aura.mode === 'tint') {
-      const more = trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile) + this.laserBytes()
+      const more = this.sharedBytes()
       level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, this.base, set, this.nfx()), 'all', more, hide, this.target.tintLimit) : c.aura.tint)
       if (this.tint === null && level !== c.aura.tint) this.note(`aura tint: ${set.label} full tint needs more memory than a match can spare; ${effects.fallback(level, set, this.base.label)}`)
     }
@@ -644,7 +650,7 @@ export class Builder {
     const c = this.c, base = this.base
     const tun = new tuning.Tuning(this.src, base)
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)
-    const level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, base, null, this.nfx()), 'all', trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile) + this.laserBytes(), hide, this.target.tintLimit) : c.aura.tint)
+    const level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, base, null, this.nfx()), 'all', this.sharedBytes(), hide, this.target.tintLimit) : c.aura.tint)
     if (this.tint === null && level !== c.aura.tint) this.note(`aura tint: ${base.label}'s full tint needs more memory than a match can spare; its idle and power-up effects are tinted`)
     const [rootsN, rootsA] = effects.roots(fx, tun, base, level)
     if (!rootsN.length && !rootsA.length) throw new LabError(`${base.label} has no effects to tint; use the Base or Swap aura`)
@@ -746,9 +752,18 @@ export class Builder {
     return gripPropOf(this.c, ngmtool.read(this.base.bundleFiles()[0])[1][0], this.base.body, this.gripCenter)
   }
 
+  gunFlashField(): number | null {
+    if (!gunOf(this.c)?.flash) return null
+    const fid = flash.field(new tuning.Tuning(this.src, this.base), tuning.SLOTS, moves.launchPicks(this.src, this.base, this.c.moves))
+    if (fid === null) throw new LabError(`${Object.keys(this.c.moves).length ? `${this.base.label} and its swapped moves use` : `${this.base.label} uses`} all four launch-effect slots for their own shots, so the gun can't have a muzzle flash`)
+    return fid
+  }
+
   // The gun's plan, once the model has given the gun's middle and shape.
   gunPlan(): gun.Plan | null {
-    const plan = gunPlanOf(this.c, ngmtool.read(this.base.bundleFiles()[0])[1][0], this.base.body, this.propCenter, this.gunGeometry, this.swapCenter)
+    const found = gunPlanOf(this.c, ngmtool.read(this.base.bundleFiles()[0])[1][0], this.base.body, this.propCenter, this.gunGeometry, this.swapCenter)
+    const fid = found && this.gunFlashField()
+    const plan = found && fid !== null ? { ...found, flash: flash.index(fid) } : found
     const r = gunOf(this.c)?.burst?.reload
     if (!plan?.burst || !r) return plan
     const c = this.c, data = c.files.get(r.file)
@@ -765,7 +780,7 @@ export class Builder {
     const model = this.c.size !== 1 ? bundle.scaleModel(rigged, this.c.size) : rigged
     const arm = holster.armOf(new Skeleton(rigged, this.base.body), gunSide(this.c))
     const swap = plan.swap && { ...holster.sized(plan.swap, this.c.size), bone: plan.swap.bone }
-    return gun.entry(this.c.internalName, model, holster.sized(plan.holster, this.c.size), g.energy, g.automatic, arm, swap, undefined, plan.burst)
+    return gun.entry(this.c.internalName, model, holster.sized(plan.holster, this.c.size), g.energy, g.automatic, arm, swap, undefined, plan.burst, plan.flash)
   }
 
   // The character's own motion set, when a move changes an animation.

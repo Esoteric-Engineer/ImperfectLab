@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import * as budget from '../src/core/build/budget'
 import { Effects } from '../src/core/build/effects'
+import * as flash from '../src/core/build/flash'
 import * as gun from '../src/core/build/gun'
-import { GUN_PICK_VALUE } from '../src/core/game/dol'
+import { GUN_ENTRY_SIZE_LE, GUN_PICK_VALUE, gunTableLE, type GunCharacter } from '../src/core/game/dol'
 import * as holster from '../src/core/build/holster'
 import * as nfxtool from '../src/core/mnroi/nfxtool'
 import * as ngbtool from '../src/core/mnroi/ngbtool'
 import * as ngmtool from '../src/core/mnroi/ngmtool'
 import type { Tri } from '../src/core/model/fit'
+import * as imperfect from '../src/core/package/imperfect'
 
 type V3 = [number, number, number]
 
@@ -132,6 +135,50 @@ describe('gun', () => {
     expect(() => gun.shotEvents([[1, 0x04, 0, 0]], null, 2, 30)).toThrow(/no shot/)
   })
 
+  it("picks the muzzle flash's launch effect in every shot when there is one, and leaves the events alone otherwise", () => {
+    const events: ngbtool.Event[] = [[0, 0x50, 3, 0], [1, 0x4e, 3, 0], [6, 0x04, 0, 1]]
+    const plain = gun.shotEvents(events, null, 1, 30)[0]
+    expect(plain.filter(([, t]) => t === gun.FLASH_PICK)).toEqual([[0, 0x50, 3, 0]])
+    const lit = gun.shotEvents(events, null, 1, 30, false, false, 1)[0]
+    expect(lit.filter(([, t]) => t === gun.FLASH_PICK)).toEqual([[1, 0x50, 2, 0]])
+    expect(lit.filter(([, t]) => t !== gun.FLASH_PICK)).toEqual(plain.filter(([, t]) => t !== gun.FLASH_PICK))
+  })
+
+  it("puts the muzzle flash in the first launch-effect field the base leaves empty, with a second copy only for a different alt tint", () => {
+    const tun = (filled: Record<number, string[]>) => ({ value: (fid: number, slot = 0) => filled[fid]?.[slot] ?? '' })
+    expect(flash.field(tun({ 94: Array(6).fill('ironManSupMuz') }), 6, [])).toBe(95)
+    expect(flash.field(tun({ 95: ['', '', '', '', '', 'alt'] }), 6, [])).toBe(96)
+    expect(flash.field(tun({}), 6, [94, 95])).toBe(96)
+    expect(flash.field(tun({ 95: ['a'], 96: ['b'] }), 6, [97])).toBeNull()
+    expect(flash.field(tun({ 95: ['a'], 96: ['b'], 97: ['c'] }), 6, [])).toBeNull()
+    expect(flash.index(95)).toBe(1)
+    const fx = new Effects(new Uint8Array())
+    const warm = flash.values(fx, 'Punisher', true, 6)
+    expect(new Set(warm).size).toBe(1)
+    const by = new Map(nfxtool.blocks(nfxtool.readNfx(fx.build())).map((b) => [b.name, b]))
+    const parts = by.get(warm[0])!.lines.filter((l) => l.startsWith('effectname ')).map((l) => by.get(l.split(' ')[1])!)
+    expect(parts.map((b) => b.lines[0].split(' ')[0])).toEqual(['partsys', 'partsys'])
+    expect(parts.map((b) => b.lines.find((l) => l.startsWith('material '))!)).toEqual(['material GE_PAR_lensFlare_01_BW', 'material GE_PAR_starburst_01_BW'])
+    const same = flash.values(fx, 'Punisher', { color: '#FF8000', alt_color: '#ff8000' }, 6)
+    expect(new Set(same).size).toBe(1)
+    expect(same[0]).not.toBe(warm[0])
+    const two = flash.values(fx, 'Punisher', { color: '#FF8000', alt_color: '#00A0FF' }, 6)
+    expect(two.slice(0, 5)).toEqual(Array(5).fill(same[0]))
+    expect(two[5]).not.toBe(same[0])
+    expect(flash.copyBytes()).toBeGreaterThan(0)
+  })
+
+  it("writes the flash's launch-effect index into each gun entry's spare byte, 0 without one", () => {
+    const plain: GunCharacter = { internal: 'Synth', bone: 81, hand: 27, anchor: 58, nodes: 82, automatic: false, energy: 0, bind: [0, 0, 1], k: new Array(12).fill(0), swap: null,
+      upper: 23, fore: 25, arm: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], draw: 0.3, moves: [[], [], []] }
+    const without = gunTableLE([plain, plain])
+    const lit = gunTableLE([plain, { ...plain, flash: 2 }])
+    expect([without[4 + 0x11c], without[4 + GUN_ENTRY_SIZE_LE + 0x11c]]).toEqual([0, 0])
+    expect([...lit].flatMap((b, i) => (b !== without[i] ? [[i, b]] : []))).toEqual([[4 + GUN_ENTRY_SIZE_LE + 0x11c, 2]])
+    expect(gunTableLE([{ ...plain, flash: 0 }])).toEqual(gunTableLE([plain]))
+    expect(() => gunTableLE([{ ...plain, flash: 4 }])).toThrow(/0 to 3/)
+  })
+
   it('puts the muzzle attachment on the gun bone where the muzzle is', () => {
     const g = gun.geometry([pistol()], 39, HAND)
     const [node, kind, index, mat] = gun.muzzleAttachment(39, MODEL, g)
@@ -247,5 +294,17 @@ describe('gun', () => {
     const out = gun.upperBody(rec, { nodes: n }, 2)
     expect(out.tracks.map(([b]) => b)).toEqual([2, 3, 23, 27, 39])
     expect(out.pointers.length).toBe(5)
+  })
+
+  it("counts the laser and the gun's effects in the tint's budget, from exact measures or from a disc's figures", () => {
+    const c = imperfect.newCharacter()
+    const m: budget.Measure = { laser: () => 1000, gun: (f) => (f ? 300 : 200) }
+    const plain = budget.sharedBytes(c, m)
+    c.zButton = { stealth: null, costume: null, stats: null, size: null, bullet: null, laser: imperfect.defaultLaser(), impersonate: null, requires: {}, gun: imperfect.defaultGun('right') }
+    expect(budget.sharedBytes(c, m) - plain).toBe(1300)
+    const fig = budget.fromFigures({ laser: [10, 20], gun: [1, 2, 3] })
+    expect([fig.laser(imperfect.defaultLaser()), fig.laser({ ...imperfect.defaultLaser(), alt_color: '#00FF00' })]).toEqual([10, 20])
+    expect([fig.gun(undefined), fig.gun(true), fig.gun({ color: '#FF0000', alt_color: '#ff0000' }), fig.gun({ color: '#FF0000', alt_color: '#00FF00' })]).toEqual([1, 2, 2, 3])
+    expect(budget.sharedBytes(c, budget.fromFigures(undefined))).toBe(plain)
   })
 })
