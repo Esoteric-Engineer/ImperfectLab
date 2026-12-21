@@ -301,7 +301,7 @@ describe('round trip', () => {
     d.base = 'daredevil'
     expect(errors(d)).toContain('bone 88')
     const m = imperfect.manifest(c) as Record<string, Record<string, Json>>
-    expect(m.z_button.gun).toEqual({ side: 'left', damage: 25, energy: 12.5, bullets: 3, automatic: true, holster: imperfect.gunHolster('left') })
+    expect(m.z_button.gun).toEqual({ side: 'left', damage: 25, energy: 12.5, bullets: 3, automatic: true, holster: imperfect.gunHolster('left'), flash: true })
     expect(m.gun).toBeUndefined()
     c.zButton!.gun = { ...g, sound: [116, 3] }
     expect(imperfect.gunOf(imperfect.load(imperfect.save(c)))).toEqual({ ...g, sound: [116, 3] })
@@ -330,8 +330,10 @@ describe('round trip', () => {
 
   it("reads a gun from a file, and an earlier build's gun as a Z action", () => {
     const glb = makeGlb()
+    // a file without flash has none, though a new gun gets one
+    const unflashed = (side: imperfect.GunSide) => { const g = imperfect.defaultGun(side); delete g.flash; return g }
     const ok = (gun: Json) => imperfect.gunOf(imperfect.load(withManifest({ 'model/model.glb': glb }, (m) => { m.z_button = { gun } })))
-    expect(ok({ side: 'right' })).toEqual(imperfect.defaultGun('right'))
+    expect(ok({ side: 'right' })).toEqual(unflashed('right'))
     expect(ok({ side: 'left', damage: 40, bullets: 10, energy: 0 })).toMatchObject({ damage: 40, bullets: 10, energy: 0 })
     const bad = (gun: Json, text: string) => rejected(withManifest({ 'model/model.glb': glb }, (m) => { m.z_button = { gun } }), text)
     bad({ side: 'middle' }, 'gun.side')
@@ -345,20 +347,48 @@ describe('round trip', () => {
     bad({ holster: { place: 'pocket' } }, 'gun.holster.place')
     bad({ swap: { position: [0, 0, 1] } }, 'gun.swap.position')
     bad({ swap: { at: 'back' } }, 'unknown key')
-    expect(ok({ side: 'left', holster: { position: [-0.1, 0, -0.18], rotation: [0, -90, 0] } })).toEqual(imperfect.defaultGun('left'))
+    expect(ok({ side: 'left', holster: { position: [-0.1, 0, -0.18], rotation: [0, -90, 0] } })).toEqual(unflashed('left'))
     expect(ok({ side: 'left', holster: { place: 'back_right' } })!.holster).toEqual(imperfect.gunHolster('left', 'back_right'))
     expect(ok({ holster: { place: 'back_left', rotation: [0, 0, 10] } })!.holster).toEqual({ ...imperfect.gunHolster('right', 'back_left'), rotation: [0, 0, 10] })
     expect(ok({ holster: { place: 'back_left' }, swap: {} })!.swap).toEqual({ position: [-0.05, -0.2, 0.05], rotation: [-90, 45, 0] })
-    expect(ok({ sound: '20:900' })).toEqual({ ...imperfect.defaultGun('right'), sound: [20, 900] })
+    expect(ok({ sound: '20:900' })).toEqual({ ...unflashed('right'), sound: [20, 900] })
     for (const sound of ['none', 'loud', '116', '116:3:1', '65536:0', '1:4294967296', 116]) bad({ sound }, 'gun.sound')
     const old = imperfect.load(withManifest({ 'model/model.glb': glb }, (m) => {
       m.base = 'wolverine'
       m.gun = { side: 'left', damage: 30, holster: imperfect.gunHolster('left'), drawn: { Run: true } }
       m.z_button = { size: 2 }
     }))
-    expect(old.zButton).toMatchObject({ size: 2, gun: { ...imperfect.defaultGun('left'), damage: 30 } })
-    expect(imperfect.gunOf(imperfect.load(withManifest({ 'model/model.glb': glb }, (m) => { m.gun = { side: 'right' } })))).toEqual(imperfect.defaultGun('right'))
+    expect(old.zButton).toMatchObject({ size: 2, gun: { ...unflashed('left'), damage: 30 } })
+    expect(imperfect.gunOf(imperfect.load(withManifest({ 'model/model.glb': glb }, (m) => { m.gun = { side: 'right' } })))).toEqual(unflashed('right'))
     rejected(withManifest({ 'model/model.glb': glb }, (m) => { m.gun = { side: 'right' }; m.z_button = { gun: { side: 'left' } } }), 'not also gun')
+  })
+
+  it('reads, saves and checks a muzzle flash, plain or tinted, and refuses it on a base with no launch-effect slot left', () => {
+    const glb = makeGlb()
+    const ok = (gun: Json) => imperfect.gunOf(imperfect.load(withManifest({ 'model/model.glb': glb }, (m) => { m.z_button = { gun } })))
+    const bad = (gun: Json, text: string) => rejected(withManifest({ 'model/model.glb': glb }, (m) => { m.z_button = { gun } }), text)
+    expect(imperfect.defaultGun().flash).toBe(true)
+    expect(ok({ side: 'right' })!.flash).toBeUndefined()
+    expect(ok({ flash: true })!.flash).toBe(true)
+    expect(ok({ flash: false })!.flash).toBeUndefined()
+    expect(ok({ flash: { color: '#FF8000', alt_color: '#00A0FF' } })!.flash).toEqual({ color: '#FF8000', alt_color: '#00A0FF' })
+    expect(ok({ flash: { color: '#FF8000' } })!.flash).toEqual({ color: '#FF8000', alt_color: '#FF8000' })
+    bad({ flash: { color: 'orange' } }, 'gun.flash.color')
+    bad({ flash: { color: '#FF8000', alt_color: '#FF800080' } }, 'gun.flash.alt_color')
+    bad({ flash: { color: '#FF8000', size: 2 } }, 'unknown key')
+    bad({ flash: 1 }, 'gun.flash')
+    const c = character()
+    const g: imperfect.Gun = { ...imperfect.defaultGun('left'), flash: { color: '#FF8000', alt_color: '#00A0FF' } }
+    c.zButton = { stealth: null, costume: null, stats: null, size: null, bullet: null, gun: g, laser: null, impersonate: null, requires: {} }
+    c.materials[0].bind = 59
+    expect(imperfect.gunOf(imperfect.load(imperfect.save(c)))).toEqual(g)
+    expect((imperfect.manifest(c) as Record<string, Record<string, Record<string, Json>>>).z_button.gun.flash).toEqual({ color: '#FF8000', alt_color: '#00A0FF' })
+    const errors = (x: imperfect.Character) => imperfect.problems(x).filter(([l]) => l === 'error').map(([, m]) => m).join(' ')
+    expect(errors(c)).toBe('')
+    for (const base of ['megalith', 'roekel']) {
+      c.base = base
+      expect(errors(c)).toContain("can't have a muzzle flash")
+    }
   })
 
   it("saves and loads a burst gun and its reload clip, and checks the clip and the bullets a cooldown drops", () => {

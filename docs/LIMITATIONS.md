@@ -199,7 +199,8 @@ A gun (`z_button.gun`, [`FORMAT.md`](FORMAT.md)).
 - **Only the base's own sounds.** Each shot plays one of the sound events the base's animations play (`sound`), or none. A match loads only each fighter's own sound bank, so other characters' sounds aren't available, and an uploaded sound can't be added: how an event picks its samples from the bank is compiled code that hasn't been decoded. A sample replaced on the **Sounds** page changes every move that plays it, the gun's shot included.
 - **Outside a match** the character's own animations carry the gun in its holster, which adds about 85 KB of keys on Wolverine.
 - **No rage while the gun is out.** From the draw until it is back in the holster, the character gains no rage, from its own hits or from hits it takes; rage still drains as usual. A bullet that lands after the gun is fully holstered still counts.
-- **Storage.** Up to 4 characters can have a gun in one patch. `gun.s` and its table move the start of the arena 0x17e0 bytes later (0x120 more per extra character). The bullet's tuning field needs the character's own tuning file, so it takes a line in the tuning list (above), and the gun 253 bytes of the effect cache.
+- **No muzzle flash on Megalith or Van Roekel.** Their own shots use all four launch-effect slots. On other bases, swapped moves can use up the free ones.
+- **Storage.** Up to 4 characters can have a gun in one patch. `gun.s` and its table move the start of the arena 0x1d40 bytes later (0x1b0 more per extra character). The bullet's tuning field needs the character's own tuning file, so it takes a line in the tuning list (above), and the gun 253 bytes of the effect cache, 325 more with a muzzle flash and about as many again if costume 2's tint differs.
 
 ## Swapped moves
 

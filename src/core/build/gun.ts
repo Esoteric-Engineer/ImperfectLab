@@ -40,6 +40,9 @@ export const SOUND = 0x17
 export type Sound = [number, number]
 export const MUZZLE_KIND = SPAWN_KIND
 export const MUZZLE_INDEX = 3
+export const FLASH_FULL = new Set(['megalith', 'roekel']) // fields 95-97 not available on these bases
+export const FLASH_PICK = 0x50
+export const LAUNCH_FIELD = 94
 const P_MODEL = 0x0a, P_EFFECT1 = 0x28, P_OBJECT_SOUNDID = 0x70, P_DAMAGE = 0x4b
 const RECOIL = 14
 const AIM_OUT = 5
@@ -271,15 +274,15 @@ function withRotation(rec: ngbtool.Record, bone: number, keys: ngbtool.Key[]): n
   return { ...rec, tracks, pointers }
 }
 
-export function shotEvents(events: ngbtool.Event[], sound: Sound | null, bullets: number, length: number, grow = false, held = false): [ngbtool.Event[], number] {
+export function shotEvents(events: ngbtool.Event[], sound: Sound | null, bullets: number, length: number, grow = false, held = false, flash = 0): [ngbtool.Event[], number] {
   const fire = events.find(([, t]) => t === FIRE)
   if (!fire || fire[0] <= 1) throw new LabError("Elektra's throw has no shot to time the gun's from")
-  const drop = new Set([...OWN_EFFECTS, ...HIT_ON, FIRE, SPAWN, PICK])
+  const drop = new Set([...OWN_EFFECTS, ...HIT_ON, FIRE, SPAWN, PICK, ...(flash ? [FLASH_PICK] : [])])
   const kept = events.filter(([, t, p]) => !drop.has(t) && !(t === SOUND && p === THROW_SOUND))
   const spacing = grow || bullets < 2 ? SPACING : Math.max(1, Math.min(SPACING, Math.floor((length - TAIL - fire[0]) / (bullets - 1))))
   const first = held ? HELD_FIRST : fire[0]
   const frames = Array.from({ length: bullets }, (_, i) => first + i * spacing)
-  const out: ngbtool.Event[] = [...kept, [1, PICK, GUN_PICK_VALUE, 0], [1, SPAWN, MUZZLE_INDEX, 0],
+  const out: ngbtool.Event[] = [...kept, [1, PICK, GUN_PICK_VALUE, 0], [1, SPAWN, MUZZLE_INDEX, 0], ...(flash ? [[1, FLASH_PICK, flash + 1, 0] as ngbtool.Event] : []),
     ...frames.flatMap((f): ngbtool.Event[] => [...(sound ? [[f, SOUND, ...sound] as ngbtool.Event] : []), [f, FIRE, fire[2], fire[3]]])]
   const last = frames[frames.length - 1]
   return [out.sort((x, y) => x[0] - y[0]), grow && held ? last + SPACING : grow ? Math.max(length, last + TAIL) : length]
@@ -348,6 +351,7 @@ export interface Plan {
   bullets: number
   automatic: boolean
   burst: Burst | null
+  flash?: number
 }
 
 // Each pellet's [tan of its turn about the vertical, rise]. First is straight, then outwards alternating sides.
@@ -384,7 +388,7 @@ export function reachBones(model: Pick<ngmtool.Model, 'nodes'>, arm: holster.Arm
 
 // The gun's entry in gun.s's table.
 export function entry(internal: string, model: Pick<ngmtool.Model, 'nodes'>, plan: holster.Plan, energy: number, automatic: boolean,
-  arm: holster.Arm, swap: Swap | null = null, draw = GUN_DRAW, burst: Burst | null = null): GunCharacter {
+  arm: holster.Arm, swap: Swap | null = null, draw = GUN_DRAW, burst: Burst | null = null, flash = 0): GunCharacter {
   const p = plan.prop!
   const bind = ngbtool.pose(model, null, 0)
   const moves = reachBones(model, arm, p.bone)
@@ -394,5 +398,6 @@ export function entry(internal: string, model: Pick<ngmtool.Model, 'nodes'>, pla
     swap: swap && { bone: swap.bone, bind: bind[swap.bone][1], k: holster.holsterK(bind, p.anchor, swap) },
     upper: arm.upper, fore: arm.fore, arm: [arm.upper, arm.fore, arm.hand].map((b) => bind[b][1]), draw, moves,
     burst: burst && { fan: fan(burst.pellets, burst.spread), cooldown: Math.round(burst.cooldown * 1000), reload: burst.reload ? Math.round(burst.reload.seconds * 1000) : 0 },
+    ...(flash ? { flash } : {}),
   }
 }

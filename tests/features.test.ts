@@ -32,6 +32,7 @@ const CASES: [DolFeature, (c: imperfect.Character) => void][] = [
   ['impersonate_stats', (c) => { c.zButton = z({ impersonate: { moves: false, model: false, stats: true } }) }],
   ['glide', (c) => { c.gameplay = { glide: true } }],
   ['gun_burst', (c) => { c.zButton = z({ gun: { ...imperfect.defaultGun('right'), burst: { pellets: 7, spread: 10, cooldown: 5 } } }) }],
+  ['gun_flash', (c) => { c.zButton = z({ gun: { ...imperfect.defaultGun('right'), flash: { color: '#FF8000', alt_color: '#FF8000' } } }) }],
   ['props', (c) => { c.props = [imperfect.defaultHeldProp(41)] }],
 ]
 
@@ -46,6 +47,14 @@ describe('main.dol features', () => {
     c.materials = [{ ...imperfect.newMaterial(0, 'skin'), texture: 'skin.png', damage: { normal: ['hue:30', 'prev', 'prev'], alt: ['prev', 'prev', 'prev'] } }]
     set(c)
     expect(dolFeatures(c)).toContain(feature)
+  })
+
+  it('finds no muzzle flash on a gun without one', () => {
+    const c = imperfect.newCharacter()
+    const plain = imperfect.defaultGun('right')
+    delete plain.flash
+    c.zButton = z({ gun: plain })
+    expect(dolFeatures(c)).toEqual(['gun'])
   })
 })
 

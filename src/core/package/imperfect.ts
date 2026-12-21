@@ -11,7 +11,7 @@ import { CLUB, LEFT_CLUB, THROW_MOVES } from '../build/basemoves'
 import { CLUB_MOVES, defaultDrawn } from '../build/holster'
 import { type DamageKey, KEYS as DAMAGE_KEYS } from '../build/damage'
 import { COSTS, type EnergyKey, FALLBACK, RECHARGE, type RechargeKey } from '../build/energy'
-import { BULLETS as GUN_BULLETS, COOLDOWN as GUN_COOLDOWN, DAMAGE as GUN_DAMAGE, PELLETS as GUN_PELLETS, RELOAD_MAX as GUN_RELOAD_MAX, SPREAD as GUN_SPREAD, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
+import { BULLETS as GUN_BULLETS, COOLDOWN as GUN_COOLDOWN, DAMAGE as GUN_DAMAGE, PELLETS as GUN_PELLETS, RELOAD_MAX as GUN_RELOAD_MAX, SPREAD as GUN_SPREAD, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, FLASH_FULL as GUN_FLASH_FULL, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
 import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RANGED, RECOVER, SHOT_STATES, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
 import { type ClipInfo, clipList } from '../build/moveanim'
 import { GRIPS_MAX as PROP_GRIPS_MAX, heldStates, MAX as PROPS_MAX, NO_MOTION, STATES_MAX as PROP_STATES_MAX } from '../build/props'
@@ -134,7 +134,7 @@ export function gunHolster(side: GunSide, place: GunPlace = gunHip(side)): Gun['
   const flip = (place === 'back_left') === (side === 'left') ? 180 : 0
   return { place, position: [place === 'back_right' ? 0.05 : -0.05, -0.2, 0.05], rotation: [-90, 45 * s, flip] }
 }
-export const defaultGun = (side: GunSide = 'right'): Gun => ({ side, damage: DEFAULT_DAMAGE, energy: DEFAULT_ENERGY, bullets: DEFAULT_BULLETS, automatic: false, holster: gunHolster(side) })
+export const defaultGun = (side: GunSide = 'right'): Gun => ({ side, damage: DEFAULT_DAMAGE, energy: DEFAULT_ENERGY, bullets: DEFAULT_BULLETS, automatic: false, holster: gunHolster(side), flash: true })
 export const gunOf = (c: Pick<Character, 'zButton'>): Gun | null => c.zButton?.gun ?? null
 export const POSES = ['rest', 'ready', 'readyalt'] as const
 export const CUTSCENE_KINDS = ['intro', 'victory', 'finisher'] as const
@@ -227,7 +227,10 @@ export interface Gun {
   swap?: { position: [number, number, number]; rotation: [number, number, number] }
   sound?: GunSound
   burst?: GunBurst
+  flash?: GunFlash
 }
+
+export type GunFlash = true | { color: string; alt_color: string }
 
 export interface GunBurst {
   pellets: number
@@ -922,6 +925,7 @@ export function problems(c: Character): Problem[] {
       else if (seconds === undefined) out.push(['error', `the gun's reload plays ${r.clip}, which ${r.file} doesn't have`])
       else if (seconds > GUN_RELOAD_MAX) out.push(['error', `the gun's reload clip lasts ${formatG(Math.round(seconds * 100) / 100)} s, longer than ${GUN_RELOAD_MAX} s: pick a shorter one on the Z-Button Actions page`])
     }
+    if (g.flash && GUN_FLASH_FULL.has(c.base)) out.push(['error', `${BASES[c.base][0]} uses all four launch-effect slots for its own shots, so the gun can't have a muzzle flash: untick it on the Z-Button Actions page`])
     if (g.burst && g.burst.cooldown > 0 && g.bullets > 1) out.push(['warning', `the gun cools down after its first bullet, so only 1 of each shot's ${g.bullets} bullets fires: set Bullets to 1 or Cooldown to 0 on the Z-Button Actions page`])
   }
   if (c.zButton?.gun && c.zButton.laser) out.push(['error', 'the Gun and the Laser Beam both fire with Z: pick one on the Z-Button Actions page'])
@@ -1152,7 +1156,7 @@ function readLaser(v: unknown): Laser {
 }
 
 function readGun(v: unknown, what: string, files: Map<string, Uint8Array>, legacy = false): Gun {
-  const g = keys(v, ['side', 'damage', 'energy', 'bullets', 'automatic', 'holster', 'swap', 'sound', 'burst', ...(legacy ? ['drawn'] : [])], what)
+  const g = keys(v, ['side', 'damage', 'energy', 'bullets', 'automatic', 'holster', 'swap', 'sound', 'burst', 'flash', ...(legacy ? ['drawn'] : [])], what)
   const side = str(g.side ?? 'right', `${what}.side`, 8)! as GunSide
   if (!GUN_SIDES.includes(side)) throw new LabError(`manifest: ${what}.side is right or left`)
   const h0 = keys(g.holster ?? {}, ['place', 'position', 'rotation'], `${what}.holster`)
@@ -1170,7 +1174,14 @@ function readGun(v: unknown, what: string, files: Map<string, Uint8Array>, legac
     ...(sw ? { swap: { position: three(sw.position ?? h.position, `${what}.swap.position`, HOLSTER_POSITION), rotation: three(sw.rotation ?? h.rotation, `${what}.swap.rotation`, HOLSTER_ROTATION) } } : {}),
     ...(g.sound !== undefined && g.sound !== null ? { sound: readGunSound(g.sound, `${what}.sound`) } : {}),
     ...(g.burst !== undefined && g.burst !== null ? { burst: readGunBurst(g.burst, `${what}.burst`, files) } : {}),
+    ...(g.flash !== undefined && g.flash !== null && g.flash !== false ? { flash: readGunFlash(g.flash, `${what}.flash`) } : {}),
   }
+}
+
+function readGunFlash(v: unknown, what: string): GunFlash {
+  if (v === true) return true
+  const f = keys(v, ['color', 'alt_color'], what)
+  return { color: str(f.color, `${what}.color`, 7, LASER_COLOR)!, alt_color: str(f.alt_color ?? f.color, `${what}.alt_color`, 7, LASER_COLOR)! }
 }
 
 function readGunBurst(v: unknown, what: string, files: Map<string, Uint8Array>): GunBurst {

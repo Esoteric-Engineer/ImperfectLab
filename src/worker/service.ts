@@ -4,6 +4,7 @@ import { toHex } from '../core/bytes'
 import { type Batch, buildBatch, checkBatch } from '../core/build/batch'
 import * as cutscenes from '../core/build/cutscenes'
 import { airThrowPlan, Builder, glowRgba, gripCenterOf, gripPropOf, gripTris, gunPlanOf, noShots, onBackPlan, patch, type Progress, propShape, report, type Result, WIRE, write } from '../core/build/patch'
+import * as budget from '../core/build/budget'
 import * as effects from '../core/build/effects'
 import * as effectsets from '../core/build/effectsets'
 import * as eyes from '../core/build/eyes'
@@ -97,6 +98,22 @@ export function modelInfo(m: Model): ModelInfo {
     materials: m.materials.map((x) => ({ name: x.name, image: x.image })),
     triangles: m.triangleCount(),
   }
+}
+
+// The laser's and the gun's effect bytes on this disc.
+const figures = new WeakMap<GameSource, budget.Figures>()
+export function effectFigures(src: GameSource): budget.Figures {
+  let out = figures.get(src)
+  if (!out) {
+    try {
+      out = budget.figures(budget.measure(() => new effects.Effects(src.entry('Misc/game.nfx'))), imperfect.defaultLaser())
+    } catch (e) {
+      if (!(e instanceof LabError)) throw e
+      out = { laser: [0, 0], gun: [0, 0, 0] }
+    }
+    figures.set(src, out)
+  }
+  return out
 }
 
 export class Service {
@@ -302,6 +319,7 @@ export class Service {
       health: R.u32(b.t.prop(b.plr, R.P_MAXHEALTH)) || 100,
       tint,
       setTint,
+      effects: effectFigures(src),
       sizes,
     }
   }

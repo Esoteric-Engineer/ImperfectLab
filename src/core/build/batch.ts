@@ -12,6 +12,8 @@ import { airThrows, auraSet, glides, glintOf, throwReturns, type Character, gunO
 import * as cloth from './cloth'
 import * as effects from './effects'
 import * as effectsets from './effectsets'
+import * as flash from './flash'
+import * as gun from './gun'
 import { impersonationData } from './impersonate'
 import * as moves from './moves'
 import * as laser from './laser'
@@ -51,6 +53,9 @@ export function batchTints(source: GameSource, chars: Batch, target: BuildTarget
   const lines = (fx: effects.Effects) => chars.forEach((c, i) => {
     if (c.projectile.on) projectileswap.build(source, bases[i], fx, c.projectile, `x${i}`, templates.namer(bases[i].t, `x${i}`))
     if (c.zButton?.laser) laser.build(fx, c.zButton.laser, `x${i}`)
+    const g = gunOf(c)
+    if (g) gun.tracer(fx, `x${i}`)
+    if (g?.flash) flash.values(fx, `x${i}`, g.flash, tuning.SLOTS)
     if (c.moveLines.color === null && c.moveLines.alt_color === null) return
     const prefixes: [string, string] = [`x${i}f`, `x${i}a`]
     if (Object.values(c.moveEffects).includes('theirs')) moves.planEffects(source, bases[i], c.moveEffects, fx, c.moveLines, prefixes, [], moves.movedEffects(source, bases[i], c.moves))

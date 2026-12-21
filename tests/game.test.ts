@@ -6,8 +6,12 @@ import * as effectsets from '../src/core/build/effectsets'
 import * as eyes from '../src/core/build/eyes'
 import { EFFECT_FIELDS } from '../src/core/build/effectslots'
 import * as flames from '../src/core/build/flames'
+import * as flash from '../src/core/build/flash'
 import * as gun from '../src/core/build/gun'
 import * as holster from '../src/core/build/holster'
+import * as laser from '../src/core/build/laser'
+import { effectFigures } from '../src/worker/service'
+import * as budget from '../src/core/build/budget'
 import { impersonationData } from '../src/core/build/impersonate'
 import * as basemoves from '../src/core/build/basemoves'
 import * as moves from '../src/core/build/moves'
@@ -21,7 +25,7 @@ import * as reach from '../src/core/build/reach'
 import { buildSecret } from '../src/core/build/secret'
 import * as shaders from '../src/core/build/shaders'
 import * as shield from '../src/core/build/shield'
-import { buildBatch, checkBatch, ordinal } from '../src/core/build/batch'
+import { batchTints, buildBatch, checkBatch, ordinal } from '../src/core/build/batch'
 import { Builder, report, tuningFields } from '../src/core/build/patch'
 import * as templates from '../src/core/build/templates'
 import * as trails from '../src/core/build/trails'
@@ -384,6 +388,9 @@ describe.skipIf(!ISO)('main.dol', () => {
     expect([out[second + 0x120], u32be(out, second + 0x124), u32be(out, second + 0x128)]).toEqual([7, 5000, 3767])
     expect(fan.flatMap((_, i) => [f32be(out, second + 0x130 + 8 * i), f32be(out, second + 0x134 + 8 * i)])).toEqual(fan.flat().map(Math.fround))
     expect(D.gunTableLE([plain, burst]).length).toBe(4 + 2 * D.GUN_ENTRY_SIZE_LE)
+    const lit = D.gun(dol, [plain, { ...burst, flash: 1 }])
+    expect([lit[first + 0x11c], lit[second + 0x11c]]).toEqual([0, 1])
+    expect([...lit].flatMap((b, i) => (b !== out[i] ? [i] : []))).toEqual([second + 0x11c])
     expect(() => D.gun(dol, [{ ...plain, burst: { fan: gun.fan(17, 10), cooldown: 0, reload: 0 } }])).toThrow(/2 to 16/)
   })
 
@@ -2744,6 +2751,75 @@ describe.skipIf(!ISO)('gun', () => {
     const choices = moves.soundChoices(cat, 'wolverine')
     expect(choices.find(([e, v]) => e === 116 && v === 3)![2]).toContain('Super attack 1')
     expect(choices.map(([e, v]) => e * 1e6 + v)).toEqual(choices.map(([e, v]) => e * 1e6 + v).sort((a, b) => a - b))
+  })
+
+  it('leaves launch-effect fields 95-97 free on every base but those listed as full, counting the fields its animations pick', () => {
+    const fieldOf = (b: string) => {
+      const base = new R.BaseCharacter(src(), b)
+      return flash.field(new tuning.Tuning(src(), base), tuning.SLOTS, moves.launchPicks(src(), base, {}))
+    }
+    const full = Object.keys(R.BASES).filter((b) => fieldOf(b) === null)
+    expect(new Set(full)).toEqual(gun.FLASH_FULL)
+    expect(moves.launchPicks(src(), new R.BaseCharacter(src(), 'humantorch'), {})).toContain(95)
+    expect(fieldOf('humantorch')).toBe(96)
+  })
+
+  it("measures the laser's and the gun's effect bytes for the pages as the build does, and counts the guns' effects in a batch's tint budget", () => {
+    const fig = effectFigures(src())
+    const exact = budget.measure(() => new effects.Effects(src().entry('Misc/game.nfx')))
+    expect(Math.abs(fig.laser[0] - laser.bytes(() => new effects.Effects(src().entry('Misc/game.nfx')), { ...imperfect.defaultLaser(), range: 12.5 }))).toBeLessThan(16)
+    expect(fig.laser[1]).toBeGreaterThan(fig.laser[0])
+    expect(fig.gun[0]).toBe(exact.gun(undefined))
+    expect(fig.gun[1] - fig.gun[0]).toBe(325)
+    expect(Math.abs(fig.gun[2] - fig.gun[1] - flash.copyBytes())).toBeLessThan(16)
+    const pair = () => ['humantorch', 'storm'].map((b, i) => ({ ...tinted(b), internalName: `Synth${i}`, aura: { mode: 'tint' as const, tint: 'all', color: '#40A0FF', alt_color: '#50FF50' } }))
+    const plain = pair(), shooting = pair()
+    for (const c of shooting) c.zButton = { stealth: null, costume: null, stats: null, size: null, bullet: null, laser: null, impersonate: null, requires: {}, gun: { ...imperfect.defaultGun('right'), flash: { color: '#FF8000', alt_color: '#00A0FF' } } }
+    expect(batchTints(src(), shooting)[1]).toBeGreaterThan(batchTints(src(), plain)[1])
+  })
+
+  it("keeps the muzzle flash off the launch-effect fields the character's own and swapped moves pick", () => {
+    const torch = armed('humantorch')
+    expect(new Builder(src(), torch).build().gun!.flash).toBe(flash.index(96))
+    const dd = armed('daredevil')
+    dd.moves = { SuperAttackStomp: 'humantorch' }
+    expect(moves.launchPicks(src(), new R.BaseCharacter(src(), 'daredevil'), dd.moves)).toContain(95)
+    const r = new Builder(src(), dd).build()
+    expect(r.gun!.flash).toBe(flash.index(96))
+    expect(tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, 95)).toEqual(Array(tuning.SLOTS).fill(''))
+  })
+
+  it("puts the muzzle flash in the base's first free launch-effect field and has every shot pick it", () => {
+    for (const [base, fid] of [['daredevil', 95], ['ironman', 96]] as const) {
+      const c = armed(base)
+      c.zButton!.gun!.flash = { color: '#FF8000', alt_color: '#00A0FF' }
+      const r = new Builder(src(), c).build()
+      const names = tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, fid) as string[]
+      expect(names.slice(0, 5)).toEqual(Array(5).fill(names[0]))
+      expect(names[5]).not.toBe(names[0])
+      const own = new tuning.Tuning(src(), new R.BaseCharacter(src(), base))
+      for (const other of [94, 95, 96, 97].filter((f) => f !== fid)) {
+        expect(tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, other)).toEqual(Array.from({ length: tuning.SLOTS }, (_, s) => own.value(other, s)))
+      }
+      const by = new Map(nfxtool.blocks(nfxtool.readNfx(r.sets.get('Misc/game.nfx')!)).map((b) => [b.name, b]))
+      for (const name of new Set(names)) expect(by.get(name)!.lines[0]).toBe(`controller ${name}`)
+      const set = motions(r), recs = records(r)
+      for (const state of Object.values(D.GUN_MOTIONS)) {
+        const rec = recs.get(set.get(state)!.anim.toLowerCase())!
+        expect(rec.events.filter(([, t]) => t === gun.FLASH_PICK)).toEqual([[1, gun.FLASH_PICK, flash.index(fid) + 1, 0]])
+      }
+      expect(r.gun!.flash).toBe(flash.index(fid))
+      const slot = [2, 3, 4, 5, 6].find((i) => u32be(r.dol!, 0x90 + 4 * i))!
+      expect(r.dol![u32be(r.dol!, 4 * slot) + D.GUN_DATA + D.GUN_ENTRIES + 0x11c]).toBe(flash.index(fid))
+      expect(r.notes.some((n) => n.includes(`muzzle flash`) && n.includes(`tuning field ${fid}`))).toBe(true)
+    }
+    const c = armed('daredevil')
+    delete c.zButton!.gun!.flash
+    const r = new Builder(src(), c).build()
+    expect(r.gun!.flash).toBeUndefined()
+    const set = motions(r), recs = records(r)
+    for (const state of Object.values(D.GUN_MOTIONS)) expect(recs.get(set.get(state)!.anim.toLowerCase())!.events.some(([, t]) => t === gun.FLASH_PICK)).toBe(false)
+    expect(tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, 95)).toEqual(Array(tuning.SLOTS).fill(''))
   })
 
   it("gives the gun a bone of its own on the hand where the base's prop bone is taken or missing", () => {

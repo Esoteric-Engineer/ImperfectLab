@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react'
-import * as cloth from '../../core/build/cloth'
+import * as budget from '../../core/build/budget'
 import * as effects from '../../core/build/effects'
 import * as effectsets from '../../core/build/effectsets'
-import * as projectileswap from '../../core/build/projectileswap'
 import * as trails from '../../core/build/trails'
 import * as mapping from '../../core/model/mapping'
 import { auraSet, copyCharacter, problems as characterProblems } from '../../core/package/imperfect'
@@ -46,7 +45,7 @@ export function ExportPage() {
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)
     const set = auraSet(c) !== 'base' ? auraSet(c) : null
     const plans = (set ? details?.setTint?.[set] : details?.tint) ?? {}
-    const level = details ? effects.tintLevel(plans, c.aura.tint, trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile), hide) : c.aura.tint
+    const level = details ? effects.tintLevel(plans, c.aura.tint, budget.sharedBytes(c, budget.fromFigures(details?.effects)), hide) : c.aura.tint
     const plan = plans[effects.planKey(level, hide)]
     if (g && c.aura.mode === 'tint' && plan && !plan.roots.length && !plan.alt.length) {
       p.push(['error', `${s.base()?.label} has no effects to tint: choose another aura in the Aura step`])
