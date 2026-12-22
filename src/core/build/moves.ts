@@ -18,6 +18,7 @@ import * as basemoves from './basemoves'
 import * as damage from './damage'
 import * as energy from './energy'
 import * as gun from './gun'
+import * as grenademod from './grenade'
 import * as holster from './holster'
 import { Retarget, type MoveAnims } from './moveanim'
 import { powerArms, type Retimed } from './strikes'
@@ -768,7 +769,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   size = 1, idle: string[] = [], onBack: holster.Plan | null = null, throwDamage = false, shooter: gun.Plan | null = null,
   spawn: number | null = null, anims: MoveAnims | null = null, noShots: NoShots | null = null, noThrow: NoShots | null = null, airThrow: AirThrow | null = null,
   grip: holster.Prop | null = null, shield = false, fxEvents: ((state: string, rec: ngbtool.Record, borrowed: boolean) => ngbtool.Record) | null = null,
-  reworked: Set<string> | null = null, given = false): MotionFiles {
+  reworked: Set<string> | null = null, given = false, grenade: GrenadeMoves | null = null): MotionFiles {
   const set = motionSetOf(base), stem = stemOf(set), name = internal.toLowerCase()
   const own = nmstool.parse(src.entry(`Motions/${set}`))
   const bundles = loadBundles(src, stem)
@@ -1178,6 +1179,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   }
   if (shield) notes.push(shieldMoves(src, own, bundles, displaced))
   if (shooter) notes.push(...gunMoves(src, base, own, bundles, models[0], shooter, size, plainModel))
+  if (grenade) notes.push(...grenadeMoves(src, own, bundles, displaced, grenade))
   // Reworks every played record whose role isn't null, one copy per role and record.
   const rework = (roleOf: (m: nmstool.Motion) => holster.Role | null, make: (role: holster.Role, anim: string, rec: ngbtool.Record) => ngbtool.Record): number => {
     const groups = new Map<string, [holster.Role, string, nmstool.Motion[]]>()
@@ -1305,6 +1307,55 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   }
   if (Object.keys(moves).length || picks.length || idle.length || size !== 1 || carried) notes.push(`${size !== 1 ? 'size' : 'moves'}: animations ${Math.round(after / 1024)} KB (${base.label}'s ${Math.round(before / 1024)} KB)`)
   return { motionSet: motionSetName(internal), files, notes, model: models[0] }
+}
+
+export interface GrenadeMoves {
+  moves: string[]
+  shots: Record<string, number> // seconds
+  quiet: number | null // a launch-effect index that draws nothing
+}
+
+function grenadeMoves(src: GameSource, own: nmstool.MotionSet, bundles: Map<string, ngbtool.Record[]>, displaced: Set<string>, g: GrenadeMoves): string[] {
+  const notes: string[] = []
+  for (const id of g.moves) {
+    const move = MOVE_IDS.get(id)
+    if (!move) throw new LabError(`there is no move ${id}`)
+    const now = resolved(src, own, holds(bundles))
+    const states = move.states.filter((st) => holster.role(st) !== null).flatMap((st) => {
+      const m = now.get(st.toLowerCase())
+      return m ? [m] : []
+    })
+    const recsOf = (anim: string) => SLOTS.flatMap((slot): [string, ngbtool.Record][] => {
+      const rec = bundles.get(slot)?.find((r) => r.name.toLowerCase() === anim.toLowerCase())
+      return rec ? [[slot, rec]] : []
+    })
+    const firing = states.filter((m) => recsOf(m.anim)[0]?.[1].events.some(([, t]) => t === projectiles.FIRE))
+    const throwing = firing.length ? firing : states.slice(0, 1)
+    if (!throwing.length) throw new LabError(`${move.label} has no animation of the character's own to throw the grenade from`)
+    const done = new Map<string, string>()
+    const at: string[] = []
+    for (const m of throwing) {
+      const anim = m.anim.toLowerCase()
+      if (!done.has(anim)) {
+        const found = recsOf(anim)
+        if (!found.length) throw new LabError(`${move.label} (${m.anim}) has no animation to throw the grenade from`)
+        const fps = motionFps(m.opts), shot = g.shots[id]
+        const frame = grenademod.launchFrame(found[0][1], shot === undefined ? null : shot * fps, reach.HIT_ON)
+        const out = found.map(([, rec]) => grenademod.throwRecord(rec, Math.min(frame, rec.length), g.quiet))
+        const named = ownName(out[0])
+        found.forEach(([slot], i) => {
+          const into = bundles.get(slot)!
+          if (!into.some((r) => r.name.toLowerCase() === named.toLowerCase())) into.push({ ...out[i], name: named })
+        })
+        done.set(anim, named)
+        displaced.add(anim)
+        at.push(`${formatG(Math.round((frame / fps) * 100) / 100)} s`)
+      }
+      own.set({ ...m, anim: done.get(anim)! })
+    }
+    notes.push(`grenade: ${move.label} throws it at ${at.join(' and ')}`)
+  }
+  return notes
 }
 
 // Ranged attack records launch the shield and other attacks don't.

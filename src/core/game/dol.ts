@@ -2,7 +2,7 @@
 // More characters (up to 9, the select grid's third row) need records past the 20th, which the tables have no room for: patchMany moves them into a new data section.
 // The roster tables (Game/unlockables.c in the decomp) hold 0x4C-byte records.
 import { sha1 } from '@noble/hashes/legacy.js'
-import { concat, cstring, encodeLatin1, equal, fromHex, i32be, i8, putF32be, putF32le, putU32be, putU32le, toHex, u32be } from '../bytes'
+import { concat, cstring, encodeLatin1, equal, fromHex, i32be, i8, putF32be, putF32le, putU16be, putU32be, putU32le, toHex, u32be } from '../bytes'
 import { LabError } from '../errors'
 
 export const NORMAL_TABLE = 0x4c751c
@@ -626,10 +626,13 @@ export function gun(dol: Uint8Array, guns: GunCharacter[]): Uint8Array {
     put(out, fileOffset(out, GUN_NOLOCK_SITE[0]), fromHex(GUN_NOLOCK_SITE[1]), word(branch(GUN_NOLOCK_SITE[0], lo + GUN_NOLOCK, true)))
   }
   const [pick, pickOld] = GUN_PICK_SITE
-  const next = concat([fromHex('7e639b78809f0010'), word(branch(pick + 8, lo + GUN_PICK, true)), fromHex('7c601b784800001c'), fromHex('60000000'.repeat(6))])
-  put(out, fileOffset(out, pick), fromHex(pickOld), next)
+  put(out, fileOffset(out, pick), fromHex(pickOld), pickCall(pick, lo + GUN_PICK))
   return out
 }
+
+// The pick site's code once it asks fn (r3 = controller, r4 = value) for the pick.
+const pickCall = (pick: number, fn: number) =>
+  concat([fromHex('7e639b78809f0010'), word(branch(pick + 8, fn, true)), fromHex('7c601b784800001c'), fromHex('60000000'.repeat(6))])
 
 // props.s, in a text section of its own like the gun's, then its table.
 const PROPS_CODE =
@@ -693,6 +696,92 @@ export function props(dol: Uint8Array, chars: PropsCharacter[]): Uint8Array {
   const next = (pose + (((old & 0x3fffffc) << 6) >> 6)) >>> 0
   putU32be(out, fileOffset(out, lo + PROPS_DATA + PROPS_NEXT), next)
   put(out, at, word(old), word(branch(pose, lo + PROPS_POSE, true)))
+  return out
+}
+
+// grenade.s, in a text section of its own like the props', then its table.
+const GRENADE_CODE =
+  '9421ffc07c0802a690010044bf01001083bf00087fdcf378480005d5818b00047d8903a64e8004214800048d389dff88480004497d3b4b7941820118835b00042c1a00004182010c813c000088090009895a00617c005040418000f8387dff8848000405' +
+  '7c781b783800000090010008c00100082c18000041820010813d0144812900b0c00900303d20805983293c2cc03b0010d01b0010801b00087c00c0004082000cfc0008404080000c931b0008933b000c801b000c7f20c850393a0068895a00622c0a0000' +
+  '4081002ca00900007c00c00040820014a00900027c190040418000704800001039290004394affff4bffffd4881a0060807c0064540930327c634a14809c00a8540920367c844a1438000000900300009003000490030008900300109003001490030018' +
+  '900300209003002490030028800400009003003080040004900300348004000890030038bb010010800100447c0803a6382100404e8000209421ffd07c0802a690010034bf2100107c7f1b78480004757d7e5b78801f002c740001004082011c801f0290' +
+  '740000404082011083be00bc3b9e00c02c1d000040810100387f02b0389c00403d808017398c26547d8903a64e8004212c030000418200103b9c00883bbdffff4bffffd0837f00243d20805983493c2c393e005c3b200000380000087c0903a680090000' +
+  '7c00f80040820010800900047c00d8004182004c2c19000040820024800900002c00000041820014800900087c00d05028003a98418000087d394b783929000c4200ffbc2c1900004182006893f90000937900049359000848000058800900087c00d050' +
+  '815c00647c0050404180004438000000900900007fe3fb78388000003d80800a398cf0107d8903a64e8004217fe3fb783880000038a000003d80800b398ce3987d8903a64e800421480000187fe3fb783d80800a398cf51c7d8903a64e800421bb210010' +
+  '800100347c0803a6382100304e8000203804ffff2c000057418200487d4802a6480003117d4803a6818b00082c0c00004182000c7d8903a64e8004203804ffff386000002c0000004d800020386000032c0000034d8100207c0303784e80002038600057' +
+  '4e8000209421ffe07c0802a690010024bf8100107c7f1b78480002b57d7e5b7883be00bc3b9e00c02c1d000040810030387f02b0389c00403d808017398c26547d8903a64e8004212c030000418200143b9c00883bbdffff4bffffd03b8000007f83e378' +
+  'bb810010800100247c0803a6382100204e8000209421fff07c0802a69001001493e1000c83e3029057ff077a4bffff757c63fb7883e1000c800100147c0803a6382100104e8000209421ffd07c0802a690010034906100109081001490a1001890c1001c' +
+  '90e100207fc3f3784bffff352c030000806100108081001480a1001880c1001c80e100204182003c3800000090060004900600089006000c90060010900600189006001c90060020900600249006002c3c003f8090060000900600149006002880010034' +
+  '7c0803a6382100303d80800b398cd0dc7d8903a64e8004209421fff03d80800a398cb0507d8903a64e8004207d4802a6480001717d4803a6396b000c380000047c0903a6812b00007c0920004082000c7d695b784e800020396b00144200ffe839200000' +
+  '4e8000209421ffd07c0802a690010034bf210014480001297d7f5b783d20805980093c2c813f00007c004800418200fc901f00003bc000002c1e0004408000ec1f9e00147f9cfa143b2000003b4000003c608055386321103d808043398c49007d8903a6' +
+  '4e8004217c1e1800408000983c608055386321107fc4f3783d808043398c17bc7d8903a64e8004217c7d1b783d808043398cff2c7d8903a64e8004217c791b78837f00bc3b5f00c02c1b000040810050387d00047f44d3783d808017398c26547d8903a6' +
+  '4e8004212c03000041820034387d0004389a00203d808017398c26547d8903a64e8004212c030000418200143b5a00883b7bffff4bffffb03b400000801c000c7c00c8004182000c3800ffff901c0014933c000c935c00103bde00014bffff14bb210014' +
+  '800100347c0803a6382100304e8000207c0802a6429f00057d6802a67c0803a6396b00104e800020'
+export const GRENADE_POSE = 0, GRENADE_TICK = 0x164, GRENADE_PICK = 0x2cc, GRENADE_HIT = 0x398, GRENADE_SPAWN = 0x3cc, GRENADE_DATA = 0x604
+const GRENADE_PLAYERS = 4, GRENADE_FUSES = 8
+export const GRENADE_NEXT_POSE = 4, GRENADE_NEXT_PICK = 8
+export const GRENADE_COUNT = 12 + 20 * GRENADE_PLAYERS + 12 * GRENADE_FUSES, GRENADE_ENTRIES = GRENADE_COUNT + 4
+export const GRENADE_ENTRY_SIZE = 0x88, GRENADE_THROWS = 8
+// Event 0x4E with this value picks tuning field 177 (90 + 87), which no character sets, for the grenade.
+export const GRENADE_PICK_VALUE = 88
+export const GRENADE_FIELD = 177
+// fn_80074954's bl fn_8009F51C, a projectile's update once a frame.
+const GRENADE_TICK_SITE: [number, string] = [0x80074ce8, '4802a835']
+// fn_8009FF54's two flag-4 tests (fn_800A0E04) and fn_8009F010's explosion spawn (fn_800AD0DC)
+export const GRENADE_HIT_SITES: [number, string][] = [[0x800a02c0, '48000b45'], [0x800a03e4, '48000a21']]
+export const GRENADE_SPAWN_SITE: [number, string] = [0x8009f130, '4800dfad']
+
+export interface GrenadeCharacter {
+  internal: string
+  explosion: string // template name
+  bone: number
+  nodes: number
+  fuse: number // ms
+  throws: { motion: number; ms: number }[] // ms into each motion when it leaves the hand
+}
+
+function grenadeTable(chars: GrenadeCharacter[]): Uint8Array {
+  const out = new Uint8Array(GRENADE_ENTRIES + GRENADE_ENTRY_SIZE * chars.length)
+  putU32be(out, GRENADE_COUNT, chars.length)
+  chars.forEach((c, i) => {
+    const o = GRENADE_ENTRIES + GRENADE_ENTRY_SIZE * i
+    if (c.throws.length > GRENADE_THROWS) throw new LabError(`a grenade is thrown in at most ${GRENADE_THROWS} motions, not ${c.throws.length}`)
+    entityNames(c.internal).forEach((name, j) => out.set(field(name), o + 0x20 * j))
+    out.set(field(c.explosion), o + 0x40)
+    out.set([c.bone, c.nodes, c.throws.length], o + 0x60)
+    putU32be(out, o + 0x64, c.fuse)
+    c.throws.forEach((t, j) => {
+      putU16be(out, o + 0x68 + 4 * j, t.motion)
+      putU16be(out, o + 0x6a + 4 * j, Math.min(Math.max(Math.round(t.ms), 0), 0xffff))
+    })
+  })
+  return out
+}
+
+// Chains after the gun's and the props' pose hooks and the gun's pick, if any.
+export function grenade(dol: Uint8Array, chars: GrenadeCharacter[]): Uint8Array {
+  const [out, lo] = textSection(dol, concat([fromHex(GRENADE_CODE), grenadeTable(chars)]))
+  const data = lo + GRENADE_DATA
+  const [pose] = GUN_POSE_SITE
+  const at = fileOffset(out, pose), old = u32be(out, at)
+  if ((old & 0xfc000003) >>> 0 !== 0x48000001) throw new LabError(`main.dol has no pose call at 0x${pose.toString(16)}`)
+  putU32be(out, fileOffset(out, data + GRENADE_NEXT_POSE), (pose + (((old & 0x3fffffc) << 6) >> 6)) >>> 0)
+  put(out, at, word(old), word(branch(pose, lo + GRENADE_POSE, true)))
+  const [tick, tickOld] = GRENADE_TICK_SITE
+  put(out, fileOffset(out, tick), fromHex(tickOld), word(branch(tick, lo + GRENADE_TICK, true)))
+  for (const [site, was] of GRENADE_HIT_SITES) put(out, fileOffset(out, site), fromHex(was), word(branch(site, lo + GRENADE_HIT, true)))
+  const [spawn, spawnOld] = GRENADE_SPAWN_SITE
+  put(out, fileOffset(out, spawn), fromHex(spawnOld), word(branch(spawn, lo + GRENADE_SPAWN, true)))
+  const [pick, pickOld] = GUN_PICK_SITE
+  const p = fileOffset(out, pick)
+  if (equal(out.subarray(p, p + pickOld.length / 2), fromHex(pickOld))) {
+    put(out, p, fromHex(pickOld), pickCall(pick, lo + GRENADE_PICK))
+  } else {
+    const call = u32be(out, p + 8)
+    if ((call & 0xfc000003) >>> 0 !== 0x48000001) throw new LabError(`main.dol has no pick call at 0x${(pick + 8).toString(16)}`)
+    putU32be(out, fileOffset(out, data + GRENADE_NEXT_PICK), (pick + 8 + (((call & 0x3fffffc) << 6) >> 6)) >>> 0)
+    put(out, p + 8, word(call), word(branch(pick + 8, lo + GRENADE_PICK, true)))
+  }
   return out
 }
 

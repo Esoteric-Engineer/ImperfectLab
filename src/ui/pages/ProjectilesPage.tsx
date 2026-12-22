@@ -4,6 +4,7 @@ import { BoneSelect, PositionTable } from '../components/bones'
 import { ColorButton, Note, ToggleCard } from '../components/common'
 import { store, useStore } from '../store'
 import { clubTip, giveProjectile } from '../projectiles'
+import { GrenadeCard } from './AddedProjectiles'
 import { PlacementView } from './MovesPage'
 
 const FROM_TEXTS: Record<ProjectileFrom, string> = {
@@ -20,7 +21,8 @@ export function ProjectilesPage() {
   const base = s.base()
   const edited = () => s.touch('character')
   const none = NO_SHOTS.includes(c.base)
-  const cat = none ? s.moveCatalog() : null
+  const moves = s.moveCatalog()
+  const cat = none ? moves : null
   const reading = none && Boolean(s.game) && !cat
   const name = base?.label ?? 'This base'
   const bytes = projectileswap.bytes(p)
@@ -107,6 +109,12 @@ export function ProjectilesPage() {
           The shot's charge-up effects and sounds stay.
         </Note>
       </ToggleCard>
+      <h4 className="noted">Added projectiles</h4>
+      <Note>Thrown only by the moves you pick, alongside any shots the character's other moves launch.</Note>
+      {!s.game ? <Note>Choose your game disc first: the throwing moves are read from it.</Note>
+        : !moves ? <p className="muted">Reading every character's moves...</p>
+        : !moves[c.base] ? <p className="muted">{name}'s moves could not be read from this disc.</p>
+        : <GrenadeCard cat={moves} />}
     </div>
   )
 }

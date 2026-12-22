@@ -460,6 +460,43 @@ describe('round trip', () => {
     bad(Array(5).fill({ bone: 40, anchor: 'chest' }), 'at most 4')
   })
 
+  it('saves and loads a grenade, and leaves the key out without one', () => {
+    const c = character()
+    expect(imperfect.manifest(c).added_projectiles).toBeUndefined()
+    c.base = 'daredevil'
+    c.mapping.set(59, 'mixamorig:Hips')
+    c.grenade = { ...imperfect.defaultGrenade(59), fuse: 2500, explosion: 'megalith', damage: 40 }
+    const d = imperfect.load(imperfect.save(c))
+    expect(d.grenade).toEqual(c.grenade)
+    expect(imperfect.save(d)).toEqual(imperfect.save(c))
+    expect(imperfect.grenadeProblems(c)).toEqual([])
+    const files = { 'model/model.glb': makeGlb() }
+    expect(imperfect.load(withManifest(files, (m) => { m.added_projectiles = { grenade: { bone: 58 } } })).grenade).toEqual(imperfect.defaultGrenade(58))
+    const bad = (g: Json, text: string) => rejected(withManifest(files, (m) => { m.added_projectiles = { grenade: g } }), text)
+    bad({ bone: 58, fuse: 100 }, 'added_projectiles.grenade.fuse')
+    bad({ bone: 58, explosion: 'nuke' }, 'added_projectiles.grenade.explosion')
+    bad({ bone: 58, moves: ['Dance'] }, 'unknown move')
+    bad({ bone: 58, hand: 'left' }, 'unknown key')
+  })
+
+  it("checks the grenade's bone and moves", () => {
+    const c = character()
+    c.base = 'daredevil'
+    const errors = () => imperfect.grenadeProblems(c).filter(([l]) => l === 'error').map(([, t]) => t).join('\n')
+    c.grenade = imperfect.defaultGrenade(58)
+    expect(errors()).toContain('nothing is fixed to game bone 58')
+    c.mapping.set(58, 'mixamorig:Hips')
+    expect(errors()).toBe('')
+    c.props = [imperfect.defaultHeldProp(58)]
+    expect(errors()).toContain("prop 1's bone too")
+    expect(imperfect.propTakenBones(c).get(58)).toBe('the grenade')
+    c.props = []
+    c.grenade = { ...c.grenade, moves: ['HugeReactFloor2', 'Special1'] }
+    expect(errors().match(/(opponent's|never played)/g)).toHaveLength(2)
+    c.grenade = { ...c.grenade, moves: [] }
+    expect(imperfect.grenadeProblems(c)[0][0]).toBe('warning')
+  })
+
   it('checks what the props are fixed to and how often they are held', () => {
     const c = character()
     c.base = 'daredevil'

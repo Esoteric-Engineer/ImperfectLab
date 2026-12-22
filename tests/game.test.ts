@@ -7,6 +7,7 @@ import * as eyes from '../src/core/build/eyes'
 import { EFFECT_FIELDS } from '../src/core/build/effectslots'
 import * as flames from '../src/core/build/flames'
 import * as flash from '../src/core/build/flash'
+import * as grenade from '../src/core/build/grenade'
 import * as gun from '../src/core/build/gun'
 import * as holster from '../src/core/build/holster'
 import * as laser from '../src/core/build/laser'
@@ -3283,5 +3284,89 @@ describe.skipIf(!ISO)('props', () => {
     expect(r.propsChars).toEqual([])
     expect(target(r.dol!, 0x801a4a08)).toBe(0x8019d5e0)
     expect(props.heldStates('Stand')).toEqual(['Stand'])
+  })
+})
+
+describe.skipIf(!ISO)('grenade', () => {
+  const src = () => gameSource()
+  const tunedValues = (nvb: Uint8Array, fid: number) => {
+    const t = Object.create(tuning.Tuning.prototype) as tuning.Tuning
+    t.fields = nvbtool.parseNdb(src().entry('Misc/defaults.ndb')).fields('PLAYER')
+    t.nvb = nvbtool.parseNvb(nvb)
+    return Array.from({ length: tuning.SLOTS }, (_, s) => t.value(fid, s))
+  }
+  const records = (r: { adds: Map<string, Uint8Array> }, stem = 'synth') => new Map(ngbtool.parse(r.adds.get(`Bundles/${stem}.ngb`)!).map((x) => [x.name.toLowerCase(), x]))
+  const target = (dol: Uint8Array, from: number) => (from + ((((u32be(dol, D.fileOffset(dol, from)) << 6) >> 6) & ~3))) >>> 0
+  const armed = (base: string, bone: number, explosion = 'grenade'): imperfect.Character => {
+    const c = tinted(base)
+    c.aura = { ...c.aura, mode: 'base' }
+    c.materials[0].bind = bone
+    c.grenade = { ...imperfect.defaultGrenade(bone), explosion }
+    return c
+  }
+
+  it("throws a grenade from Daredevil's super attacks, timed and listed for grenade.s", () => {
+    const c = armed('daredevil', 59)
+    expect(imperfect.problems(c).filter(([k]) => k === 'error')).toEqual([])
+    const r = new Builder(src(), c).build()
+    const T = new R.Templates(r.sets.get('Misc/Global.not')!)
+    const proj = T.get('proj_SynthGrenade'), alt = T.get('proj_SynthAltGrenade'), exp = T.get('exp_SynthGrenade')
+    expect([0x0a, 0x23].map((k) => R.text(proj.get(k)))).toEqual(['SynthGrenade.nod', 'exp_SynthGrenade'])
+    expect(R.text(alt.get(0x0a))).toBe('SynthAltGrenade.nod')
+    expect([0x04, 0x4a, 0x4b, 0x4d].map((k) => R.u32(proj.get(k)))).toEqual([5000, 0x10003, 10, 0x210])
+    const fx = new Set(nfxtool.blocks(nfxtool.readNfx(r.sets.get('Misc/game.nfx')!)).map((b) => b.name))
+    expect(fx.has(R.text(exp.get(0x28))!)).toBe(true)
+    expect(tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, grenade.FIELD)).toEqual(grenade.fieldValues('Synth', tuning.SLOTS))
+    const recs = records(r)
+    const thrown = [...recs.values()].filter(grenade.throwsGrenade)
+    expect(thrown.length).toBeGreaterThan(0)
+    for (const rec of thrown) expect(rec.events.filter(([, t]) => t === projectiles.FIRE).length).toBe(1)
+    for (const rec of thrown) expect(rec.events.some(([, t, v]) => t === projectiles.SPAWN && v === grenade.MARKER)).toBe(true)
+    for (const rec of thrown) expect(rec.events.some(([, t]) => t === basemoves.RETURN_EVENT || t === basemoves.MIRROR_EVENT)).toBe(false)
+    const e = r.grenade!
+    expect(e).toMatchObject({ internal: 'Synth', explosion: 'exp_SynthGrenade', bone: 59, nodes: 60, fuse: 3000 })
+    expect(e.throws.length).toBeGreaterThan(0)
+    expect(e.throws.every((t) => t.ms > 0)).toBe(true)
+    expect(r.notes.some((n) => n.startsWith('grenade: launches proj_SynthGrenade from tuning field 177'))).toBe(true)
+    expect(r.notes.filter((n) => /^grenade: .* throws it at/.test(n)).length).toBe(2)
+    expect(target(r.dol!, 0x80074ce8)).not.toBe(0x8009f51c)
+    expect(dolFeatures(c)).toContain('grenade')
+  })
+
+  it('borrows a stock explosion with its textures', () => {
+    const r = new Builder(src(), armed('daredevil', 59, 'ironman')).build()
+    const T = new R.Templates(r.sets.get('Misc/Global.not')!)
+    expect(R.text(T.get('exp_SynthGrenade').get(0x28))).toBe(R.text(T.get('exp_IronManMissile').get(0x28)))
+    expect(r.notes.some((n) => n.includes("Iron Man's missile") && n.includes('ge_vol_explosion01'))).toBe(true)
+  })
+
+  it('chains the pose, the update and the pick after the gun and the props', () => {
+    const one: D.GrenadeCharacter = { internal: 'Synth', explosion: 'exp_SynthGrenade', bone: 59, nodes: 60, fuse: 2500, throws: [{ motion: 50, ms: 400 }, { motion: 61, ms: 250 }] }
+    const gunned = D.gun(src().dol, [{ internal: 'Other', bone: 81, hand: 27, anchor: 58, nodes: 82, automatic: false, energy: 0, bind: [0, 0, 1], k: new Array(12).fill(0), swap: null,
+      upper: 23, fore: 25, arm: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], draw: D.GUN_DRAW, moves: [[], [], []] }])
+    for (const before of [src().dol, gunned]) {
+      const lo = D.arenaLo(before)
+      const out = D.grenade(before, [one])
+      const slot = [6, 5, 4, 3, 2].find((i) => u32be(out, 0x48 + 4 * i) === lo)!
+      const table = u32be(out, 4 * slot) + D.GRENADE_DATA
+      expect(target(out, 0x801a4a08)).toBe(lo + D.GRENADE_POSE)
+      expect(u32be(out, table + D.GRENADE_NEXT_POSE)).toBe(target(before, 0x801a4a08))
+      expect(target(out, 0x80074ce8)).toBe(lo + D.GRENADE_TICK)
+      for (const [site] of D.GRENADE_HIT_SITES) expect(target(out, site)).toBe(lo + D.GRENADE_HIT)
+      expect(target(out, D.GRENADE_SPAWN_SITE[0])).toBe(lo + D.GRENADE_SPAWN)
+      expect(u32be(out, table + D.GRENADE_COUNT)).toBe(1)
+      const e = table + D.GRENADE_ENTRIES
+      expect(latin1(out, e, e + 9)).toBe('plr_synth')
+      expect(latin1(out, e + 0x40, e + 0x50)).toBe('exp_SynthGrenade')
+      expect([...out.subarray(e + 0x60, e + 0x63)]).toEqual([59, 60, 2])
+      expect([0x64, 0x68, 0x6a, 0x6c, 0x6e].map((o) => (o === 0x64 ? u32be(out, e + o) : (out[e + o] << 8) | out[e + o + 1]))).toEqual([2500, 50, 400, 61, 250])
+    }
+  })
+
+  it('leaves a character without a grenade byte for byte as before', () => {
+    const r = buildBatch(src(), [tinted('wolverine')])
+    expect(r.grenades).toEqual([])
+    expect(target(r.dol!, 0x80074ce8)).toBe(0x8009f51c)
+    expect([0x800a02c0, 0x800a03e4, 0x8009f130].map((x) => target(r.dol!, x))).toEqual([0x800a0e04, 0x800a0e04, 0x800ad0dc])
   })
 })
