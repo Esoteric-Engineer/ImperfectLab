@@ -34,6 +34,7 @@ const CASES: [DolFeature, (c: imperfect.Character) => void][] = [
   ['gun_burst', (c) => { c.zButton = z({ gun: { ...imperfect.defaultGun('right'), burst: { pellets: 7, spread: 10, cooldown: 5 } } }) }],
   ['gun_flash', (c) => { c.zButton = z({ gun: { ...imperfect.defaultGun('right'), flash: { color: '#FF8000', alt_color: '#FF8000' } } }) }],
   ['props', (c) => { c.props = [imperfect.defaultHeldProp(41)] }],
+  ['grenade', (c) => { c.grenade = imperfect.defaultGrenade(59) }],
 ]
 
 describe('main.dol features', () => {

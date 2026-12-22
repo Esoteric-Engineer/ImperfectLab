@@ -8,6 +8,8 @@ const SHOT_FROM: Record<string, string> = { male: 'ironman', female: 'storm', br
 export const shooters = (cat: Catalog) => keys().filter((k) => !NO_SHOTS.includes(k) && cat[k])
 export const launchable = (cat: Catalog, move: Move) => move.states.some(shoots) && shooters(cat).some((k) => shotAt(cat, k, move) !== null)
 export const launchMoves = (cat: Catalog) => MOVES.filter((m) => animations(cat, store.character.base, m) && launchable(cat, m))
+// The character has an animation for the move to throw the grenade from.
+export const grenadeThrowable = (cat: Catalog, m: Move) => Boolean(animations(cat, store.character.base, m) || store.character.moves[m.id])
 export const rangedAdded = (cat: Catalog) => RANGED.map((id) => MOVE_IDS.get(id)!).filter((m) => !animations(cat, store.character.base, m))
 
 function shotFrom(cat: Catalog): string {

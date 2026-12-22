@@ -359,6 +359,10 @@ details.help[open] > summary {
   margin: 0 0 8px;
 }
 
+.page h4.noted {
+  margin-bottom: 4px;
+}
+
 .card.toggle > .note {
   margin: 2px 0 0 24px;
 }

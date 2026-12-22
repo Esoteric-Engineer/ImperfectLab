@@ -133,7 +133,8 @@ function MoveRow({ cat, move, shotCell }: { cat: Catalog; move: Move; shotCell?:
   const travels = store.moveTravels()?.has(move.id) ?? false
   const baseShot = shotAt(cat, c.base, move)
   const given = baseShot === null && givesShot(c) && launchable(cat, move)
-  const shotFrom = baseShot ?? (given ? 0.5 : null)
+  const thrown = Boolean(c.grenade?.moves.includes(move.id))
+  const shotFrom = baseShot ?? (given || thrown ? 0.5 : null)
   const seconds = clip && files.find(([m]) => m === clip.file)?.[2].find((x) => x.name === clip.clip)?.seconds
   // imported clips are listed only while the list is in use: every row listing them all is slow to draw
   const [listed, setListed] = useState(false)

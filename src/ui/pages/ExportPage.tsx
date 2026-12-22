@@ -3,12 +3,15 @@ import * as budget from '../../core/build/budget'
 import * as effects from '../../core/build/effects'
 import * as effectsets from '../../core/build/effectsets'
 import * as trails from '../../core/build/trails'
+import { MOVE_IDS } from '../../core/build/moves'
+import { label } from '../../core/game/roster'
 import * as mapping from '../../core/model/mapping'
 import { auraSet, copyCharacter, problems as characterProblems } from '../../core/package/imperfect'
 import { canSaveInPlace, download, downloadBlob, opfsFile, removeOpfs } from '../../io/files'
 import type { CheckResult } from '../../worker/protocol'
 import { Note, ProblemList, Progress } from '../components/common'
 import { engine, errorText } from '../engine'
+import { grenadeThrowable } from '../projectiles'
 import { store, useStore } from '../store'
 import { saveAs } from '../actions'
 import { titleCase } from '../format'
@@ -33,6 +36,7 @@ export function ExportPage() {
   const out = outName ?? defaultOut
 
   const fitProblem = s.fitProblem()
+  const cat = c.grenade && g ? s.moveCatalog() : null
   const problems = useMemo(() => {
     const p: [string, string][] = [...characterProblems(c)]
     if (!g) p.push(['warning', 'choose the game disc to check the mapping and to patch'])
@@ -41,6 +45,12 @@ export function ExportPage() {
       const mapped = mapping.check(s.model, sk, c.mapping, c.overrides)
       p.push(...mapped)
       if (fitProblem && !mapped.some(([level]) => level === 'error')) p.push(['error', fitProblem])
+    }
+    if (cat?.[c.base]) {
+      for (const id of c.grenade?.moves ?? []) {
+        const m = MOVE_IDS.get(id)
+        if (m && !grenadeThrowable(cat, m)) p.push(['error', `${m.label} has no animation on ${label(c.base)} to throw the grenade from: remove it on the Projectiles page`])
+      }
     }
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)
     const set = auraSet(c) !== 'base' ? auraSet(c) : null
@@ -55,7 +65,7 @@ export function ExportPage() {
     }
     return p
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c, g, sk, s.model, details, s.versions.character, s.versions.mapping, s.versions.model, fitProblem])
+  }, [c, g, sk, s.model, details, s.versions.character, s.versions.mapping, s.versions.model, fitProblem, cat])
 
   const onProgress = (stage: string, done: number, total: number) => {
     setBusy(stage + '...')

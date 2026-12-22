@@ -13,6 +13,7 @@ import * as cloth from './cloth'
 import * as effects from './effects'
 import * as effectsets from './effectsets'
 import * as flash from './flash'
+import * as grenade from './grenade'
 import * as gun from './gun'
 import { impersonationData } from './impersonate'
 import * as moves from './moves'
@@ -56,6 +57,7 @@ export function batchTints(source: GameSource, chars: Batch, target: BuildTarget
     const g = gunOf(c)
     if (g) gun.tracer(fx, `x${i}`)
     if (g?.flash) flash.values(fx, `x${i}`, g.flash, tuning.SLOTS)
+    if (c.grenade && grenade.EXPLOSIONS[c.grenade.explosion]?.template === null) grenade.fragEffect(fx, `x${i}`)
     if (c.moveLines.color === null && c.moveLines.alt_color === null) return
     const prefixes: [string, string] = [`x${i}f`, `x${i}a`]
     if (Object.values(c.moveEffects).includes('theirs')) moves.planEffects(source, bases[i], c.moveEffects, fx, c.moveLines, prefixes, [], moves.movedEffects(source, bases[i], c.moves))
@@ -137,6 +139,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
 
   r.guns = results.flatMap((x) => (x.gun ? [x.gun] : []))
   r.propsChars = results.flatMap((x) => (x.props ? [x.props] : []))
+  r.grenades = results.flatMap((x) => (x.grenade ? [x.grenade] : []))
   r.lasers = results.flatMap((x) => (x.laser ? [x.laser] : []))
   r.shields = results.flatMap((x) => (x.shield ? [x.shield] : []))
   r.notes = [...notes, ...results.flatMap((x, i) => x.notes.map((n) => `${batch[i].displayName}: ${n}`))]
@@ -166,6 +169,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   if (health.length) r.dol = D.health(r.dol, health)
   if (r.guns.length) r.dol = D.gun(r.dol, r.guns)
   if (r.propsChars.length) r.dol = D.props(r.dol, r.propsChars)
+  if (r.grenades.length) r.dol = D.grenade(r.dol, r.grenades)
   if (r.lasers.length) r.dol = D.laser(r.dol, r.lasers)
   if (batch.some(impersonates)) r.dol = D.impersonate(r.dol, impersonationData())
   return r

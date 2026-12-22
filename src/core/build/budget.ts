@@ -3,6 +3,7 @@ import { type Character, type GunFlash, gunOf, type Laser } from '../package/imp
 import * as cloth from './cloth'
 import type { Effects } from './effects'
 import * as flash from './flash'
+import * as grenade from './grenade'
 import * as gun from './gun'
 import * as laser from './laser'
 import * as projectileswap from './projectileswap'
@@ -13,6 +14,7 @@ import { SLOTS } from './tuning'
 export interface Measure {
   laser(l: Laser): number
   gun(f: GunFlash | undefined): number
+  grenade(explosion: string): number
 }
 
 export function measure(fresh: () => Effects): Measure {
@@ -24,12 +26,14 @@ export function measure(fresh: () => Effects): Measure {
       gun.tracer(fx, 'xx')
       return fx.used() - before + (f ? flash.bytes(fresh, f, SLOTS) : 0)
     },
+    grenade: (key) => grenade.bytes(fresh, key),
   }
 }
 
 export interface Figures {
   laser: [number, number] // [one copy, two]
   gun: [number, number, number] // [no flash, one copy, two]
+  grenade: number
 }
 
 export function figures(m: Measure, plain: Laser): Figures {
@@ -37,6 +41,7 @@ export function figures(m: Measure, plain: Laser): Figures {
   return {
     laser: [m.laser({ ...plain, alt_color: plain.color }), m.laser({ ...plain, alt_color: other })],
     gun: [m.gun(undefined), m.gun(true), m.gun({ color: '#FF0000', alt_color: '#00FF00' })],
+    grenade: m.grenade(grenade.DEFAULT_EXPLOSION),
   }
 }
 
@@ -47,10 +52,11 @@ export function fromFigures(f: Figures | undefined): Measure {
   return {
     laser: (l) => f?.laser[same(l.color, l.alt_color) ? 0 : 1] ?? 0,
     gun: (g) => f?.gun[!g ? 0 : g === true || same(g.color, g.alt_color) ? 1 : 2] ?? 0,
+    grenade: (key) => (grenade.EXPLOSIONS[key]?.template === null ? (f?.grenade ?? 0) : 0),
   }
 }
 
 export function sharedBytes(c: Character, m: Measure): number {
   const g = gunOf(c), beam = c.zButton?.laser
-  return trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile) + (beam ? m.laser(beam) : 0) + (g ? m.gun(g.flash) : 0)
+  return trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile) + (beam ? m.laser(beam) : 0) + (g ? m.gun(g.flash) : 0) + (c.grenade ? m.grenade(c.grenade.explosion) : 0)
 }

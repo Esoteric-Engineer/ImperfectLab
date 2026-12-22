@@ -15,6 +15,7 @@ import { BULLETS as GUN_BULLETS, COOLDOWN as GUN_COOLDOWN, DAMAGE as GUN_DAMAGE,
 import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RANGED, RECOVER, SHOT_STATES, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
 import { type ClipInfo, clipList } from '../build/moveanim'
 import { GRIPS_MAX as PROP_GRIPS_MAX, heldStates, MAX as PROPS_MAX, NO_MOTION, STATES_MAX as PROP_STATES_MAX } from '../build/props'
+import { DAMAGE as GRENADE_DAMAGE, DEFAULT_DAMAGE as DEFAULT_GRENADE_DAMAGE, DEFAULT_EXPLOSION, DEFAULT_FUSE, DEFAULT_MOVES as DEFAULT_GRENADE_MOVES, EXPLOSIONS, FUSE as GRENADE_FUSE } from '../build/grenade'
 import { DISTANCE, JUMP_DISTANCE, JUMPS, type Limb, LIMBS, PULLS } from '../build/reach'
 import { envMap, type Finish, FINISH_STRENGTH } from '../build/shaders'
 import { Z_SECONDS, Z_SIZE, Z_SLOW, Z_VISIBLE } from '../game/dol'
@@ -117,6 +118,17 @@ export interface HeldProp {
   moves: Record<string, { position: [number, number, number]; rotation: [number, number, number] } | null>
 }
 export { PROPS_MAX, PROP_STATES_MAX, PROP_GRIPS_MAX }
+export interface Grenade {
+  bone: number
+  moves: string[]
+  fuse: number // ms
+  explosion: string // an EXPLOSIONS key
+  damage: number
+}
+export { EXPLOSIONS as GRENADE_EXPLOSIONS, GRENADE_DAMAGE, GRENADE_FUSE }
+export const defaultGrenade = (bone: number): Grenade => ({ bone, moves: [...DEFAULT_GRENADE_MOVES], fuse: DEFAULT_FUSE, explosion: DEFAULT_EXPLOSION, damage: DEFAULT_GRENADE_DAMAGE })
+// As dol.ts GRENADE_THROWS
+export const GRENADE_THROWS = 8
 export const defaultHeldProp = (bone: number): HeldProp => ({ bone, hand: 'right', anchor: 'chest', holster: { position: [0, -0.2, 0.05], rotation: [0, 0, 0] }, moves: {} })
 export const gunBone = (base: string, side: GunSide): number => (GUN_BONES[base] ?? [39, 59])[side === 'right' ? 0 : 1]
 // The swap's game bone per base, right and left (gun.ts, swapBone).
@@ -530,6 +542,7 @@ export interface Character {
   sounds: Record<string, SoundSource>
   zButton: ZButton | null
   props: HeldProp[]
+  grenade: Grenade | null
   ui: { select: Partial<Record<Pose, Placement>>; fade: number; strip_scale: number | null; ready_voice: string | null; banner: boolean }
   files: Map<string, Uint8Array>
 }
@@ -607,6 +620,7 @@ export function newCharacter(): Character {
     sounds: {},
     zButton: null,
     props: [],
+    grenade: null,
     ui: { select: {}, fade: 36, strip_scale: null, ready_voice: null, banner: true },
     files: new Map(),
   }
@@ -685,6 +699,7 @@ export function manifest(c: Character): Json {
     cutscenes: hasCutscenes(c.cutscenes) ? { ...c.cutscenes, effects: Object.keys(c.cutscenes.effects).length ? c.cutscenes.effects : undefined, animation: Object.keys(c.cutscenes.animation).length ? c.cutscenes.animation : undefined } : undefined,
     sounds: Object.keys(c.sounds).length ? c.sounds : undefined,
     props: c.props.length ? c.props : undefined,
+    added_projectiles: c.grenade ? { grenade: c.grenade } : undefined,
     z_button: z && (z.stealth || z.costume || zStats || z.size !== null || z.bullet !== null || z.gun || z.laser || zImpersonate) ? {
       stealth: z.stealth ? { undetected: z.stealth.undetected || undefined, untouchable: z.stealth.untouchable || undefined, visible: z.stealth.visible ?? undefined } : undefined,
       costume: z.costume ?? undefined,
@@ -944,6 +959,7 @@ export function problems(c: Character): Problem[] {
     }
   }
   out.push(...propProblems(c))
+  out.push(...grenadeProblems(c))
   if (!c.files.get('ui/select_ready.png')) out.push(['warning', "no select-screen portrait: the base's portraits are used"])
   return out
 }
@@ -1092,8 +1108,48 @@ function readProps(v: unknown): HeldProp[] {
   })
 }
 
-// Game bones that something other than a prop already uses, and what uses them.
-export function propTakenBones(c: Character): Map<number, string> {
+function readGrenade(v: unknown): Grenade {
+  const g = keys(v, ['bone', 'moves', 'fuse', 'explosion', 'damage'], 'added_projectiles.grenade')
+  const moves = typed<unknown[]>(g.moves ?? DEFAULT_GRENADE_MOVES, 'array', 'added_projectiles.grenade.moves').map((id, i) => str(id, `added_projectiles.grenade.moves[${i}]`, 40)!)
+  for (const id of moves) if (!MOVE_IDS.has(id)) throw new LabError(`manifest: unknown move ${JSON.stringify(id)} in added_projectiles.grenade.moves`)
+  const explosion = str(g.explosion ?? DEFAULT_EXPLOSION, 'added_projectiles.grenade.explosion', 20)!
+  if (!EXPLOSIONS[explosion]) throw new LabError(`manifest: added_projectiles.grenade.explosion is one of ${Object.keys(EXPLOSIONS).join(', ')}`)
+  return {
+    bone: num(g.bone, 'added_projectiles.grenade.bone', 0, 255, false, true)!,
+    moves: [...new Set(moves)],
+    fuse: num(g.fuse ?? DEFAULT_FUSE, 'added_projectiles.grenade.fuse', ...GRENADE_FUSE, false, true)!,
+    explosion,
+    damage: num(g.damage ?? DEFAULT_GRENADE_DAMAGE, 'added_projectiles.grenade.damage', ...GRENADE_DAMAGE, false, true)!,
+  }
+}
+
+export function grenadeTakenBones(c: Character): Map<number, string> {
+  const taken = baseTakenBones(c)
+  c.props.forEach((p, i) => taken.set(p.bone, `prop ${i + 1}`))
+  return taken
+}
+
+// Checks that need no skeleton; patch.ts checks the bone is a prop bone.
+export function grenadeProblems(c: Character): Problem[] {
+  const g = c.grenade
+  if (!g) return []
+  const out: Problem[] = []
+  const name = `the grenade on game bone ${g.bone}`
+  const taken = grenadeTakenBones(c)
+  if (taken.has(g.bone)) out.push(['error', `${name} is ${taken.get(g.bone)}'s bone too: pick another bone on the Projectiles page`])
+  if (!c.mapping.has(g.bone) && !c.materials.some((m) => m.include && m.bind === g.bone)) out.push(['error', `nothing is fixed to game bone ${g.bone} to be the grenade: fix it to the bone on the Materials page`])
+  if (!g.moves.length) out.push(['warning', `${name} is never thrown: pick the moves that throw it on the Projectiles page`])
+  for (const id of g.moves) {
+    const label = MOVE_IDS.get(id)?.label ?? id
+    if (!heldStates(id).length) out.push(['error', `${label} is the opponent's, so it can't throw the grenade: untick it on the Projectiles page`])
+    else if (NO_MOTION.has(id)) out.push(['error', `${label} is never played by the game, so it can't throw the grenade: untick it on the Projectiles page`])
+  }
+  if (g.moves.length > GRENADE_THROWS) out.push(['error', `the grenade is thrown by ${g.moves.length} moves, more than ${GRENADE_THROWS}: untick some on the Projectiles page`])
+  return out
+}
+
+// Game bones the gun or the club uses.
+function baseTakenBones(c: Character): Map<number, string> {
   const g = gunOf(c), taken = new Map<number, string>()
   if (g) {
     taken.set(gunBone(c.base, g.side), 'the gun')
@@ -1101,6 +1157,13 @@ export function propTakenBones(c: Character): Map<number, string> {
   }
   if (c.base === 'daredevil') taken.set(CLUB, "Daredevil's club")
   if (c.baseMoves.grip?.hand === 'left') taken.set(LEFT_CLUB, 'the club in the left hand')
+  return taken
+}
+
+// Game bones that something other than a prop already uses, and what uses them.
+export function propTakenBones(c: Character): Map<number, string> {
+  const taken = baseTakenBones(c)
+  if (c.grenade) taken.set(c.grenade.bone, 'the grenade')
   return taken
 }
 
@@ -1229,7 +1292,7 @@ function upgrade(m: Record<string, unknown>): Record<string, unknown> {
 }
 
 export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Character {
-  const m = keys(m0, ['format', 'version', 'game', 'generator', 'character', 'base', 'credits', 'model', 'aura', 'flames', 'trails', 'eyes', 'cloth', 'projectile', 'stats', 'ui', 'base_moves', 'moves', 'move_effects', 'move_lines', 'move_reach', 'move_idle', 'move_anims', 'move_anim_files', 'cutscenes', 'sounds', 'z_button', 'props', 'gun', 'files'], 'the manifest')
+  const m = keys(m0, ['format', 'version', 'game', 'generator', 'character', 'base', 'credits', 'model', 'aura', 'flames', 'trails', 'eyes', 'cloth', 'projectile', 'stats', 'ui', 'base_moves', 'moves', 'move_effects', 'move_lines', 'move_reach', 'move_idle', 'move_anims', 'move_anim_files', 'cutscenes', 'sounds', 'z_button', 'props', 'added_projectiles', 'gun', 'files'], 'the manifest')
   if (m.format !== FORMAT) throw new LabError('not a .imperfect file')
   upgrade(m)
   if (m.game !== GAME) throw new LabError(`this file is for ${m.game}, not ${GAME}`)
@@ -1669,6 +1732,8 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     c.zButton = c.zButton ? { ...c.zButton, gun } : { stealth: null, costume: null, stats: null, size: null, bullet: null, gun, laser: null, impersonate: null, requires: {} }
   }
   c.props = m.props === undefined || m.props === null ? [] : readProps(m.props)
+  const added = m.added_projectiles === undefined || m.added_projectiles === null ? {} : keys(m.added_projectiles, ['grenade'], 'added_projectiles')
+  c.grenade = added.grenade === undefined || added.grenade === null ? null : readGrenade(added.grenade)
   c.glb = files.get('model/model.glb') ?? null
   files.delete('model/model.glb')
   c.files = files

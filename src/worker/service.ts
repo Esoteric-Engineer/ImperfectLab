@@ -100,7 +100,7 @@ export function modelInfo(m: Model): ModelInfo {
   }
 }
 
-// The laser's and the gun's effect bytes on this disc.
+// The laser's, the gun's and the grenade's effect bytes on this disc.
 const figures = new WeakMap<GameSource, budget.Figures>()
 export function effectFigures(src: GameSource): budget.Figures {
   let out = figures.get(src)
@@ -109,7 +109,7 @@ export function effectFigures(src: GameSource): budget.Figures {
       out = budget.figures(budget.measure(() => new effects.Effects(src.entry('Misc/game.nfx'))), imperfect.defaultLaser())
     } catch (e) {
       if (!(e instanceof LabError)) throw e
-      out = { laser: [0, 0], gun: [0, 0, 0] }
+      out = { laser: [0, 0], gun: [0, 0, 0], grenade: 0 }
     }
     figures.set(src, out)
   }

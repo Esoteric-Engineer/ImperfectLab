@@ -202,6 +202,17 @@ A gun (`z_button.gun`, [`FORMAT.md`](FORMAT.md)).
 - **No muzzle flash on Megalith or Van Roekel.** Their own shots use all four launch-effect slots. On other bases, swapped moves can use up the free ones.
 - **Storage.** Up to 4 characters can have a gun in one patch. `gun.s` and its table move the start of the arena 0x1d40 bytes later (0x1b0 more per extra character). The bullet's tuning field needs the character's own tuning file, so it takes a line in the tuning list (above), and the gun 253 bytes of the effect cache, 325 more with a muzzle flash and about as many again if costume 2's tint differs.
 
+## Grenade
+
+A grenade (`added_projectiles.grenade`, [`FORMAT.md`](FORMAT.md)).
+
+- **It is drawn only in a throwing move, until its throw time.** A throw cut short hides it without throwing.
+- **One throw per move.** A move with several launches throws one grenade, at the first launch event.
+- **A throw keeps the move's own hits.** On Daredevil's club attacks, the club's return is left out of a throw, since it would skip past the release.
+- **The arc is fixed:** 16 m/s ahead and 6 m/s up, aimed by the game at the opponent.
+- **No launch effect.** A base whose shots draw one from field 94 gets an empty launch-effect slot for the throw; with none left (Megalith, Van Roekel) the throw draws the base's.
+- **Storage.** `grenade.s` and its table move the start of the arena about 1.8 KB later (136 bytes more per extra character). The grenade's tuning field (177) needs the character's own tuning file, so it takes a line in the tuning list (above). The frag explosion takes 833 bytes of the effect cache; a stock explosion takes none, but its fireball texture comes from the owner's bundle into the character's.
+
 ## Swapped moves
 
 Moves taken from other bases (`moves`, [`FORMAT.md`](FORMAT.md)):
