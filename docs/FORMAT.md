@@ -201,6 +201,8 @@ Or, to take the shots out instead ([`LIMITATIONS.md`](LIMITATIONS.md#removed-pro
   - `low_energy_stun`: `false` stops Megalith being stunned when his energy runs low. `true` gives the stun to another base (`moves` then names `LowEnergyStun`, taken from Megalith).
   - `wall_climb`: `true` lets a base that can't climb walls climb them (`moves` then names their animations). Not allowed on a base that already climbs.
   - `wall_run`: `true` lets a base that can't run on walls run on them, the same way. Not allowed on a base that already runs on walls.
+  - `wall_run_up`: `false` keeps a character that runs on walls from running up them. `true` is refused.
+  - `wall_dive_range`: 1-40, in meters across, how far the super wall attack (`SuperWallAttackStart`) homes in on an opponent below. For a character that climbs or runs on walls.
   - `glide`: `true` turns flight into a glide (hold L in the air), on any base (a base that doesn't fly takes its flight animations from `moves`). Not with `flight: false`.
   - `glide_sink`: 1.5-10, the glide's sink in meters per second.
   - `glide_speed`: 3-25, the forward speed in flight, in meters per second.

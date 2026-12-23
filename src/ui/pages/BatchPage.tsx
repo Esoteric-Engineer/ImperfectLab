@@ -30,18 +30,19 @@ function SlotCard({ index, slot, count, busy }: { index: number; slot: BatchSlot
     if (next) store.setBatch(index, next)
   }
   const c = slot.character
-  const [tile, setTile] = useState<string | null>(null)
+  const png = c.files.get('ui/tile.png') ?? c.files.get('ui/tile_selected.png')
+  const tile = useRef<HTMLImageElement>(null)
   useEffect(() => {
-    const png = c.files.get('ui/tile.png') ?? c.files.get('ui/tile_selected.png')
-    const url = png ? URL.createObjectURL(new Blob([png as BlobPart], { type: 'image/png' })) : null
-    setTile(url)
-    return () => { if (url) URL.revokeObjectURL(url) }
-  }, [c])
+    if (!png || !tile.current) return
+    const url = URL.createObjectURL(new Blob([png as BlobPart], { type: 'image/png' }))
+    tile.current.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [png])
   return (
     <div className="card">
       <h4>{ordinal(index)} fighter</h4>
       <div className="credits-title">
-        {tile && <img className="credits-tile" src={tile} alt="" />}
+        {png && <img ref={tile} className="credits-tile" alt="" />}
         <div className="credits-name" style={{ color: c.nameColor }}>{c.displayName}</div>
       </div>
       <div className="form">

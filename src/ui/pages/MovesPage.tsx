@@ -10,7 +10,7 @@ import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
 import { formatG } from '../../core/format'
 import { keys, label } from '../../core/game/roster'
-import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, propTakenBones, defaultHolster, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, type MoveEffect, NO_SHOTS, type NoThrow, PICKUP_BASES, shieldThrows, type ShieldReturn, STUN_BASES, THROW_REACH, throwReachName, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
+import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, propTakenBones, defaultHolster, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, STUN_BASES, THROW_REACH, throwReachName, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
 import type { BoneLine, MeshData } from '../../core/preview'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { MovePreviewDialog } from '../components/MovePreviewDialog'
@@ -102,6 +102,7 @@ export function MovesPage() {
       )}
       {(mine || ownMoves) && <h4>More move options</h4>}
       {mine && WALL.some((w) => !w.bases.includes(c.base)) && <WallMoves cat={cat!} />}
+      {mine && WALL.some((w) => onWalls(c, w.key)) && <WallRules />}
       {mine && recoverAdded(cat!).length > 0 && <KnockdownRecovery cat={cat!} />}
       {mine && <Gliding cat={cat!} />}
       {mine && NO_SHOTS.includes(c.base) && <ProjectileMoves cat={cat!} />}
@@ -504,6 +505,8 @@ function setWall(cat: Catalog, w: Wall, on: boolean) {
   const before = new Set(wallRows(cat).map((r) => r.id))
   if (on) c.gameplay[w.key] = true
   else delete c.gameplay[w.key]
+  if (!onWalls(c, 'wall_run')) delete c.gameplay.wall_run_up
+  if (!WALL.some((x) => onWalls(c, x.key))) delete c.gameplay.wall_dive_range
   const after = wallRows(cat).map((r) => r.id)
   for (const id of before) {
     if (after.includes(id)) continue
@@ -552,6 +555,44 @@ function WallMoves({ cat }: { cat: Catalog }) {
             <tbody>{rows.map((r) => <AddedRow key={r.id} cat={cat} move={MOVE_IDS.get(r.id)!} required={r.required} />)}</tbody>
           </table>
         </>
+      )}
+    </OptionCard>
+  )
+}
+
+const DIVE = GAMEPLAY.wall_dive_range
+const DIVE_DEFAULT = 4.6
+
+function WallRules() {
+  const c = store.character
+  const gp = c.gameplay
+  const edited = () => store.touch('character')
+  const runs = onWalls(c, 'wall_run')
+  const dive = gp.wall_dive_range !== undefined
+  return (
+    <OptionCard on={(runs && gp.wall_run_up === false) || dive} head={<>
+      {runs && <label className="check"><input type="checkbox" checked={gp.wall_run_up === false} onChange={(e) => {
+        if (e.target.checked) gp.wall_run_up = false
+        else delete gp.wall_run_up
+        edited()
+      }} /> No running up walls</label>}
+      <label className="check"><input type="checkbox" checked={dive} onChange={(e) => {
+        if (e.target.checked) gp.wall_dive_range = DIVE_DEFAULT
+        else delete gp.wall_dive_range
+        edited()
+      }} /> Super wall attack range</label>
+    </>} note={<>
+      {runs && <>No running up walls: still runs along walls, but not straight up them.<br /></>}
+      Super wall attack range: targets an opponent only within this distance. The normal wall attack is unchanged.
+    </>}>
+      {dive && (
+        <div className="row">
+          <label>Range</label>
+          <span><NumberInput min={DIVE[0]} max={DIVE[1]} step={0.1} value={gp.wall_dive_range!} onChange={(v) => {
+            gp.wall_dive_range = Math.round(v * 10) / 10
+            edited()
+          }} /> m across</span>
+        </div>
       )}
     </OptionCard>
   )

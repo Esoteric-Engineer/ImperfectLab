@@ -1067,6 +1067,29 @@ describe('round trip', () => {
     expect(unplayed()).toBe(true)
   })
 
+  it('saves and loads the wall rules, and warns off walls', () => {
+    const c = character()
+    c.base = 'daredevil'
+    c.gameplay = { wall_run_up: false, wall_dive_range: 11.2 }
+    const back = imperfect.fromManifest(imperfect.manifest(c), new Map(c.files)).gameplay
+    expect(back).toEqual({ wall_run_up: false, wall_dive_range: 11.2 })
+    expect(imperfect.noWallRunUp(c)).toBe(true)
+    expect(imperfect.wallDiveRange(c)).toBe(11.2)
+    const m = structuredClone(imperfect.manifest(c)) as { stats: { gameplay: Record<string, unknown> } }
+    m.stats.gameplay.wall_run_up = true
+    expect(() => imperfect.fromManifest(m, new Map(c.files))).toThrow(LabError)
+    m.stats.gameplay = { wall_dive_range: 50 }
+    expect(() => imperfect.fromManifest(m, new Map(c.files))).toThrow(LabError)
+    const warned = () => imperfect.problems(c).filter(([l, msg]) => l === 'warning' && msg.includes('wall')).length
+    expect(warned()).toBe(0)
+    c.base = 'spiderman'
+    expect(warned()).toBe(1)
+    expect(imperfect.noWallRunUp(c)).toBe(false)
+    c.base = 'thing'
+    expect(warned()).toBe(2)
+    expect(imperfect.wallDiveRange(c)).toBe(null)
+  })
+
   it('saves and loads cutscenes and their audio, and leaves them out by default', () => {
     const c = character()
     expect(imperfect.manifest(c).cutscenes).toBeUndefined()
