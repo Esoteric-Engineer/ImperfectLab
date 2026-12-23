@@ -213,6 +213,17 @@ A grenade (`added_projectiles.grenade`, [`FORMAT.md`](FORMAT.md)).
 - **No launch effect.** A base whose shots draw one from field 94 gets an empty launch-effect slot for the throw; with none left (Megalith, Van Roekel) the throw draws the base's.
 - **Storage.** `grenade.s` and its table move the start of the arena about 1.8 KB later (136 bytes more per extra character). The grenade's tuning field (177) needs the character's own tuning file, so it takes a line in the tuning list (above). The frag explosion takes 833 bytes of the effect cache; a stock explosion takes none, but its fireball texture comes from the owner's bundle into the character's.
 
+## Shot from a prop
+
+A shot from a held prop (`added_projectiles.shot`, [`FORMAT.md`](FORMAT.md)).
+
+- **Aims at the opponent, as the game's own shots do.**
+- **The end of the prop is guessed from the model,** as the gun's is: the end of the prop's long side farther from the hand that holds it as modeled.
+- **One shot per move,** at one time.
+- **Launch effect.** The gun's muzzle flash when the character's Z gun has one, else an empty slot; with none left (Megalith, Van Roekel), the base's.
+- **Pierce covers only the projectile's own hit.** Its explosion and anything it spawns still hit the damage reduction value first.
+- **Storage.** `shot.s` and its table move the start of the arena about 0.9 KB later (32 bytes more per piercing template). The shot's tuning field (178) needs the character's own tuning file, so it takes a line in the tuning list (above). The gun bullet takes about 260 bytes of the effect cache, a stock projectile as much as its swap does (above), twice when costume 2's color differs.
+
 ## Swapped moves
 
 Moves taken from other bases (`moves`, [`FORMAT.md`](FORMAT.md)):

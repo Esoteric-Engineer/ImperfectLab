@@ -184,9 +184,9 @@ export function geometry(tris: Iterable<Tri[]>, gunBone: number, hand: Vec3): Ge
   return { muzzle, barrel: axis, up }
 }
 
-export function muzzleAttachment(gunBone: number, model: Pick<ngmtool.Model, 'nodes'>, g: Geometry): ngmtool.Attachment {
+export function muzzleAttachment(gunBone: number, model: Pick<ngmtool.Model, 'nodes'>, g: Geometry, index = MUZZLE_INDEX): ngmtool.Attachment {
   const off = holster.sub(g.muzzle, ngbtool.pose(model, null, 0)[gunBone][1])
-  return [gunBone, MUZZLE_KIND, MUZZLE_INDEX, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, off[0], off[1], off[2], 1]]
+  return [gunBone, MUZZLE_KIND, index, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, off[0], off[1], off[2], 1]]
 }
 
 const basis = (a: Vec3, b: Vec3): Mat3 => {
@@ -288,9 +288,9 @@ export function shotEvents(events: ngbtool.Event[], sound: Sound | null, bullets
   return [out.sort((x, y) => x[0] - y[0]), grow && held ? last + SPACING : grow ? Math.max(length, last + TAIL) : length]
 }
 
-export function bullet(T: R.Templates, internal: string, damage: number, effect: string): nottool.Template {
+export function bullet(T: R.Templates, internal: string, damage: number, effect: string, name = bulletName(internal)): nottool.Template {
   if (!T.has(TEMPLATE)) throw new LabError(`Global.not has no ${TEMPLATE} to make the gun's bullet from`)
-  const t = templates.clone(T.get(TEMPLATE), bulletName(internal))
+  const t = templates.clone(T.get(TEMPLATE), name)
   t.props = t.props.filter(([p]) => p !== P_MODEL && p !== P_OBJECT_SOUNDID)
   t.set(P_DAMAGE, nottool.vInt(Math.round(damage)))
   t.set(P_EFFECT1, nottool.vStr(effect))
@@ -301,7 +301,7 @@ export const bulletName = (internal: string) => `proj_${internal}Gun`
 
 const TRAIL = nfxtool.TYPES.indexOf('trail'), PARTSYS = nfxtool.TYPES.indexOf('partsys'), CONTROLLER = nfxtool.TYPES.indexOf('controller')
 
-function add(fx: Effects, type: number, body: string[], prefix: string): string {
+function addBlock(fx: Effects, type: number, body: string[], prefix: string): string {
   const same = fx.same(type, body)
   if (same) return same
   const [name] = fx.fresh(prefix)
@@ -309,14 +309,15 @@ function add(fx: Effects, type: number, body: string[], prefix: string): string 
   return name
 }
 
-// A short warm streak with a glow at its head, on the textures every match loads (Bundles/global).
-export function tracer(fx: Effects, internal: string): string {
+// A warm streak with a glowing head, on the textures every match loads (Bundles/global)
+export function tracer(fx: Effects, internal: string, paint: (type: number, body: string[]) => string[] = (_t, b) => b): string {
   const prefix = `${fx.prefix(internal)}gn`
-  const streak = add(fx, TRAIL, ['startcol (220,255,236,170)', 'endcol (0,255,190,90)', 'startsize 0.08', 'endsize 0', 'part_life 0.12',
+  const add = (type: number, body: string[], at: string) => addBlock(fx, type, paint(type, body), at)
+  const streak = add(TRAIL, ['startcol (220,255,236,170)', 'endcol (0,255,190,90)', 'startsize 0.08', 'endsize 0', 'part_life 0.12',
     'sampledelay 0.01', 'renderradius 20', 'max_particles 14'], prefix)
-  const glow = add(fx, PARTSYS, ['max_particles 1', 'part_size0 0.45', 'part_size1 0.3', 'type_flags2 0x80001', 'material GE_PAR_lensFlare_01_BW',
+  const glow = add(PARTSYS, ['max_particles 1', 'part_size0 0.45', 'part_size1 0.3', 'type_flags2 0x80001', 'material GE_PAR_lensFlare_01_BW',
     'startcol (230,255,230,160)', 'turbulence 0.0', 'gravity 0.0', 'partfadein 0.0', 'spawn_delay 0.0', 'duration 0.0', 'part_life 0.4'], prefix)
-  return add(fx, CONTROLLER, [`effectname ${streak}`, `effectname ${glow}`, 'renderradius -1', 'flags 0x400'], prefix)
+  return add(CONTROLLER, [`effectname ${streak}`, `effectname ${glow}`, 'renderradius -1', 'flags 0x400'], prefix)
 }
 
 // The prop swapped into the holster, placed like the gun.

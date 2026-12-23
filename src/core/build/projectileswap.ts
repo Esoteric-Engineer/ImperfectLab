@@ -6,11 +6,12 @@ import * as R from '../game/roster'
 import type { GameSource } from '../game/source'
 import * as nfxtool from '../mnroi/nfxtool'
 import * as ngmtool from '../mnroi/ngmtool'
-import type * as nottool from '../mnroi/nottool'
+import * as nottool from '../mnroi/nottool'
 import { Skeleton } from '../model/skeleton'
 import { PROJECTILE_LEAD, type Projectile } from '../package/imperfect'
 import { type Effects, hexAlpha, recolor, spawnedBy } from './effects'
 import { attachment, GREY_BUNDLE } from './flames'
+import * as gun from './gun'
 import { FIELDS, filled, LAUNCH_INDEX, SPAWN_KIND } from './projectiles'
 import * as shaders from './shaders'
 import * as templates from './templates'
@@ -22,6 +23,9 @@ export interface Donor {
   bytes: number
   right?: string // the shot whose beam ends on the right hand
 }
+
+// The gun's bullet and tracer (gun.ts), on Elektra's star template
+export const GUN = 'gun'
 
 // From the costume whose sprites tint best: Iron Man's, Heatwave's and Human Torch's costume 2 draw black-and-white or grey ones.
 export const DONORS: Record<string, Donor> = {
@@ -39,12 +43,13 @@ export const DONORS: Record<string, Donor> = {
   biohazard: { label: "Biohazard's slime blob", template: 'proj_bioHazBlob', bytes: 1450 },
   defcon: { label: "DefCon's mine trail", template: 'proj_dc1RangeAtt', bytes: 1840 },
   roekel: { label: "Van Roekel's plasma bomb", template: 'proj_vrLghtRepulsor', bytes: 500 },
+  gun: { label: 'Gun bullet (custom)', template: 'proj_elektraThrowStar', bytes: 260 },
 }
 
 // Donors whose shot draws a model of its own (Elektra's star, the plasma bomb), copied into the bundle.
 export const MODELED = ['elektra', 'megalith', 'roekel']
 
-const P_SOUND = 0x70
+const P_SOUND = 0x70, P_DAMAGE = 0x4b
 const GLOBAL = 'global'
 
 export interface Shot {
@@ -107,29 +112,61 @@ function spawnedOf(T: R.Templates, fx: Effects, template: string): string[] {
   return out.map((n) => T.get(n).name)
 }
 
-const rightSide = (p: Projectile) => p.from === 'bone' && p.bone.startsWith('R.')
+const rightSide = (p: Donated) => p.from === 'bone' && p.bone.startsWith('R.')
 
-export function templateOf(p: Projectile): string {
+export function templateOf(p: Donated): string {
   const d = DONORS[p.base]
   return d.right && rightSide(p) ? d.right : d.template
 }
 
-export const labelOf = (p: Projectile): string => (DONORS[p.base].right && rightSide(p) ? `${DONORS[p.base].label} (right-hand)` : DONORS[p.base].label)
+export function ownSound(T: R.Templates, p: Donated): Uint8Array | null {
+  if (p.base === GUN) return null
+  const t = templateOf(p)
+  return T.has(t) ? T.get(t).get(P_SOUND) ?? null : null
+}
+
+export const labelOf = (p: Donated): string => (DONORS[p.base].right && rightSide(p) ? `${DONORS[p.base].label} (right-hand)` : DONORS[p.base].label)
 
 const modelName = (n: string) => n.toLowerCase().replace(/\.nod$/, '')
 
+export type Donated = Pick<Projectile, 'base' | 'color' | 'alt_color' | 'from' | 'bone'>
+
+export interface Copies {
+  donor: R.BaseCharacter
+  label: string
+  names: [string, string] // the shot's template per costume
+  templates: nottool.Template[]
+  borrow: [string, string][][]
+  models: ngmtool.Model[][]
+  ends: EndMarker[]
+}
+
 // newName: templates.namer's, shared with the aura tint's copies.
 export function build(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Projectile, internal: string, newName: (old: string) => string): Shot {
-  const donorInfo = DONORS[p.base]
-  if (!donorInfo) throw new LabError(`there is no projectile ${p.base} to swap in`)
-  const T = base.t
-  const template = templateOf(p)
-  if (!T.has(template)) throw new LabError(`Global.not has no ${template}`)
+  if (!DONORS[p.base]) throw new LabError(`there is no projectile ${p.base} to swap in`)
   const tun = new tuning.Tuning(src, base)
   const has = filled(tun)
   const given = !has.some(Boolean)
   // any pick a copied move carries launches the shot
   const fields = given ? FIELDS : FIELDS.filter((_, i) => has[i])
+  const soundOf = (costume: number) => {
+    const replaced = String(tun.value(fields[0], costume ? tuning.SLOTS - 1 : 0))
+    return base.t.has(replaced) ? base.t.get(replaced).get(P_SOUND) : null
+  }
+  const out = copies(src, base, fx, p, internal, newName, soundOf)
+  const values = Array.from({ length: tuning.SLOTS }, (_, s) => out.names[s === tuning.SLOTS - 1 ? 1 : 0])
+  return { donor: out.donor, label: out.label, fields, values, templates: out.templates, borrow: out.borrow, models: out.models, given, ends: out.ends }
+}
+
+// The donor's shot, tinted per costume color; damage, when given, is its hit.
+export function copies(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Donated, internal: string, newName: (old: string) => string,
+  soundOf: (costume: number) => Uint8Array | null, damage?: number): Copies {
+  if (p.base === GUN) return gunCopies(src, base, fx, p, internal, newName, soundOf, damage)
+  const donorInfo = DONORS[p.base]
+  if (!donorInfo) throw new LabError(`there is no projectile ${p.base} to copy`)
+  const T = base.t
+  const template = templateOf(p)
+  if (!T.has(template)) throw new LabError(`Global.not has no ${template}`)
   const spawned = spawnedOf(T, fx, template)
   const own = templates.chain(T, template).map((t) => t.name.toLowerCase())
   const all = templates.chains(T, [template, ...spawned])
@@ -138,10 +175,9 @@ export function build(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Pr
   const out: nottool.Template[] = []
   const made = new Map<string, string>()
   const copiesOf = new Map<string, nottool.Template[]>()
-  const names = [0, tuning.SLOTS - 1].map((slot, costume) => {
+  const names = [0, 1].map((costume) => {
     const color = costume ? p.alt_color : p.color
-    const replaced = String(tun.value(fields[0], slot))
-    const sound = T.has(replaced) ? T.get(replaced).get(P_SOUND) : null
+    const sound = soundOf(costume)
     const key = `${color.toLowerCase()} ${sound ? [...sound].join(',') : ''}`
     if (!made.has(key)) {
       const renamed = new Map(all.map((t) => [t.name.toLowerCase(), newName(t.name)]))
@@ -152,6 +188,7 @@ export function build(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Pr
       const shot = copies.find((t) => t.name.toLowerCase() === name.toLowerCase())!
       if (sound) shot.set(P_SOUND, sound.slice())
       else shot.props = shot.props.filter(([pid]) => pid !== P_SOUND)
+      if (damage !== undefined) shot.set(P_DAMAGE, nottool.vInt(Math.round(damage)))
       const ownCopies = new Set(own.map((n) => renamed.get(n)!.toLowerCase()))
       for (const t of copies) if (!ownCopies.has(t.name.toLowerCase())) t.props = t.props.filter(([pid]) => pid !== P_SOUND)
       if (!hexAlpha(color)) for (const t of copies) t.props = t.props.filter(([pid]) => pid !== R.P_MODEL)
@@ -161,7 +198,6 @@ export function build(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Pr
     }
     return made.get(key)!
   })
-  const values = Array.from({ length: tuning.SLOTS }, (_, s) => names[s === tuning.SLOTS - 1 ? 1 : 0])
   const donor = new R.BaseCharacter(src, p.base, T)
   const global = textureNames(src, GLOBAL)
   const defs = shaders.blocks(src.entry('Materials/Shaders/definitions.nsa'))
@@ -196,10 +232,32 @@ export function build(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Pr
     const role = a && donorSk.nodes[a[0]]?.role
     return a && role ? [{ kind, index, role, mat: [...a[3]] }] : []
   })
-  return { donor, label: labelOf(p), fields, values, templates: out, borrow, models, given, ends }
+  return { donor, label: labelOf(p), names: [names[0], names[1]], templates: out, borrow, models, ends }
 }
 
-export function endMarkers(render: ngmtool.Model, sk: Skeleton, shot: Shot): [EndMarker[], string[]] {
+// The gun's bullet, its tracer recolored per costume
+function gunCopies(src: GameSource, base: R.BaseCharacter, fx: Effects, p: Donated, internal: string, newName: (old: string) => string,
+  soundOf: (costume: number) => Uint8Array | null, damage = gun.DEFAULT_DAMAGE): Copies {
+  const out: nottool.Template[] = []
+  const made = new Map<string, string>()
+  const names = [0, 1].map((costume) => {
+    const color = costume ? p.alt_color : p.color
+    const sound = soundOf(costume)
+    const key = `${color.toLowerCase()} ${sound ? [...sound].join(',') : ''}`
+    if (!made.has(key)) {
+      const effect = hexAlpha(color) ? gun.tracer(fx, internal, (type, body) => recolor(type, body, color)) : null
+      const t = gun.bullet(base.t, internal, damage, effect ?? '', newName(gun.TEMPLATE))
+      if (!effect) t.props = t.props.filter(([pid]) => pid !== R.P_EFFECT1)
+      if (sound) t.set(P_SOUND, sound.slice())
+      out.push(t)
+      made.set(key, t.name)
+    }
+    return made.get(key)!
+  })
+  return { donor: new R.BaseCharacter(src, gun.DONOR, base.t), label: DONORS[GUN].label, names: [names[0], names[1]], templates: out, borrow: [[], []], models: [[], []], ends: [] }
+}
+
+export function endMarkers(render: ngmtool.Model, sk: Skeleton, shot: Pick<Shot, 'ends'>): [EndMarker[], string[]] {
   const placed: EndMarker[] = [], missing: string[] = []
   for (const e of shot.ends) {
     if (render.attachments.some(([, k, i]) => k === e.kind && i === e.index)) continue
@@ -234,6 +292,8 @@ export function launchPoint(sk: Skeleton, p: Projectile): [[number, number, numb
 
 // The effect cache a projectile swap takes: one copy, or one per costume when their colors differ.
 export function bytes(p: Projectile): number {
-  if (!p.on || !DONORS[p.base]) return 0
-  return DONORS[p.base].bytes * (p.color.toUpperCase() === p.alt_color.toUpperCase() ? 1 : 2)
+  return p.on ? copyBytes(p) : 0
 }
+
+export const copyBytes = (p: Pick<Donated, 'base' | 'color' | 'alt_color'>): number =>
+  (DONORS[p.base]?.bytes ?? 0) * (p.color.toUpperCase() === p.alt_color.toUpperCase() ? 1 : 2)

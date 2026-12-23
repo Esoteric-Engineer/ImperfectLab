@@ -497,6 +497,67 @@ describe('round trip', () => {
     expect(imperfect.grenadeProblems(c)[0][0]).toBe('warning')
   })
 
+  it('saves a move that holds a prop in its other hand, and drops a hand that is the prop\'s own', () => {
+    const files = { 'model/model.glb': makeGlb() }
+    const ok = (props: Json) => imperfect.load(withManifest(files, (m) => { m.props = props })).props
+    const grip = { position: [0, 0.02, 0], rotation: [0, 0, 90] }
+    expect(ok([{ bone: 40, anchor: 'R.thigh', hand: 'left', moves: { SuperThrow: { ...grip, hand: 'right' }, SuperAttack1: { ...grip, hand: 'left' } } }])[0].moves)
+      .toEqual({ SuperThrow: { ...grip, hand: 'right' }, SuperAttack1: grip })
+    rejected(withManifest(files, (m) => { m.props = [{ bone: 40, anchor: 'chest', moves: { SuperThrow: { ...grip, hand: 'both' } } }] }), 'props[0].moves.SuperThrow.hand')
+    const c = character()
+    c.base = 'daredevil'
+    c.mapping.set(41, 'mixamorig:Hips')
+    c.props = [{ ...imperfect.defaultHeldProp(41), moves: { SuperThrow: { position: [0, 0, 0], rotation: [0, 0, 0], hand: 'left' } } }]
+    expect(imperfect.load(imperfect.save(c)).props).toEqual(c.props)
+  })
+
+  it("leaves a grip's hand out when it is the prop's own", () => {
+    const c = character()
+    c.base = 'daredevil'
+    c.mapping.set(41, 'mixamorig:Hips')
+    const grip = { position: [0, 0.02, 0] as [number, number, number], rotation: [0, 0, 90] as [number, number, number] }
+    c.props = [{ ...imperfect.defaultHeldProp(41), hand: 'left', moves: { SuperThrow: { ...grip, hand: 'left' }, SuperAttack1: { ...grip, hand: 'right' } } }]
+    expect(imperfect.manifest(c).props![0].moves).toEqual({ SuperThrow: grip, SuperAttack1: { ...grip, hand: 'right' } })
+  })
+
+  it('saves and loads a shot from a prop', () => {
+    const c = character()
+    c.base = 'daredevil'
+    c.mapping.set(40, 'mixamorig:Hips')
+    c.props = [imperfect.defaultHeldProp(40)]
+    c.shot = { ...imperfect.defaultPropShot(40), projectile: 'spiderman', color: '#00FF00', moves: { SuperThrow: 1.25, SuperAttack1: null }, damage: 25, pierce: true }
+    const d = imperfect.load(imperfect.save(c))
+    expect(d.shot).toEqual(c.shot)
+    expect(imperfect.save(d)).toEqual(imperfect.save(c))
+    expect(imperfect.shotProblems(c)).toEqual([])
+    const files = { 'model/model.glb': makeGlb() }
+    expect(imperfect.load(withManifest(files, (m) => { m.added_projectiles = { shot: { prop: 40 } } })).shot).toEqual(imperfect.defaultPropShot(40))
+    expect(imperfect.defaultPropShot(40)).toMatchObject({ projectile: 'gun', moves: { SuperThrow: null }, damage: 10, pierce: false })
+    const bad = (g: Json, text: string) => rejected(withManifest(files, (m) => { m.added_projectiles = { shot: g } }), text)
+    bad({ prop: 40, projectile: 'nuke' }, 'added_projectiles.shot.projectile')
+    bad({ prop: 40, damage: 0 }, 'added_projectiles.shot.damage')
+    bad({ prop: 40, moves: { Dance: null } }, 'unknown move')
+    bad({ prop: 40, moves: { SuperThrow: 61 } }, 'added_projectiles.shot.moves.SuperThrow')
+    bad({ prop: 40, pierce: 'yes' }, 'added_projectiles.shot.pierce')
+    bad({ prop: 40, angle: 45 }, 'unknown key')
+  })
+
+  it("checks the shot's prop and moves", () => {
+    const c = character()
+    c.base = 'daredevil'
+    const errors = () => imperfect.shotProblems(c).filter(([l]) => l === 'error').map(([, t]) => t).join('\n')
+    c.shot = imperfect.defaultPropShot(40)
+    expect(errors()).toContain('no prop is on that bone')
+    c.props = [imperfect.defaultHeldProp(40)]
+    expect(errors()).toBe('')
+    c.shot = { ...c.shot, moves: { HugeReactFloor2: null, Special1: null } }
+    expect(errors().match(/(opponent's|never played)/g)).toHaveLength(2)
+    c.shot = { ...c.shot, moves: Object.fromEntries(['SuperAttack1', 'SuperAttack2', 'SuperAttack3', 'SuperAttack4', 'SuperAttackFar', 'SuperAttackStomp', 'SuperLowAttack', 'SuperRiseAttack', 'SuperThrow'].map((id) => [id, null])) }
+    expect(errors()).toContain('more than 8')
+    c.shot = { ...c.shot, moves: {} }
+    expect(imperfect.shotProblems(c)[0][0]).toBe('warning')
+  })
+
   it('checks what the props are fixed to and how often they are held', () => {
     const c = character()
     c.base = 'daredevil'

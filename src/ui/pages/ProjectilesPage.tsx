@@ -1,10 +1,10 @@
 import * as projectileswap from '../../core/build/projectileswap'
-import { NO_SHOTS, PROJECTILE_BASES, PROJECTILE_FROM, PROJECTILE_POSITION, type ProjectileFrom, projectileDefault } from '../../core/package/imperfect'
+import { NO_SHOTS, PROJECTILE_FROM, PROJECTILE_POSITION, type ProjectileFrom, projectileDefault } from '../../core/package/imperfect'
 import { BoneSelect, PositionTable } from '../components/bones'
-import { ColorButton, Note, ToggleCard } from '../components/common'
+import { Note, ToggleCard } from '../components/common'
 import { store, useStore } from '../store'
 import { clubTip, giveProjectile } from '../projectiles'
-import { GrenadeCard } from './AddedProjectiles'
+import { DonorPicker, GrenadeCard, ShotCard } from './AddedProjectiles'
 import { PlacementView } from './MovesPage'
 
 const FROM_TEXTS: Record<ProjectileFrom, string> = {
@@ -27,7 +27,6 @@ export function ProjectilesPage() {
   const name = base?.label ?? 'This base'
   const bytes = projectileswap.bytes(p)
   const lead = projectileswap.lead(p)
-  const models = projectileswap.MODELED.includes(p.base)
   const setAxis = (k: number, v: number) => {
     p.position = p.position.map((x, i) => (i === k ? Math.round(v * 1000) / 1000 : x)) as typeof p.position
     edited()
@@ -50,20 +49,7 @@ export function ProjectilesPage() {
             {c.base === 'daredevil' ? clubTip('Daredevil-specific moves on the Moves page') : `${name}'s moves don't launch one, so ticking this also gives it a super ranged attack and super moves that shoot, taken from a character with the same build. Change them under Projectile moves on the Moves page.`}
           </>
           : "Every move that launches a shot launches the chosen projectile instead. It hits as hard as it does for its own character, explosion included."}>
-        <div className="form">
-          <label>Projectile</label>
-          <select value={p.base} onChange={(ev) => { p.base = ev.target.value; edited() }}>
-            {PROJECTILE_BASES.map((k) => <option key={k} value={k}>{projectileswap.DONORS[k].label}</option>)}
-          </select>
-          <label>Costume 1 color</label>
-          <ColorButton color={p.color} alpha onChange={(v) => { p.color = v; edited() }} />
-          <label>Costume 2 color</label>
-          <ColorButton color={p.alt_color} alpha onChange={(v) => { p.alt_color = v; edited() }} />
-        </div>
-        <Note>
-          The color sets the shot's hue and keeps its brightness, as the aura tint does. A fully transparent color (0%) hides the shot but it still hits.
-          {models ? ' The thrown model keeps its own colors, and is hidden with the shot.' : ''}
-        </Note>
+        <DonorPicker p={p} onChange={(d) => { Object.assign(p, d); edited() }} />
         <h4>Launched From</h4>
         {PROJECTILE_FROM.map((from) => (
           <label key={from} className="check block">
@@ -114,7 +100,7 @@ export function ProjectilesPage() {
       {!s.game ? <Note>Choose your game disc first: the throwing moves are read from it.</Note>
         : !moves ? <p className="muted">Reading every character's moves...</p>
         : !moves[c.base] ? <p className="muted">{name}'s moves could not be read from this disc.</p>
-        : <GrenadeCard cat={moves} />}
+        : <><GrenadeCard cat={moves} /><ShotCard cat={moves} /></>}
     </div>
   )
 }

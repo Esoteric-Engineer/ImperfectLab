@@ -11,6 +11,7 @@ import * as eyes from '../core/build/eyes'
 import * as cloth from '../core/build/cloth'
 import * as glint from '../core/build/glint'
 import * as gun from '../core/build/gun'
+import * as props from '../core/build/props'
 import { animGlb, animsOf, ClipFile, guessTurn, parseChoice, stateClips, type Timing, type Travel } from '../core/build/moveanim'
 import * as moveexport from '../core/build/moveexport'
 import * as reach from '../core/build/reach'
@@ -446,7 +447,8 @@ export class Service {
           moved = holsteredTris(moved, sk, q.holster, q.bone, anchor)
         })
         const grip = kind === 'propgrip' ? p.moves[move] : null
-        if (grip) moved = grippedTris(moved, grip, p.bone)
+        const handPos = (side: imperfect.GunSide) => sk.nodes[sk.node(`${side === 'left' ? 'L' : 'R'}.hand`) ?? 0].pos as [number, number, number]
+        if (grip) moved = grippedTris(moved, grip.hand && grip.hand !== p.hand ? props.otherHand(grip, handPos(p.hand), handPos(grip.hand)) : grip, p.bone)
         return { meshes: previewTextures(fittedMeshes(moved, bySlot, c.size)), bones: gameBones(sk, c.size) }
       } catch (e) {
         if (!(e instanceof LabError)) throw e

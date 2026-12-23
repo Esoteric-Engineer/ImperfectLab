@@ -133,7 +133,7 @@ function MoveRow({ cat, move, shotCell }: { cat: Catalog; move: Move; shotCell?:
   const travels = store.moveTravels()?.has(move.id) ?? false
   const baseShot = shotAt(cat, c.base, move)
   const given = baseShot === null && givesShot(c) && launchable(cat, move)
-  const thrown = Boolean(c.grenade?.moves.includes(move.id))
+  const thrown = Boolean(c.grenade?.moves.includes(move.id)) || (c.shot !== null && move.id in c.shot.moves)
   const shotFrom = baseShot ?? (given || thrown ? 0.5 : null)
   const seconds = clip && files.find(([m]) => m === clip.file)?.[2].find((x) => x.name === clip.clip)?.seconds
   // imported clips are listed only while the list is in use: every row listing them all is slow to draw
@@ -1087,11 +1087,17 @@ export function PlacementView({ first, method, args = [], what }: { first: 'back
 
 const PROP_PLACE = { position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number] }
 
+// The shot follows its prop; a grip in the prop's own hand loses its hand.
 function setProp(i: number, next: HeldProp | null) {
-  const c = store.character
-  c.props = next ? c.props.map((p, j) => (j === i ? next : p)) : c.props.filter((_, j) => j !== i)
+  const c = store.character, was = c.props[i]
+  const own = next && { ...next, moves: next.hand === was.hand ? next.moves : sameHand(next) }
+  c.props = own ? c.props.map((p, j) => (j === i ? own : p)) : c.props.filter((_, j) => j !== i)
+  if (c.shot?.prop === was.bone && (!own || own.bone !== was.bone)) c.shot = own ? { ...c.shot, prop: own.bone } : c.props.length ? { ...c.shot, prop: c.props[0].bone } : null
   store.touch('character')
 }
+
+const sameHand = (p: HeldProp): HeldProp['moves'] =>
+  Object.fromEntries(Object.entries(p.moves).map(([id, g]) => [id, g && g.hand === p.hand ? { position: g.position, rotation: g.rotation } : g]))
 
 function addProp(bone: number) {
   const c = store.character
@@ -1147,11 +1153,16 @@ function PropCard({ cat, index, prop, free, taken }: { cat: Catalog; index: numb
       <h4>Held in the hand for</h4>
       {picked.length > 0 && (
         <table className="gameplay grid">
-          <thead><tr><th>Move</th><th>Grip</th><th /></tr></thead>
+          <thead><tr><th>Move</th><th>Hand</th><th>Grip</th><th /></tr></thead>
           <tbody>{picked.map((id) => (
             <tr key={id}>
               <td>{MOVE_IDS.get(id)?.label ?? id}</td>
-              <td><label className="check"><input type="checkbox" checked={prop.moves[id] !== null} onChange={(e) => {
+              <td><select value={prop.moves[id]?.hand ?? prop.hand} title="Another hand needs a grip of its own" onChange={(e) => {
+                const hand = e.target.value as HeldProp['hand'], g = prop.moves[id] ?? { ...PROP_PLACE }
+                set({ moves: { ...prop.moves, [id]: { position: g.position, rotation: g.rotation, ...(hand === prop.hand ? {} : { hand }) } } })
+                if (hand !== prop.hand) setGripOf(id)
+              }}><option value="right">right</option><option value="left">left</option></select></td>
+              <td><label className="check"><input type="checkbox" checked={prop.moves[id] !== null} disabled={Boolean(prop.moves[id]?.hand && prop.moves[id]!.hand !== prop.hand)} onChange={(e) => {
                 set({ moves: { ...prop.moves, [id]: e.target.checked ? { ...PROP_PLACE } : null } })
                 setGripOf(e.target.checked ? id : null)
               }} /> its own</label>{prop.moves[id] && <button className="small" onClick={() => setGripOf(gripOf === id ? null : id)}>{gripOf === id ? 'Hide' : 'Edit'}</button>}</td>
@@ -1173,7 +1184,7 @@ function PropCard({ cat, index, prop, free, taken }: { cat: Catalog; index: numb
         </select>
       </div>
       {gripOf && grip && <HolsterPlace h={grip} from="where it is modeled in the hand, turning about its middle" view="front" kind="propgrip" title={`Grip for ${MOVE_IDS.get(gripOf)?.label.toLowerCase() ?? gripOf}`} what="the prop"
-        previewArgs={['propgrip', index, gripOf]} onChange={(next) => set({ moves: { ...prop.moves, [gripOf]: { position: next.position, rotation: next.rotation } } })} />}
+        previewArgs={['propgrip', index, gripOf]} onChange={(next) => set({ moves: { ...prop.moves, [gripOf]: { ...prop.moves[gripOf], position: next.position, rotation: next.rotation } } })} />}
     </div>
   )
 }

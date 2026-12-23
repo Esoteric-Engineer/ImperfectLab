@@ -26,6 +26,7 @@ import type { Effects } from './effects'
 import { EFFECT_FIELDS, effectNames, OWN_EFFECTS, Slots } from './effectslots'
 import * as projectiles from './projectiles'
 import * as shieldmod from './shield'
+import * as shotmod from './shot'
 import * as reach from './reach'
 import { scaleMotionSet, scaleRecord, strides } from './size'
 import * as tuning from './tuning'
@@ -769,7 +770,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   size = 1, idle: string[] = [], onBack: holster.Plan | null = null, throwDamage = false, shooter: gun.Plan | null = null,
   spawn: number | null = null, anims: MoveAnims | null = null, noShots: NoShots | null = null, noThrow: NoShots | null = null, airThrow: AirThrow | null = null,
   grip: holster.Prop | null = null, shield = false, fxEvents: ((state: string, rec: ngbtool.Record, borrowed: boolean) => ngbtool.Record) | null = null,
-  reworked: Set<string> | null = null, given = false, grenade: GrenadeMoves | null = null): MotionFiles {
+  reworked: Set<string> | null = null, given = false, grenade: GrenadeMoves | null = null, shot: ShotMoves | null = null): MotionFiles {
   const set = motionSetOf(base), stem = stemOf(set), name = internal.toLowerCase()
   const own = nmstool.parse(src.entry(`Motions/${set}`))
   const bundles = loadBundles(src, stem)
@@ -1179,7 +1180,6 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   }
   if (shield) notes.push(shieldMoves(src, own, bundles, displaced))
   if (shooter) notes.push(...gunMoves(src, base, own, bundles, models[0], shooter, size, plainModel))
-  if (grenade) notes.push(...grenadeMoves(src, own, bundles, displaced, grenade))
   // Reworks every played record whose role isn't null, one copy per role and record.
   const rework = (roleOf: (m: nmstool.Motion) => holster.Role | null, make: (role: holster.Role, anim: string, rec: ngbtool.Record) => ngbtool.Record): number => {
     const groups = new Map<string, [holster.Role, string, nmstool.Motion[]]>()
@@ -1280,6 +1280,9 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
     }
     notes.push(`aura: the effect set's events in ${changed} moves`)
   }
+  // after the effect set's pass, which would rewrite their picks and markers
+  if (grenade) notes.push(...grenadeMoves(src, own, bundles, displaced, grenade))
+  if (shot) notes.push(...shotMoves(src, own, bundles, displaced, shot))
   // the base's records the moves replaced, unless another state still plays them
   const used = new Set([...resolved(src, own, () => true).values()].map((m) => m.anim.toLowerCase()))
   for (const l of own.lines) if (l.motion) used.add(l.motion.anim.toLowerCase())
@@ -1354,6 +1357,56 @@ function grenadeMoves(src: GameSource, own: nmstool.MotionSet, bundles: Map<stri
       own.set({ ...m, anim: done.get(anim)! })
     }
     notes.push(`grenade: ${move.label} throws it at ${at.join(' and ')}`)
+  }
+  return notes
+}
+
+export interface ShotMoves {
+  moves: Record<string, number | null> // seconds, or null for shotmod.shotFrame's default
+  launch: number | null // launch-effect index the shot plays, or null for the move's own
+}
+
+// The move's own launching states, else the move's own state and its body-class twins.
+function shotMoves(src: GameSource, own: nmstool.MotionSet, bundles: Map<string, ngbtool.Record[]>, displaced: Set<string>, g: ShotMoves): string[] {
+  const notes: string[] = []
+  for (const [id, seconds] of Object.entries(g.moves)) {
+    const move = MOVE_IDS.get(id)
+    if (!move) throw new LabError(`there is no move ${id}`)
+    const now = resolved(src, own, holds(bundles))
+    const states = move.states.filter((st) => holster.role(st) !== null).flatMap((st) => {
+      const m = now.get(st.toLowerCase())
+      return m ? [m] : []
+    })
+    const recsOf = (anim: string) => SLOTS.flatMap((slot): [string, ngbtool.Record][] => {
+      const rec = bundles.get(slot)?.find((r) => r.name.toLowerCase() === anim.toLowerCase())
+      return rec ? [[slot, rec]] : []
+    })
+    const firing = states.filter((m) => recsOf(m.anim)[0]?.[1].events.some(([, t]) => t === projectiles.FIRE))
+    const twins = [id, `${id}Female`, `${id}Brute`].map((s) => s.toLowerCase())
+    const shooting = firing.length ? firing : states.filter((m) => twins.includes(m.state.toLowerCase()))
+    if (!shooting.length) throw new LabError(`${move.label} has no animation of the character's own to fire the shot from`)
+    const done = new Map<string, string>()
+    const at: string[] = []
+    for (const m of shooting) {
+      const anim = m.anim.toLowerCase()
+      if (!done.has(anim)) {
+        const found = recsOf(anim)
+        if (!found.length) throw new LabError(`${move.label} (${m.anim}) has no animation to fire the shot from`)
+        const fps = motionFps(m.opts)
+        const frame = shotmod.shotFrame(found[0][1], seconds === null ? null : seconds * fps, fps)
+        const out = found.map(([, rec]) => shotmod.shotRecord(rec, frame, g.launch))
+        const named = ownName(out[0])
+        found.forEach(([slot], i) => {
+          const into = bundles.get(slot)!
+          if (!into.some((r) => r.name.toLowerCase() === named.toLowerCase())) into.push({ ...out[i], name: named })
+        })
+        done.set(anim, named)
+        displaced.add(anim)
+        at.push(`${formatG(Math.round((frame / fps) * 100) / 100)} s`)
+      }
+      own.set({ ...m, anim: done.get(anim)! })
+    }
+    notes.push(`shot: ${move.label} fires it at ${[...new Set(at)].join(' and ')}`)
   }
   return notes
 }

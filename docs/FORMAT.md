@@ -87,7 +87,7 @@ Unknown keys are an error. A reader refuses a `version` newer than it knows and 
   "cutscenes": { "finisher": "wolverine", "audio": { "finisher_1": "cutscenes/finisher_1.asf" } },
   "sounds": { "3": {"file": "sounds/sound3.dsp"}, "10": {"game": "spiderman:4"} },
   "props": [{ "bone": 41, "hand": "right", "anchor": "chest", "holster": { "position": [0.05, -0.2, 0.05], "rotation": [-90, 45, 180] }, "moves": { "SuperAttackStomp": null, "SuperAirThrow": { "position": [0, 0.02, 0], "rotation": [0, 0, 90] } } }],
-  "added_projectiles": { "grenade": { "bone": 59, "moves": ["SuperAttackFar", "SuperJumpAttack"], "fuse": 3000, "explosion": "grenade", "damage": 10 } },
+  "added_projectiles": { "grenade": { "bone": 59, "moves": ["SuperAttackFar", "SuperJumpAttack"], "fuse": 3000, "explosion": "grenade", "damage": 10 }, "shot": { "prop": 41, "projectile": "gun", "color": "#FFECAA", "alt_color": "#FFECAA", "moves": { "SuperThrow": null, "SuperAttackStomp": 0.8 }, "damage": 10, "pierce": true } },
   "z_button": { "stealth": { "undetected": true, "untouchable": true, "visible": 0.2 }, "costume": { "normal": { "0": "alt" }, "alt": { "0": "textures/mat0_altz.png" } }, "stats": { "attack_damage_3": 40, "damage_taken": 0.5, "lift": "heavy" }, "size": 2, "bullet": 0.5, "gun": { "side": "right", "damage": 10, "energy": 5, "bullets": 3, "automatic": true, "holster": { "place": "back_right", "position": [0.05, -0.2, 0.05], "rotation": [-90, 45, 180] }, "swap": { "position": [0.05, -0.2, 0.05], "rotation": [-90, 45, 0] }, "sound": "116:3" }, "requires": { "energy": { "seconds": 8, "regen": false } } },
   "files": {"model/model.glb": "<sha256>", "ui/select_ready.png": "<sha256>"}
 }
@@ -180,7 +180,7 @@ Optional; left out with no pieces. The game's `cloth` effect, which Elektra's ha
 
 ### `projectile`
 Optional; left out when off. Another base's shot, recolored, in place of the shots the character's moves launch ([`LIMITATIONS.md`](LIMITATIONS.md#projectile-swap)). A base with none (`wolverine paradox daredevil aftershock`) is given it instead, launched by the moves changed on the Moves page ([`LIMITATIONS.md`](LIMITATIONS.md#given-projectile)).
-- `base` (default `ironman`): whose shot: `thing elektra johnnyohm spiderman storm venom heatwave humantorch ironman megalith magneto biohazard defcon roekel`.
+- `base` (default `ironman`): whose shot: `thing elektra johnnyohm spiderman storm venom heatwave humantorch ironman megalith magneto biohazard defcon roekel`, or `gun` (a custom bullet).
 - `color`, `alt_color` (default `#FF2000`): `#RRGGBB` or `#RRGGBBAA`; fully transparent hides the shot, which still hits.
 - `from` (default `bone`): `own` (the base's own launch point) or `bone`.
 - `bone` (default `head`; left out when `from` is `own`): `pelvis spine chest neck head`, or `R.` or `L.` followed by `clavicle upper_arm upper_twist forearm forearm_twist hand thigh calf foot toe`.
@@ -373,10 +373,10 @@ Optional, left out when empty. Up to 4 props, each held in a hand during its mov
 - `hand`: `right` or `left` (default `right`), the hand that holds it.
 - `anchor`: one of `projectile.bone`'s, the bone it is holstered on.
 - `holster`: optional, the `position` and `rotation` of the prop's middle from `anchor`, as `z_button.gun.holster`'s (default zero).
-- `moves`: optional, the moves that hold the prop, by `moves` id. A value is `null` (held as modeled) or `{position, rotation}`, a grip of its own about the prop's middle. A character's props are held in at most 32 motions in all, with at most 8 grips of their own.
+- `moves`: optional, the moves that hold the prop, by `moves` id. A value is `null` (held as modeled) or `{position, rotation}`, a grip of its own about the prop's middle, with an optional `hand` (`right` or `left`), the hand that holds it in that move. A writer leaves `hand` out when it is the prop's own. A character's props are held in at most 32 motions in all, with at most 8 grips of their own.
 
 ### `added_projectiles`
-Optional, left out when there is none. Projectiles a character throws on moves of its own choosing, beside the shots its moves already launch. One key for now:
+Optional, left out when there is none. Projectiles a character throws on moves of its own choosing, beside the shots its moves already launch. Each key is optional:
 
 #### `added_projectiles.grenade`
 The part of the model on a prop bone, thrown by `moves` as a projectile that explodes on contact or when its fuse runs out. Only bases with prop bones can have one.
@@ -385,6 +385,15 @@ The part of the model on a prop bone, thrown by `moves` as a projectile that exp
 - `fuse`: milliseconds, 500 to 10000 (default 3000).
 - `explosion`: `grenade` (default, a frag blast), or a stock explosion: `ironman`, `humantorch`, `megalith`, `defcon`, `magneto` or `biohazard`.
 - `damage`: 1 to 1000 (default 10), the hit of the grenade itself.
+
+#### `added_projectiles.shot`
+A projectile fired from the end of a held prop (`props`) ([`LIMITATIONS.md`](LIMITATIONS.md#shot-from-a-prop)).
+- `prop`: the `bone` of one of the `props`.
+- `projectile` (default `gun`): one of `projectile.base`'s.
+- `color`, `alt_color` (default `#FFECAA`): as `projectile`'s.
+- `moves`: the moves that fire it, by `moves` id, at most 8 (default `{"SuperThrow": null}`). A value is seconds into the move, 0 to 60, or `null` for its default time. Only the character's own moves.
+- `damage`: 1 to 1000 (default 10).
+- `pierce` (default `false`): `true` for hits that take health past the damage reduction value.
 
 ### `gun`
 Only in files from ImperfectLab builds before the gun became a Z action, where R drew it. A reader takes it as `z_button.gun` and ignores its `drawn`; a writer leaves it out.

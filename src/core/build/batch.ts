@@ -20,7 +20,7 @@ import * as moves from './moves'
 import * as laser from './laser'
 import * as projectileswap from './projectileswap'
 import { motionSetName, SLOTS } from './moves'
-import { airThrowCharacter, Builder, impersonates, mirrors, ownMotions, ownSounds, paintsReach, type PatchOutput, type Progress, Result, splitsCharge, throwsDamage, tuningFields, write, zCharacters, healthCharacters } from './patch'
+import { airThrowCharacter, Builder, impersonates, mirrors, ownMotions, ownSounds, paintsReach, type PatchOutput, type Progress, Result, splitsCharge, throwsDamage, tuningFields, write, zCharacters, healthCharacters, propShotDonor } from './patch'
 import { type BuildTarget, GAMECUBE } from './target'
 import * as templates from './templates'
 import { templateNames } from './templates'
@@ -58,6 +58,7 @@ export function batchTints(source: GameSource, chars: Batch, target: BuildTarget
     if (g) gun.tracer(fx, `x${i}`)
     if (g?.flash) flash.values(fx, `x${i}`, g.flash, tuning.SLOTS)
     if (c.grenade && grenade.EXPLOSIONS[c.grenade.explosion]?.template === null) grenade.fragEffect(fx, `x${i}`)
+    if (c.shot) projectileswap.copies(source, bases[i], fx, propShotDonor(c), `x${i}`, templates.namer(bases[i].t, `x${i}s`), () => null)
     if (c.moveLines.color === null && c.moveLines.alt_color === null) return
     const prefixes: [string, string] = [`x${i}f`, `x${i}a`]
     if (Object.values(c.moveEffects).includes('theirs')) moves.planEffects(source, bases[i], c.moveEffects, fx, c.moveLines, prefixes, [], moves.movedEffects(source, bases[i], c.moves))
@@ -140,6 +141,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   r.guns = results.flatMap((x) => (x.gun ? [x.gun] : []))
   r.propsChars = results.flatMap((x) => (x.props ? [x.props] : []))
   r.grenades = results.flatMap((x) => (x.grenade ? [x.grenade] : []))
+  r.shots = results.flatMap((x) => (x.shot ? [x.shot] : []))
   r.lasers = results.flatMap((x) => (x.laser ? [x.laser] : []))
   r.shields = results.flatMap((x) => (x.shield ? [x.shield] : []))
   r.notes = [...notes, ...results.flatMap((x, i) => x.notes.map((n) => `${batch[i].displayName}: ${n}`))]
@@ -170,6 +172,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   if (r.guns.length) r.dol = D.gun(r.dol, r.guns)
   if (r.propsChars.length) r.dol = D.props(r.dol, r.propsChars)
   if (r.grenades.length) r.dol = D.grenade(r.dol, r.grenades)
+  if (r.shots.length) r.dol = D.shot(r.dol, r.shots)
   if (r.lasers.length) r.dol = D.laser(r.dol, r.lasers)
   if (batch.some(impersonates)) r.dol = D.impersonate(r.dol, impersonationData())
   return r
