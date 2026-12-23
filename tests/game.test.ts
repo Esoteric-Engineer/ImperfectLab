@@ -3523,3 +3523,75 @@ describe.skipIf(!ISO)('prop shot', () => {
     expect(u32be(r.dol!, D.fileOffset(r.dol!, D.SHOT_PIERCE_SITE[0]))).toBe(0x9421ff50)
   })
 })
+describe.skipIf(!ISO)('wall rules', () => {
+  const src = () => gameSource()
+  const word = (d: Uint8Array, va: number) => u32be(d, D.fileOffset(d, va))
+  const target = (d: Uint8Array, va: number) => (va + (((word(d, va) & 0x3fffffc) << 6) >> 6)) >>> 0
+  const ruled = (base: string) => {
+    const c = tinted(base)
+    c.aura = { ...c.aura, mode: 'base' }
+    c.gameplay = { wall_run_up: false, wall_dive_range: 11.2 }
+    return c
+  }
+
+  it('finds the no-wall-run-up bit on no base', () => {
+    const t = new R.Templates(src().entry('Misc/Global.not'))
+    expect(R.keys().filter((k) => new R.BaseCharacter(src(), k, t).abilities & D.NO_WALL_RUN_UP_BIT)).toEqual([])
+  })
+
+  it('hooks the wall run starts and the wall attack aim, and lists the ranges', () => {
+    const dol = src().dol, lo = D.arenaLo(dol)
+    for (const [va, old] of D.WALL_PICK_SITES) {
+      expect(word(dol, va).toString(16).padStart(8, '0')).toBe(old)
+      expect(target(dol, va)).toBe(0x800d14f0)
+    }
+    expect(word(dol, D.WALL_AIM_SITE[0])).toBe(0x813a03ac)
+    const out = D.walls(dol, true, [{ internal: 'Synth', range: 11.2 }, { internal: 'Other', range: 3 }])
+    for (const [va] of D.WALL_PICK_SITES) expect(target(out, va)).toBe(lo + D.WALL_PICK)
+    expect(target(out, D.WALL_AIM_SITE[0])).toBe(lo + D.WALL_AIM)
+    const table = D.fileOffset(out, lo + D.WALL_DATA)
+    expect([0, 4, 8].map((k) => f32be(out, table + k))).toEqual([40, -0.5, 0.25])
+    expect(u32be(out, table + D.WALL_COUNT)).toBe(2)
+    const e = table + D.WALL_ENTRIES
+    expect(latin1(out, e, e + 9)).toBe('plr_synth')
+    expect(latin1(out, e + 0x20, e + 0x2c)).toBe('plr_altSynth')
+    expect(f32be(out, e + 0x40)).toBeCloseTo(11.2)
+    expect(f32be(out, e + D.WALL_ENTRY + 0x40)).toBe(3)
+    const up = D.walls(dol, true, [])
+    expect(word(up, D.WALL_AIM_SITE[0])).toBe(0x813a03ac)
+    const dive = D.walls(dol, false, [{ internal: 'Synth', range: 5 }])
+    for (const [va] of D.WALL_PICK_SITES) expect(target(dive, va)).toBe(0x800d14f0)
+    expect(() => D.walls(dol, false, [])).toThrow(LabError)
+  })
+
+  it('builds both rules for a wall runner, alone and in a batch', () => {
+    const c = ruled('daredevil')
+    expect(imperfect.problems(c).filter(([l, m]) => l === 'error' || m.includes('does nothing') || m.includes('no wall attack'))).toEqual([])
+    const r = new Builder(src(), c).build()
+    const t = new R.Templates(r.sets.get('Misc/Global.not')!)
+    for (const n of ['plr_Synth', 'plr_altSynth']) expect(R.u32(t.prop(n, R.P_ABILITIES))! & D.NO_WALL_RUN_UP_BIT).toBe(D.NO_WALL_RUN_UP_BIT)
+    for (const [va] of D.WALL_PICK_SITES) expect(target(r.dol!, va)).not.toBe(0x800d14f0)
+    expect(word(r.dol!, D.WALL_AIM_SITE[0]) & 0xfc000003).toBe(0x48000001)
+    expect(dolFeatures(c)).toEqual(expect.arrayContaining(['wall_run_up', 'wall_dive']))
+    expect(r.adds.has('Misc/PLAYER_Synth.nvb')).toBe(false)
+    expect(r.notes).toContain('walls: runs along walls but not up them; the super wall attack homes only within 11.2 m across')
+    const other = tinted('wolverine')
+    other.internalName = 'Other'
+    other.displayName = 'OTHER'
+    other.gameplay = { wall_dive_range: 4 }
+    const b = buildBatch(src(), [c, other])
+    const aim = target(b.dol!, D.WALL_AIM_SITE[0])
+    expect(u32be(b.dol!, D.fileOffset(b.dol!, aim - D.WALL_AIM + D.WALL_DATA) + D.WALL_COUNT)).toBe(2)
+  })
+
+  it('keeps the rules to characters on walls, and leaves the rest as before', () => {
+    const c = ruled('thing')
+    expect(imperfect.problems(c).filter(([l]) => l === 'warning').map(([, m]) => m).filter((m) => m.includes('wall')).length).toBe(2)
+    expect(dolFeatures(c).filter((f) => f.startsWith('wall'))).toEqual([])
+    const climber = ruled('spiderman')
+    expect(dolFeatures(climber).filter((f) => f.startsWith('wall'))).toEqual(['wall_dive'])
+    const r = buildBatch(src(), [tinted('wolverine')])
+    for (const [va, old] of D.WALL_PICK_SITES) expect(word(r.dol!, va).toString(16).padStart(8, '0')).toBe(old)
+    expect(word(r.dol!, D.WALL_AIM_SITE[0])).toBe(0x813a03ac)
+  })
+})

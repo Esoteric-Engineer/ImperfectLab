@@ -837,6 +837,48 @@ export function shot(dol: Uint8Array, chars: ShotCharacter[]): Uint8Array {
   return out
 }
 
+// wall.s, then its table
+const WALL_CODE =
+  '9421fff07c0802a69001001493e1000c7c7f1b783d80800d398c14f07d8903a64e8004212c030002408200387fe3fb783d80800d398cc5e07d8903a64e8004212c0300003800000041820008800303087400000438600002418200083860000083e1000c80010014' +
+  '7c0803a6382100104e8000209421ffa07c0802a690010064bf61004c801f00382c000045408202247f43d3783d80800d398cc5e07d8903a64e8004217c7e1b79418202083c608055386321103d808043398c49007d8903a64e8004217c7d1b783b8000007c1ce800' +
+  '408001e03c608055386321107f84e3783d808043398c17bc7d8903a64e8004217c7b1b783d808043398cff2c7d8903a64e8004217c03f0004182000c3b9c00014bffffbc480001b5838b000c3bab00102c1c00004081018c387b00047fa4eb783d808017398c2654' +
+  '7d8903a64e8004212c03000041820030387b0004389d00203d808017398c26547d8903a64e8004212c030000418200103bbd00443b9cffff4bffffb0c01d0040ec000032d0010008807f00082c030000418200b4388100103d80800b398c16d87d8903a64e800421' +
+  '7fc3f3783d80800b398c17247d8903a64e800421c0210010c0030000ec210028c0410014c0030004ec420028c0610018c0030008ec630028480000f1c00b0004fc03000040800058ec210072ec2208bac00b0008fc01000040810044c0010008fc01000041810038' +
+  '7fc3f378388100103d808006398ca8287d8903a64e800421387a0430388100103d808043398cdc847d8903a64e800421480000787fc3f3783d80800b398c17247d8903a64e8004217c641b78387a04303d808043398cdc847d8903a64e80042148000061c02b0000' +
+  'c01a0438ec000828d01a04387fc3f3783d80800b398c17507d8903a64e8004217c641b78387a043048000031c02b00003d808043398cfe087d8903a64e800421bb61004c800100647c0803a638210060813a03ac4e8000207d8802a6429f00057d6802a67d8803a6' +
+  '396b00104e800020'
+export const WALL_PICK = 0, WALL_AIM = 0x74, WALL_DATA = 0x2e0
+export const WALL_COUNT = 12, WALL_ENTRIES = 16, WALL_ENTRY = 0x44
+export const NO_WALL_RUN_UP_BIT = 0x40000
+// the bl Controller_FindRunWall of each wall run start
+export const WALL_PICK_SITES: [number, string][] = [[0x800c2fa8, '4800e549'], [0x800c5554, '4800bf9d'], [0x800c5e54, '4800b69d']]
+// fn_800E339C's lwz r9,0x3ac(r26), after the wall attack is aimed
+export const WALL_AIM_SITE: [number, string] = [0x800e3660, '813a03ac']
+
+export interface WallDiveCharacter {
+  internal: string
+  range: number // m across
+}
+
+export function walls(dol: Uint8Array, noUp: boolean, dives: WallDiveCharacter[]): Uint8Array {
+  if (dives.length > MAX_NEW) throw new LabError(`main.dol has room for ${MAX_NEW} characters' wall dive ranges, not ${dives.length}`)
+  if (!noUp && !dives.length) throw new LabError('no wall rules to add')
+  const table = new Uint8Array(WALL_ENTRIES + WALL_ENTRY * dives.length)
+  putF32be(table, 0, 40)
+  putF32be(table, 4, -0.5)
+  putF32be(table, 8, 0.25)
+  putU32be(table, WALL_COUNT, dives.length)
+  dives.forEach((d, i) => {
+    const at = WALL_ENTRIES + WALL_ENTRY * i
+    entityNames(d.internal).forEach((n, k) => table.set(field(n), at + 0x20 * k))
+    putF32be(table, at + 0x40, d.range)
+  })
+  const [out, lo] = textSection(dol, concat([fromHex(WALL_CODE), table]))
+  if (noUp) for (const [site, was] of WALL_PICK_SITES) put(out, fileOffset(out, site), fromHex(was), word(branch(site, lo + WALL_PICK, true)))
+  if (dives.length) put(out, fileOffset(out, WALL_AIM_SITE[0]), fromHex(WALL_AIM_SITE[1]), word(branch(WALL_AIM_SITE[0], lo + WALL_AIM, true)))
+  return out
+}
+
 // health.s, in a text section of its own like the gun's, then its table: each player's costume shows its damage stage.
 const HEALTH_CODE =
   '9421ffc07c0802a690010044bee1001c480003297d7f5b783d20805980093c2c813f00007c00480041820164901f00003bc000002c1e00044080015457dc20367f9cfa143b9c00043b2000003b4000003b6000003c608055386321103d808043398c49007d8903a64e800421' +

@@ -23,7 +23,7 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, noWallRunUp, problems, type Placement, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
 import * as cutscenes from './cutscenes'
 import * as damage from './damage'
 import * as effects from './effects'
@@ -199,6 +199,8 @@ export class Builder {
     if (this.r.grenade) this.r.dol = D.grenade(this.r.dol, [this.r.grenade])
     if (this.r.shot) this.r.dol = D.shot(this.r.dol, [this.r.shot])
     if (this.r.laser) this.r.dol = D.laser(this.r.dol, [this.r.laser])
+    const dives = wallDives([c])
+    if (noWallRunUp(c) || dives.length) this.r.dol = D.walls(this.r.dol, noWallRunUp(c), dives)
     if (impersonates(c)) this.r.dol = D.impersonate(this.r.dol, impersonationData())
     return this.r
   }
@@ -940,6 +942,11 @@ export class Builder {
     else if (gp.low_energy_stun === false) off |= LOW_ENERGY_STUN
     for (const w of WALL) if (gp[w.key]) on |= WALL_BITS[w.key]
     if ((gp.health_regen ?? 0) > 0) on |= HEALTH_REGEN_BIT
+    if (noWallRunUp(c)) on |= D.NO_WALL_RUN_UP_BIT
+    const dive = wallDiveRange(c)
+    if (noWallRunUp(c) || dive !== null) {
+      this.note(`walls: ${[noWallRunUp(c) ? 'runs along walls but not up them' : '', dive !== null ? `the super wall attack homes only within ${dive} m across` : ''].filter(Boolean).join('; ')}`)
+    }
     if (gp.glide) on |= D.GLIDE_BIT | (FLYERS.includes(c.base) ? 0 : FLY_UNCARRIED)
     if (c.baseMoves.range_grab) on |= RANGE_GRAB_BIT
     if (stretchReturns(c)) on |= reach.RETURN_ABILITY
@@ -1187,6 +1194,13 @@ export function healthCharacters(chars: Character[], target: BuildTarget = GAMEC
     if (!stages.length) return []
     const z = c.zButton?.costume || ghostTwinned(c, target) ? 1 : null
     return [{ internal: c.internalName, stages: stages.map(([, f]) => f), kept: z === null ? 1 : 2, z }]
+  })
+}
+
+export function wallDives(chars: Character[]): D.WallDiveCharacter[] {
+  return chars.flatMap((c) => {
+    const range = wallDiveRange(c)
+    return range === null ? [] : [{ internal: c.internalName, range }]
   })
 }
 

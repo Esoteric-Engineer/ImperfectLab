@@ -65,7 +65,7 @@ export const GAMEPLAY: Record<string, [number, number, boolean]> = {
   damage_taken: [0.1, 3.0, false], health: [10, 1000, true], health_regen: [0, 100, false], run_speed: [1.0, 30.0, false], glide_sink: [GLIDE_SINK[0], GLIDE_SINK[1], false],
   glide_speed: [GLIDE_SPEED[0], GLIDE_SPEED[1], false],
   sprint_speed: [1.0, 40.0, false], rage_per_super: [0.0, 100.0, false], rage_duration: [1000, 120000, true],
-  super_throw_range: [1.0, 20.0, false],
+  super_throw_range: [1.0, 20.0, false], wall_dive_range: [1.0, 40.0, false],
   attack_damage_1: [1, 1000, false], attack_damage_2: [1, 1000, false], attack_damage_3: [1, 1000, false],
   attack_damage_4: [1, 1000, false], attack_damage_5: [1, 1000, false], attack_damage_throw: [1, 1000, false],
   ...Object.fromEntries(COSTS.map((c): [string, [number, number, boolean]] => [c.key, [FALLBACK.includes(c.key) ? 0.1 : 0, 100, false]])),
@@ -226,7 +226,7 @@ export interface Credit {
   url: string
 }
 
-export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'health_regen' | 'run_speed' | 'sprint_speed' | 'rage_per_super' | 'rage_duration' | 'super_throw_range' | 'glide_sink' | 'glide_speed' | DamageKey | 'attack_damage_throw' | EnergyKey | RechargeKey, number>> & {
+export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'health_regen' | 'run_speed' | 'sprint_speed' | 'rage_per_super' | 'rage_duration' | 'super_throw_range' | 'wall_dive_range' | 'glide_sink' | 'glide_speed' | DamageKey | 'attack_damage_throw' | EnergyKey | RechargeKey, number>> & {
   lift?: string
   wire_swing?: boolean
   flight?: boolean
@@ -234,6 +234,7 @@ export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'health_regen'
   range_grab?: boolean
   wall_climb?: boolean
   wall_run?: boolean
+  wall_run_up?: boolean
   glide?: boolean
 }
 
@@ -745,6 +746,11 @@ export const airThrows = (c: Character) => Boolean(c.baseMoves.air_throw)
 export const shieldThrows = (c: Character) => Boolean(c.baseMoves.shield_throw)
 export const throwReturns = (c: Character) => Boolean(c.baseMoves.throw_return)
 export const glides = (c: Character) => Boolean(c.gameplay.glide)
+export const onWalls = (c: Character, key: WallKey) => Boolean(c.gameplay[key]) || WALL.find((w) => w.key === key)!.bases.includes(c.base)
+export const noWallRunUp = (c: Character) => c.gameplay.wall_run_up === false && onWalls(c, 'wall_run')
+// null: the game's own homing
+export const wallDiveRange = (c: Character): number | null =>
+  c.gameplay.wall_dive_range !== undefined && WALL.some((w) => onWalls(c, w.key)) ? c.gameplay.wall_dive_range : null
 export function addedState(c: Character, id: string): boolean {
   if (GLIDE.includes(id)) return glides(c) && !FLYERS.includes(c.base)
   if (RANGED.includes(id) && NO_SHOTS.includes(c.base)) return c.projectile.on
@@ -857,6 +863,10 @@ export function problems(c: Character): Problem[] {
     } else if (LOW_ENERGY_STUN.some((id) => c.moves[id])) out.push(['warning', 'the low-energy stun animation is picked but the stun is off, so it never plays'])
     if (!WALL.some((w) => c.gameplay[w.key] || w.bases.includes(c.base)) && WALL_JUMPS.some((id) => c.moves[id])) {
       out.push(['warning', 'wall jump animations are picked but neither wall climbing nor wall running is on, so they never play'])
+    }
+    if (c.gameplay.wall_run_up === false && !onWalls(c, 'wall_run')) out.push(['warning', "running up walls is off but the character doesn't run on walls, so it does nothing"])
+    if (c.gameplay.wall_dive_range !== undefined && !WALL.some((w) => onWalls(c, w.key))) {
+      out.push(['warning', "the wall dive range is set but the character neither climbs nor runs on walls, so it has no wall attack to limit"])
     }
   }
   if (givesShot(c) && c.base !== 'daredevil' && !launches(c)) out.push(['warning', 'the projectile has no move to launch it: pick some under Projectile moves on the Moves page'])
@@ -1520,7 +1530,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     if (v.length !== 6) throw new LabError('manifest: six display stats per costume')
     c.stats[k] = v.map((x) => num(x, 'a display stat', STAT_RANGE[0], STAT_RANGE[1], false, true)!)
   }
-  const gp = keys(st.gameplay ?? {}, [...Object.keys(GAMEPLAY), 'lift', 'wire_swing', 'flight', 'low_energy_stun', 'range_grab', 'glide', ...WALL.map((w) => w.key)], 'stats.gameplay')
+  const gp = keys(st.gameplay ?? {}, [...Object.keys(GAMEPLAY), 'lift', 'wire_swing', 'flight', 'low_energy_stun', 'range_grab', 'glide', 'wall_run_up', ...WALL.map((w) => w.key)], 'stats.gameplay')
   c.gameplay = {}
   for (const [k, [lo, hi, integer]] of Object.entries(GAMEPLAY)) {
     if (gp[k] !== null && gp[k] !== undefined) (c.gameplay as Record<string, number>)[k] = num(gp[k], k, lo, hi, true, integer)!
@@ -1540,6 +1550,10 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
   }
   if (gp.low_energy_stun !== null && gp.low_energy_stun !== undefined) c.gameplay.low_energy_stun = typed<boolean>(gp.low_energy_stun, 'boolean', 'low_energy_stun')
   for (const { key } of WALL) if (gp[key] !== null && gp[key] !== undefined && typed<boolean>(gp[key], 'boolean', key)) c.gameplay[key] = true
+  if (gp.wall_run_up !== null && gp.wall_run_up !== undefined) {
+    if (typed<boolean>(gp.wall_run_up, 'boolean', 'wall_run_up')) throw new LabError('manifest: wall_run_up can only be false, to keep a wall runner from running up walls')
+    c.gameplay.wall_run_up = false
+  }
   if (gp.glide !== null && gp.glide !== undefined && typed<boolean>(gp.glide, 'boolean', 'glide')) c.gameplay.glide = true
   const ui = keys(m.ui ?? {}, ['select', 'fade', 'strip_scale', 'ready_voice', 'banner'], 'ui')
   const sel = keys(ui.select ?? {}, [...POSES], 'ui.select')

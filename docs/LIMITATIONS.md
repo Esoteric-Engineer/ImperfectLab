@@ -309,6 +309,14 @@ A base that can't climb walls or run on them given wall climbing (`wall_climb`) 
 - **The animations are added like swapped moves:** the same memory cost, and other body classes are approximate.
 - **No ranged attack on the wall** (`WallClimbRangedAttack`). Only Spider-Man and Venom have one, and it fires the base's own projectile.
 
+## Wall rules
+
+No running up walls (`wall_run_up: false`) and the super wall attack's range (`wall_dive_range`, [`FORMAT.md`](FORMAT.md)):
+
+- **The super wall attack only.** The normal wall attack keeps the game's homing.
+- **The game's own target.** The attack homes only on the fighter the game picked, and only when that fighter is in range. No other fighter in range is looked for.
+- **Storage.** `wall.s` and its table move the start of the arena about 0.8 KB later (68 bytes per character with a range).
+
 ## Knockdown recovery
 
 A base without `HugeReactFloorRecover` or `HugeReactWallRecover` given them (`moves`, [`FORMAT.md`](FORMAT.md)):

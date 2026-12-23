@@ -41,6 +41,9 @@ export function CharacterPage() {
       if (c.gameplay.low_energy_stun === STUN_BASES.includes(key)) delete c.gameplay.low_energy_stun
       const dropped = WALL.filter((w) => c.gameplay[w.key] && w.bases.includes(key))
       for (const w of dropped) delete c.gameplay[w.key]
+      const on = (w: (typeof WALL)[number]) => Boolean(c.gameplay[w.key]) || w.bases.includes(key)
+      if (!on(WALL.find((w) => w.key === 'wall_run')!)) delete c.gameplay.wall_run_up
+      if (!WALL.some(on)) delete c.gameplay.wall_dive_range
       const ids = dropped.flatMap((w) => w.states).concat(dropped.length && !WALL.some((w) => c.gameplay[w.key]) ? WALL_JUMPS : [])
       for (const id of ids) {
         delete c.moves[id]

@@ -8,7 +8,7 @@ import * as nfxtool from '../mnroi/nfxtool'
 import { Model } from '../model/glb'
 import * as mapping from '../model/mapping'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, glides, glintOf, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
+import { airThrows, auraSet, glides, glintOf, noWallRunUp, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
 import * as cloth from './cloth'
 import * as effects from './effects'
 import * as effectsets from './effectsets'
@@ -20,7 +20,7 @@ import * as moves from './moves'
 import * as laser from './laser'
 import * as projectileswap from './projectileswap'
 import { motionSetName, SLOTS } from './moves'
-import { airThrowCharacter, Builder, impersonates, mirrors, ownMotions, ownSounds, paintsReach, type PatchOutput, type Progress, Result, splitsCharge, throwsDamage, tuningFields, write, zCharacters, healthCharacters, propShotDonor } from './patch'
+import { airThrowCharacter, Builder, impersonates, mirrors, ownMotions, ownSounds, paintsReach, type PatchOutput, type Progress, Result, splitsCharge, throwsDamage, tuningFields, wallDives, write, zCharacters, healthCharacters, propShotDonor } from './patch'
 import { type BuildTarget, GAMECUBE } from './target'
 import * as templates from './templates'
 import { templateNames } from './templates'
@@ -174,6 +174,8 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   if (r.grenades.length) r.dol = D.grenade(r.dol, r.grenades)
   if (r.shots.length) r.dol = D.shot(r.dol, r.shots)
   if (r.lasers.length) r.dol = D.laser(r.dol, r.lasers)
+  const dives = wallDives(batch)
+  if (batch.some(noWallRunUp) || dives.length) r.dol = D.walls(r.dol, batch.some(noWallRunUp), dives)
   if (batch.some(impersonates)) r.dol = D.impersonate(r.dol, impersonationData())
   return r
 }
