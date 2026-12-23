@@ -23,7 +23,7 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, problems, type Placement, WALL, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
 import * as cutscenes from './cutscenes'
 import * as damage from './damage'
 import * as effects from './effects'
@@ -41,6 +41,7 @@ import * as projectiles from './projectiles'
 import * as props from './props'
 import * as projectileswap from './projectileswap'
 import * as shield from './shield'
+import * as shotmod from './shot'
 import * as holster from './holster'
 import { impersonationData } from './impersonate'
 import * as laser from './laser'
@@ -77,11 +78,13 @@ export class Result {
   gun: D.GunCharacter | null = null
   props: D.PropsCharacter | null = null
   grenade: D.GrenadeCharacter | null = null
+  shot: D.ShotCharacter | null = null
   laser: D.LaserCharacter | null = null
   shield: D.ShieldCharacter | null = null
   guns: D.GunCharacter[] = []
   propsChars: D.PropsCharacter[] = []
   grenades: D.GrenadeCharacter[] = []
+  shots: D.ShotCharacter[] = []
   lasers: D.LaserCharacter[] = []
   shields: D.ShieldCharacter[] = []
 }
@@ -127,6 +130,8 @@ export class Builder {
   shieldSparkle: string | null = null
   shieldBind: [number, number, number] | null = null
   grenadeBorrow: [string, string][] = []
+  propShot: projectileswap.Copies | null = null
+  propShotGeometry: gun.Geometry | null = null
   target: BuildTarget
   private star: ngmtool.Model | null = null
   private namer: ((old: string) => string) | null = null
@@ -192,6 +197,7 @@ export class Builder {
     if (this.r.gun) this.r.dol = D.gun(this.r.dol, [this.r.gun])
     if (this.r.props) this.r.dol = D.props(this.r.dol, [this.r.props])
     if (this.r.grenade) this.r.dol = D.grenade(this.r.dol, [this.r.grenade])
+    if (this.r.shot) this.r.dol = D.shot(this.r.dol, [this.r.shot])
     if (this.r.laser) this.r.dol = D.laser(this.r.dol, [this.r.laser])
     if (impersonates(c)) this.r.dol = D.impersonate(this.r.dol, impersonationData())
     return this.r
@@ -326,6 +332,7 @@ export class Builder {
     ;[this.propCenter, this.gunGeometry, this.swapCenter] = propShape(c, baseModel, base.body, fitted, sk)
     this.gripCenter = gripCenterOf(c, fitted)
     this.propCenters = c.props.map((p) => holster.center(fitted.values(), p.bone))
+    this.propShotGeometry = c.shot ? propShotGeometry(c, sk, fitted, base.label) : null
     const tris = gripTris(c, fitted)
     const far = Object.keys(c.moveReach).length ? moves.farLimb(this.src, base, c.moveReach, c.moves) : null
     const imgs = this.materialImages(model)
@@ -384,6 +391,11 @@ export class Builder {
       for (const [bundleName, texture] of this.shot?.borrow[alt ? 1 : 0] ?? []) {
         if (!has(texture) && !extra.some(([n]) => n.toLowerCase() === texture.toLowerCase())) {
           extra.push(this.borrowTexture(bundleName, `${this.shot!.donor.label}'s`, texture))
+        }
+      }
+      for (const [bundleName, texture] of this.propShot?.borrow[alt ? 1 : 0] ?? []) {
+        if (!has(texture) && !extra.some(([n]) => n.toLowerCase() === texture.toLowerCase())) {
+          extra.push(this.borrowTexture(bundleName, `${this.propShot!.donor.label}'s`, texture))
         }
       }
       for (const [bundleName, texture] of this.grenadeBorrow) {
@@ -451,6 +463,14 @@ export class Builder {
         ownModels.push(shield.model(this.shieldStar(), prop, lit, normals, grenade.modelName(c.internalName, alt), renderBase.meshes.length ? renderBase.meshes[0][5] : [0, 0, 0], c.size))
         if (!alt) this.note(`grenade: ${[...prop.values()].reduce((n, l) => n + l.length, 0)} triangles on game bone ${gr.bone}, held until the throw and thrown as ${grenade.modelName(c.internalName, false)}`)
       }
+      if (c.shot && this.propShotGeometry) {
+        shotmod.marker(render, c.shot.prop, renderBase, this.propShotGeometry)
+        if (this.propShot) {
+          const [placed, missing] = projectileswap.endMarkers(render, sk, this.propShot)
+          if (!alt && placed.length) this.note(`shot: its beams end on ${placed.map((e) => `the ${e.role} bone`).join(' and ')}, as on ${this.propShot.donor.label}`)
+          if (!alt && missing.length) this.note(`shot: ${base.label} has no ${missing.join(', ')} bone, so the beams that end there start at the feet`)
+        }
+      }
       const beam = laserOf(c)
       if (beam) laser.marker(render, sk, beam)
       const sheen = glintOf(c)
@@ -460,7 +480,7 @@ export class Builder {
         const empty = trails.markers(render, sk, copy, c.trails.parts)
         if (empty.length) this.note(`motion trails: no part of the model follows the ${empty.join(', ')} bone, so its trail ends at the bone itself`)
       }
-      const [data] = bundle.buildNgm(ngm, render, renames, c.size, extraNodes, [...(this.shot?.models[alt ? 1 : 0] ?? []), ...ownModels])
+      const [data] = bundle.buildNgm(ngm, render, renames, c.size, extraNodes, uniqueModels([...(this.shot?.models[alt ? 1 : 0] ?? []), ...(this.propShot?.models[alt ? 1 : 0] ?? [])]).concat(ownModels))
       const otherNames = new Set(models.slice(1).map((m) => m.name.toLowerCase()))
       const missing = [...renames.keys()].filter((old) => !otherNames.has(old))
       if (missing.length) this.note(`the base bundle has no model named ${missing.join(', ')}`)
@@ -537,7 +557,7 @@ export class Builder {
     const c = this.c
     const tinted = c.aura.mode === 'tint', fire = flames.hasAny(c.flames), trailed = trails.hasAny(c.trails), theirs = Object.values(c.moveEffects).includes('theirs'), lined = paintsReach(c), eyed = eyes.hasAny(c.eyes), clothed = cloth.hasAny(c.cloth)
     const shoots = c.projectile.on, beam = laserOf(c), shielded = shieldThrows(c), set = effectsets.setOf(auraSet(c)), sheen = glintOf(c)
-    if (!tinted && !set && !fire && !trailed && !theirs && !lined && !eyed && !clothed && !gunOf(c) && !shoots && !beam && !shielded && !sheen && !c.grenade) return [null, null, [], null]
+    if (!tinted && !set && !fire && !trailed && !theirs && !lined && !eyed && !clothed && !gunOf(c) && !shoots && !beam && !shielded && !sheen && !c.grenade && !c.shot) return [null, null, [], null]
     const fx = this.nfx()
     const before = fx.used()
     const prefixes: [string, string] = [fx.copyPrefix(c.internalName, false), fx.copyPrefix(c.internalName, true)]
@@ -600,6 +620,17 @@ export class Builder {
       this.grenadeBorrow = effect ? grenade.borrowed(this.src, this.base, fx, effect, grenade.EXPLOSIONS[gr.explosion].owner) : []
       const lent = this.grenadeBorrow.map(([b, t]) => `${t} (${b})`)
       this.note(`grenade: launches ${grenade.templateName(c.internalName, false)} from tuning field ${grenade.FIELD}, hitting for ${gr.damage}; it bounces until it hits a fighter or an object or ${formatG(gr.fuse / 1000)} s pass, then explodes as ${grenade.EXPLOSIONS[gr.explosion].label} (${exp.name})${lent.length ? `; textures ${lent.join(', ')} borrowed` : ''}`)
+    }
+    const ps = c.shot
+    if (ps) {
+      const p = propShotDonor(c)
+      const out = projectileswap.copies(this.src, this.base, fx, p, c.internalName, this.templateName(), () => projectileswap.ownSound(this.base.t, p), ps.damage)
+      this.propShot = out
+      extra.push(...out.templates)
+      power = new Map([...(power ?? []), [shotmod.FIELD, shotmod.fieldValues(out.names, tuning.SLOTS)]])
+      const colors = ps.color.toUpperCase() === ps.alt_color.toUpperCase() ? ps.color : `${ps.color} and ${ps.alt_color}`
+      const borrowed = [...new Set(out.borrow.flat().map(([b, t]) => `${t} (${b})`))]
+      this.note(`shot: launches ${out.label} tinted ${colors} (${[...new Set(out.names)].join(' and ')}) from tuning field ${shotmod.FIELD} at the muzzle of the prop on game bone ${ps.prop}, hitting for ${ps.damage}${ps.pierce ? ', straight to health past the shield' : ''}${borrowed.length ? `; textures ${borrowed.join(', ')} borrowed` : ''}`)
     }
     if (beam) {
       const names = laser.build(fx, beam, c.internalName)
@@ -816,11 +847,25 @@ export class Builder {
     const c = this.c, gr = c.grenade
     if (!gr) return null
     const shots = Object.fromEntries(gr.moves.flatMap((id) => (c.moveAnims[id]?.shot !== undefined ? [[id, c.moveAnims[id].shot!]] : [])))
+    const quiet = this.quietLaunch()
+    return { moves: gr.moves, shots, quiet: quiet === 0 ? null : quiet }
+  }
+
+  // A launch-effect index that draws nothing (0 when field 94 is empty), or null when none is free.
+  quietLaunch(): number | null {
     const tun = new tuning.Tuning(this.src, this.base)
     const filled = (fid: number) => Array.from({ length: tuning.SLOTS }, (_, s) => tun.value(fid, s)).some(Boolean)
     const flashed = this.gunFlashField()
-    const quiet = filled(gun.LAUNCH_FIELD) || flashed !== null ? grenade.quietIndex(filled, [...moves.launchPicks(this.src, this.base, c.moves), ...(flashed === null ? [] : [flashed])]) : null
-    return { moves: gr.moves, shots, quiet }
+    return filled(gun.LAUNCH_FIELD) || flashed !== null ? grenade.quietIndex(filled, [...moves.launchPicks(this.src, this.base, this.c.moves), ...(flashed === null ? [] : [flashed])]) : 0
+  }
+
+  // The gun's muzzle flash when there is one, else nothing.
+  shotMoves(): moves.ShotMoves | null {
+    const c = this.c, ps = c.shot
+    if (!ps) return null
+    const flashed = this.gunFlashField()
+    const timed = Object.fromEntries(Object.entries(ps.moves).map(([id, t]) => [id, t ?? c.moveAnims[id]?.shot ?? null]))
+    return { moves: timed, launch: flashed !== null ? flashed - gun.LAUNCH_FIELD : this.quietLaunch() }
   }
 
   // The grenade's table entry in grenade.s.
@@ -857,9 +902,10 @@ export class Builder {
       const out = effectsets.withEvents(set, state, rec, this.setKs, borrowed)
       return shots && !borrowed && moves.shoots(state) ? effectsets.handShot(out, shots, !boneShots(c)) : out
     } : null
-    const m = moves.motionFiles(this.src, this.base, c.internalName, c.moves, thrown, c.moveEffects, this.moveFx, c.moveReach, fx, c.size, c.moveIdle, this.onBack(), throwsDamage(c), shooter, boneShots(c) ? projectiles.LAUNCH_INDEX : null, anims, noShots(c), noThrow(c), airThrowPlan(c), this.gripProp(), shieldThrows(c), fxEvents, null, givesShot(c), this.grenadeMoves())
+    const m = moves.motionFiles(this.src, this.base, c.internalName, c.moves, thrown, c.moveEffects, this.moveFx, c.moveReach, fx, c.size, c.moveIdle, this.onBack(), throwsDamage(c), shooter, boneShots(c) ? projectiles.LAUNCH_INDEX : null, anims, noShots(c), noThrow(c), airThrowPlan(c), this.gripProp(), shieldThrows(c), fxEvents, null, givesShot(c), this.grenadeMoves(), this.shotMoves())
     if (shooter) this.r.gun = this.gunEntry(shooter)
     if (c.grenade) this.r.grenade = this.grenadeEntry(m)
+    if (c.shot) this.r.shot = { internal: c.internalName, pierce: c.shot.pierce ? [...new Set(this.propShot!.names)] : [] }
     for (const [k, v] of m.files) this.r.adds.set(k, v)
     if (thrown !== undefined) this.note(`baton throw: reaches ${thrown} m (${this.base.label}'s about 8)`)
     if (throwsDamage(c)) this.note(`baton throw: hits for ${c.gameplay.attack_damage_throw}`)
@@ -1008,7 +1054,7 @@ export class Builder {
 
 // Whether the character gets its own motion set and animation bundles (Builder.motions).
 export function ownMotions(c: Character): boolean {
-  return Boolean(effectsets.setOf(auraSet(c))?.events.length) || gunOf(c) !== null || c.baseMoves.throw_reach !== undefined || c.baseMoves.holster !== undefined || c.baseMoves.grip !== undefined || throwsDamage(c) || Object.keys(c.moves).length > 0 || Object.keys(c.moveAnims).length > 0 || Object.keys(c.moveReach).length > 0 || c.moveIdle.length > 0 || c.size !== 1 || boneShots(c) || c.projectile.remove || c.baseMoves.no_throw !== undefined || airThrows(c) || shieldThrows(c) || c.grenade !== null
+  return Boolean(effectsets.setOf(auraSet(c))?.events.length) || gunOf(c) !== null || c.baseMoves.throw_reach !== undefined || c.baseMoves.holster !== undefined || c.baseMoves.grip !== undefined || throwsDamage(c) || Object.keys(c.moves).length > 0 || Object.keys(c.moveAnims).length > 0 || Object.keys(c.moveReach).length > 0 || c.moveIdle.length > 0 || c.size !== 1 || boneShots(c) || c.projectile.remove || c.baseMoves.no_throw !== undefined || airThrows(c) || shieldThrows(c) || c.grenade !== null || c.shot !== null
 }
 
 export const boneShots = (c: Character): boolean => c.projectile.on && c.projectile.from === 'bone'
@@ -1058,15 +1104,38 @@ export function gripTris(c: Character, tris: Map<number, Tri[]>): Map<number, Tr
   return new Map([...tris].map(([slot, list]) => [slot, list.map((t) => t.map((v): Tri[number] => [v[0], v[1], v[2], moved(v[3])]) as Tri)]))
 }
 
+// The shot's donor, on the side of the prop's hand.
+export function propShotDonor(c: Character): projectileswap.Donated {
+  const ps = c.shot!, hand = c.props.find((p) => p.bone === ps.prop)?.hand ?? 'right'
+  return { base: ps.projectile, color: ps.color, alt_color: ps.alt_color, from: 'bone', bone: `${hand === 'left' ? 'L' : 'R'}.hand` }
+}
+
+// The shot's prop's muzzle: its far end from the hand that holds it as modeled.
+function propShotGeometry(c: Character, sk: Skeleton, tris: Map<number, Tri[]>, label: string): gun.Geometry {
+  const ps = c.shot!, held = c.props.find((p) => p.bone === ps.prop)
+  if (!held) throw new LabError(`the shot is fired from game bone ${ps.prop}, and no prop is on that bone`)
+  if (!props.isPropBone(sk, ps.prop)) throw new LabError(`the shot's game bone ${ps.prop} is not one of ${label}'s prop bones (${props.propBones(sk).join(', ')})`)
+  const hand = sk.node(`${held.hand === 'left' ? 'L' : 'R'}.hand`)
+  if (hand === undefined) throw new LabError(`the skeleton has no ${held.hand} hand to hold the shot's prop`)
+  return gun.geometry(tris.values(), ps.prop, sk.nodes[hand].pos as ngbtool.Vec3)
+}
+
+const uniqueModels = (list: ngmtool.Model[]) => list.filter((m, i) => list.findIndex((x) => x.name.toLowerCase() === m.name.toLowerCase()) === i)
+
 export function propPlanOf(p: Character['props'][number], sk: Skeleton, label: string, center: ngbtool.Vec3): props.Plan {
   if (!props.isPropBone(sk, p.bone)) {
     const free = props.propBones(sk)
     throw new LabError(`game bone ${p.bone} is not a prop bone of ${label}${free.length ? `: pick one of ${free.join(', ')}` : ' (its skeleton has none)'}`)
   }
-  const hand = sk.node(`${p.hand === 'left' ? 'L' : 'R'}.hand`), anchor = sk.node(p.anchor)
-  if (hand === undefined) throw new LabError(`the skeleton has no ${p.hand} hand to hold a prop`)
+  const handOf = (side: GunSide) => {
+    const n = sk.node(`${side === 'left' ? 'L' : 'R'}.hand`)
+    if (n === undefined) throw new LabError(`the skeleton has no ${side} hand to hold a prop`)
+    return n
+  }
+  const anchor = sk.node(p.anchor)
   if (anchor === undefined) throw new LabError(`the skeleton has no ${p.anchor} bone to holster a prop on`)
-  return { bone: p.bone, hand, anchor, holster: p.holster, center, moves: p.moves }
+  const moves = Object.fromEntries(Object.entries(p.moves).map(([id, g]) => [id, g && { position: g.position, rotation: g.rotation, ...(g.hand ? { hand: handOf(g.hand) } : {}) }]))
+  return { bone: p.bone, hand: handOf(p.hand), anchor, holster: p.holster, center, moves }
 }
 
 export function gunPlanOf(c: Character, baseModel: ngmtool.Model, body: string, center: ngbtool.Vec3 | null, geometry: gun.Geometry | null,

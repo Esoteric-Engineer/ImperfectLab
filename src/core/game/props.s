@@ -9,7 +9,7 @@
 #   PLAYERS x {actor, entry or 0}, u32 count, count x entry}, written by dol.ts.
 # An entry: {char[32] entity name, char[32] alt entity name, u8 nodes a model needs, u8 props, u8 lines, pad,
 #   PROPS x {u8 bone, hand, holster anchor, pad, f32 bind position[3], f32 holster K[4][3]},
-#   LINES x {u16 motion, u8 prop, u8 grip or 0xff}, GRIPS x f32 K[4][3]}.
+#   LINES x {u16 motion, u8 prop, u8 grip or 0xff}, GRIPS x f32 K[4][3], GRIPS x u8 hand or 0xff (the prop's)}.
 # A prop's skin matrix is its holster K times the anchor's, or a grip K times the hand's.
 	.text
 	.globl props_pose
@@ -30,6 +30,7 @@
 	.set LINES, 0x144
 	.set GRIPS, 0x1c4
 	.set GRIP, 0x30
+	.set GRIP_HANDS, 0x344
 
 	.macro call fn
 	lis r12, \fn@ha
@@ -103,7 +104,14 @@ props_pose:
 	cmpwi r20, 0
 	beq 5f
 	lbz r5, 1(r22)
-	slwi r5, r5, 6
+	cmplwi r21, 0xff
+	beq 10f
+	addi r9, r21, GRIP_HANDS
+	lbzx r0, r27, r9
+	cmplwi r0, 0xff
+	beq 10f
+	mr r5, r0
+10:	slwi r5, r5, 6
 	add r5, r26, r5
 	cmplwi r21, 0xff
 	beq 6f

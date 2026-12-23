@@ -15,6 +15,7 @@ import { BULLETS as GUN_BULLETS, COOLDOWN as GUN_COOLDOWN, DAMAGE as GUN_DAMAGE,
 import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RANGED, RECOVER, SHOT_STATES, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
 import { type ClipInfo, clipList } from '../build/moveanim'
 import { GRIPS_MAX as PROP_GRIPS_MAX, heldStates, MAX as PROPS_MAX, NO_MOTION, STATES_MAX as PROP_STATES_MAX } from '../build/props'
+import { DAMAGE as SHOT_DAMAGE, DEFAULT_COLOR as DEFAULT_SHOT_COLOR, DEFAULT_DAMAGE as DEFAULT_SHOT_DAMAGE, DEFAULT_MOVES as DEFAULT_SHOT_MOVES, MOVES_MAX as SHOT_MOVES_MAX } from '../build/shot'
 import { DAMAGE as GRENADE_DAMAGE, DEFAULT_DAMAGE as DEFAULT_GRENADE_DAMAGE, DEFAULT_EXPLOSION, DEFAULT_FUSE, DEFAULT_MOVES as DEFAULT_GRENADE_MOVES, EXPLOSIONS, FUSE as GRENADE_FUSE } from '../build/grenade'
 import { DISTANCE, JUMP_DISTANCE, JUMPS, type Limb, LIMBS, PULLS } from '../build/reach'
 import { envMap, type Finish, FINISH_STRENGTH } from '../build/shaders'
@@ -115,7 +116,13 @@ export interface HeldProp {
   hand: GunSide
   anchor: string // a PROJECTILE_BONES role
   holster: { position: [number, number, number]; rotation: [number, number, number] }
-  moves: Record<string, { position: [number, number, number]; rotation: [number, number, number] } | null>
+  moves: Record<string, PropGrip | null>
+}
+// A move's own hold on a prop; `hand` is left out when it is the prop's own
+export interface PropGrip {
+  position: [number, number, number]
+  rotation: [number, number, number]
+  hand?: GunSide
 }
 export { PROPS_MAX, PROP_STATES_MAX, PROP_GRIPS_MAX }
 export interface Grenade {
@@ -129,6 +136,19 @@ export { EXPLOSIONS as GRENADE_EXPLOSIONS, GRENADE_DAMAGE, GRENADE_FUSE }
 export const defaultGrenade = (bone: number): Grenade => ({ bone, moves: [...DEFAULT_GRENADE_MOVES], fuse: DEFAULT_FUSE, explosion: DEFAULT_EXPLOSION, damage: DEFAULT_GRENADE_DAMAGE })
 // As dol.ts GRENADE_THROWS
 export const GRENADE_THROWS = 8
+// A projectile fired from a prop's muzzle in the moves named, at seconds into each or null for the default time.
+export interface PropShot {
+  prop: number // a props entry's bone
+  projectile: string // a PROJECTILE_BASES key
+  color: string
+  alt_color: string
+  moves: Record<string, number | null>
+  damage: number
+  pierce: boolean // its hits take health, not the shield
+}
+export { SHOT_DAMAGE, SHOT_MOVES_MAX }
+export const defaultPropShot = (prop: number): PropShot => ({ prop, projectile: 'gun', color: DEFAULT_SHOT_COLOR, alt_color: DEFAULT_SHOT_COLOR,
+  moves: Object.fromEntries(DEFAULT_SHOT_MOVES.map((id) => [id, null])), damage: DEFAULT_SHOT_DAMAGE, pierce: false })
 export const defaultHeldProp = (bone: number): HeldProp => ({ bone, hand: 'right', anchor: 'chest', holster: { position: [0, -0.2, 0.05], rotation: [0, 0, 0] }, moves: {} })
 export const gunBone = (base: string, side: GunSide): number => (GUN_BONES[base] ?? [39, 59])[side === 'right' ? 0 : 1]
 // The swap's game bone per base, right and left (gun.ts, swapBone).
@@ -289,7 +309,7 @@ export interface Eyes {
 }
 
 // Another base's shot in place of every shot the character's moves launch (build/projectiles.ts).
-export const PROJECTILE_BASES = ['thing', 'elektra', 'johnnyohm', 'spiderman', 'storm', 'venom', 'heatwave', 'humantorch', 'ironman', 'megalith', 'magneto', 'biohazard', 'defcon', 'roekel'] as const
+export const PROJECTILE_BASES = ['thing', 'elektra', 'johnnyohm', 'spiderman', 'storm', 'venom', 'heatwave', 'humantorch', 'ironman', 'megalith', 'magneto', 'biohazard', 'defcon', 'roekel', 'gun'] as const
 export const PROJECTILE_FROM = ['own', 'bone'] as const
 export type ProjectileFrom = (typeof PROJECTILE_FROM)[number]
 export const PROJECTILE_BONES = [
@@ -543,6 +563,7 @@ export interface Character {
   zButton: ZButton | null
   props: HeldProp[]
   grenade: Grenade | null
+  shot: PropShot | null
   ui: { select: Partial<Record<Pose, Placement>>; fade: number; strip_scale: number | null; ready_voice: string | null; banner: boolean }
   files: Map<string, Uint8Array>
 }
@@ -621,6 +642,7 @@ export function newCharacter(): Character {
     zButton: null,
     props: [],
     grenade: null,
+    shot: null,
     ui: { select: {}, fade: 36, strip_scale: null, ready_voice: null, banner: true },
     files: new Map(),
   }
@@ -698,8 +720,8 @@ export function manifest(c: Character): Json {
     move_anim_files: Object.keys(c.moveAnimFiles).length ? c.moveAnimFiles : undefined,
     cutscenes: hasCutscenes(c.cutscenes) ? { ...c.cutscenes, effects: Object.keys(c.cutscenes.effects).length ? c.cutscenes.effects : undefined, animation: Object.keys(c.cutscenes.animation).length ? c.cutscenes.animation : undefined } : undefined,
     sounds: Object.keys(c.sounds).length ? c.sounds : undefined,
-    props: c.props.length ? c.props : undefined,
-    added_projectiles: c.grenade ? { grenade: c.grenade } : undefined,
+    props: c.props.length ? c.props.map(ownHands) : undefined,
+    added_projectiles: c.grenade || c.shot ? { grenade: c.grenade ?? undefined, shot: c.shot ?? undefined } : undefined,
     z_button: z && (z.stealth || z.costume || zStats || z.size !== null || z.bullet !== null || z.gun || z.laser || zImpersonate) ? {
       stealth: z.stealth ? { undetected: z.stealth.undetected || undefined, untouchable: z.stealth.untouchable || undefined, visible: z.stealth.visible ?? undefined } : undefined,
       costume: z.costume ?? undefined,
@@ -714,6 +736,8 @@ export function manifest(c: Character): Json {
     files: Object.fromEntries([...files].sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([k, v]) => [k, sha(v)])),
   }
 }
+
+const ownHands = (p: HeldProp): HeldProp => ({ ...p, moves: Object.fromEntries(Object.entries(p.moves).map(([id, g]) => [id, g && g.hand === p.hand ? { position: g.position, rotation: g.rotation } : g])) })
 
 export type Problem = ['error' | 'warning' | 'note', string]
 
@@ -960,6 +984,7 @@ export function problems(c: Character): Problem[] {
   }
   out.push(...propProblems(c))
   out.push(...grenadeProblems(c))
+  out.push(...shotProblems(c))
   if (!c.files.get('ui/select_ready.png')) out.push(['warning', "no select-screen portrait: the base's portraits are used"])
   return out
 }
@@ -1102,7 +1127,15 @@ function readProps(v: unknown): HeldProp[] {
     const moves: HeldProp['moves'] = {}
     for (const [id, g] of Object.entries(typed<Record<string, unknown>>(p.moves ?? {}, 'object', `${what}.moves`))) {
       if (!MOVE_IDS.has(id)) throw new LabError(`manifest: unknown move ${JSON.stringify(id.slice(0, 40))} in ${what}.moves`)
-      moves[id] = g === null ? null : place(g, `${what}.moves.${id}`)
+      if (g === null) { moves[id] = null; continue }
+      const q = keys(g, ['position', 'rotation', 'hand'], `${what}.moves.${id}`)
+      const grip: PropGrip = place({ position: q.position, rotation: q.rotation }, `${what}.moves.${id}`)
+      if (q.hand !== undefined && q.hand !== null) {
+        const h = str(q.hand, `${what}.moves.${id}.hand`, 8)!
+        if (!(GUN_SIDES as readonly string[]).includes(h)) throw new LabError(`manifest: ${what}.moves.${id}.hand is one of ${GUN_SIDES.join(', ')}`)
+        if (h !== hand) grip.hand = h as GunSide
+      }
+      moves[id] = grip
     }
     return { bone: num(p.bone, `${what}.bone`, 0, 255, false, true)!, hand: hand as GunSide, anchor, holster: place(p.holster, `${what}.holster`), moves }
   })
@@ -1121,6 +1154,45 @@ function readGrenade(v: unknown): Grenade {
     explosion,
     damage: num(g.damage ?? DEFAULT_GRENADE_DAMAGE, 'added_projectiles.grenade.damage', ...GRENADE_DAMAGE, false, true)!,
   }
+}
+
+function readShot(v: unknown): PropShot {
+  const what = 'added_projectiles.shot'
+  const g = keys(v, ['prop', 'projectile', 'color', 'alt_color', 'moves', 'damage', 'pierce'], what)
+  const projectile = str(g.projectile ?? 'gun', `${what}.projectile`, 20)!
+  if (!(PROJECTILE_BASES as readonly string[]).includes(projectile)) throw new LabError(`manifest: ${what}.projectile is one of ${PROJECTILE_BASES.join(', ')}`)
+  const moves: PropShot['moves'] = {}
+  const given = g.moves === undefined ? Object.fromEntries(DEFAULT_SHOT_MOVES.map((id) => [id, null])) : typed<Record<string, unknown>>(g.moves, 'object', `${what}.moves`)
+  for (const [id, t] of Object.entries(given)) {
+    if (!MOVE_IDS.has(id)) throw new LabError(`manifest: unknown move ${JSON.stringify(id.slice(0, 40))} in ${what}.moves`)
+    moves[id] = t === null ? null : num(t, `${what}.moves.${id}`, 0, 60, false)!
+  }
+  return {
+    prop: num(g.prop, `${what}.prop`, 0, 255, false, true)!,
+    projectile,
+    color: color(g.color ?? DEFAULT_SHOT_COLOR, `${what}.color`),
+    alt_color: color(g.alt_color ?? g.color ?? DEFAULT_SHOT_COLOR, `${what}.alt_color`),
+    moves,
+    damage: num(g.damage ?? DEFAULT_SHOT_DAMAGE, `${what}.damage`, ...SHOT_DAMAGE, false, true)!,
+    pierce: typed<boolean>(g.pierce ?? false, 'boolean', `${what}.pierce`),
+  }
+}
+
+// Checks that need no skeleton
+export function shotProblems(c: Character): Problem[] {
+  const g = c.shot
+  if (!g) return []
+  const out: Problem[] = []
+  if (!c.props.some((p) => p.bone === g.prop)) out.push(['error', `the shot is fired from the prop on game bone ${g.prop}, and no prop is on that bone: pick one of the props on the Projectiles page`])
+  const ids = Object.keys(g.moves)
+  if (!ids.length) out.push(['warning', 'the shot from a prop is never fired: pick the moves that fire it on the Projectiles page'])
+  for (const id of ids) {
+    const label = MOVE_IDS.get(id)?.label ?? id
+    if (!heldStates(id).length) out.push(['error', `${label} is the opponent's, so it can't fire the shot: untick it on the Projectiles page`])
+    else if (NO_MOTION.has(id)) out.push(['error', `${label} is never played by the game, so it can't fire the shot: untick it on the Projectiles page`])
+  }
+  if (ids.length > SHOT_MOVES_MAX) out.push(['error', `the shot is fired by ${ids.length} moves, more than ${SHOT_MOVES_MAX}: untick some on the Projectiles page`])
+  return out
 }
 
 export function grenadeTakenBones(c: Character): Map<number, string> {
@@ -1732,8 +1804,9 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     c.zButton = c.zButton ? { ...c.zButton, gun } : { stealth: null, costume: null, stats: null, size: null, bullet: null, gun, laser: null, impersonate: null, requires: {} }
   }
   c.props = m.props === undefined || m.props === null ? [] : readProps(m.props)
-  const added = m.added_projectiles === undefined || m.added_projectiles === null ? {} : keys(m.added_projectiles, ['grenade'], 'added_projectiles')
+  const added = m.added_projectiles === undefined || m.added_projectiles === null ? {} : keys(m.added_projectiles, ['grenade', 'shot'], 'added_projectiles')
   c.grenade = added.grenade === undefined || added.grenade === null ? null : readGrenade(added.grenade)
+  c.shot = added.shot === undefined || added.shot === null ? null : readShot(added.shot)
   c.glb = files.get('model/model.glb') ?? null
   files.delete('model/model.glb')
   c.files = files

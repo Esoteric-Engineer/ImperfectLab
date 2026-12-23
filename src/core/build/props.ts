@@ -19,13 +19,17 @@ export interface Place {
   rotation: Vec3
 }
 
+export interface Grip extends Place {
+  hand?: number
+}
+
 export interface Plan {
   bone: number
   hand: number
   anchor: number
   holster: Place
   center: Vec3
-  moves: Record<string, Place | null>
+  moves: Record<string, Grip | null>
 }
 
 // A move's own states, not the opponent's.
@@ -40,7 +44,7 @@ export const propBones = (sk: Skeleton): number[] => sk.nodes.filter((n) => isPr
 export function sized(p: Plan, size: number): Plan {
   if (size === 1) return p
   const k = (v: Vec3) => v.map((x) => x * size) as Vec3
-  const place = (q: Place): Place => ({ ...q, position: k(q.position) })
+  const place = <T extends Place>(q: T): T => ({ ...q, position: k(q.position) })
   return { ...p, holster: place(p.holster), center: k(p.center), moves: Object.fromEntries(Object.entries(p.moves).map(([id, g]) => [id, g && place(g)])) }
 }
 
@@ -49,6 +53,9 @@ export function gripK(g: Place, center: Vec3): number[] {
   const R = holster.turn(g.rotation)
   return holster.kOf(R, holster.add(holster.sub(center, holster.apply(R, center)), g.position))
 }
+
+// A grip in another hand starts from the prop moved by the hands' offset at bind.
+export const otherHand = <T extends Place>(g: T, from: Vec3, to: Vec3): T => ({ ...g, position: holster.add(g.position, holster.sub(to, from)) })
 
 // model: as the game draws it (with any gun bones, at the character's size); states: main.dol's motion ids by state name.
 export function entry(internal: string, model: Pick<ngmtool.Model, 'nodes'>, plans: Plan[], states: Map<string, number>): PropsCharacter {
@@ -62,11 +69,16 @@ export function entry(internal: string, model: Pick<ngmtool.Model, 'nodes'>, pla
     for (const [id, g] of Object.entries(p.moves)) {
       const held = heldStates(id)
       if (!held.length) throw new LabError(`${MOVE_IDS.get(id)?.label ?? id} has no state of the character's own to hold a prop in`)
-      const grip = g ? out.grips.push(gripK(g, p.center)) - 1 : null
+      const hand = g?.hand !== undefined && g.hand !== p.hand ? g.hand : undefined
+      if (hand !== undefined) {
+        if (hand >= model.nodes.length) throw new LabError(`the skeleton has no game bone ${hand} to hold a prop`)
+        out.nodes = Math.max(out.nodes, hand + 1)
+      }
+      const grip = g ? out.grips.push(gripK(hand === undefined ? g : otherHand(g, bind[p.hand][1], bind[hand][1]), p.center)) - 1 : null
       for (const s of held) {
         const motion = states.get(s)
         if (motion === undefined) throw new LabError(`main.dol has no motion ${s}`)
-        out.lines.push({ prop: i, motion, grip })
+        out.lines.push({ prop: i, motion, grip, ...(hand === undefined ? {} : { hand }) })
       }
     }
   })

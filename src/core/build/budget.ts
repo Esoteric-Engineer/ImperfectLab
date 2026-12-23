@@ -58,5 +58,6 @@ export function fromFigures(f: Figures | undefined): Measure {
 
 export function sharedBytes(c: Character, m: Measure): number {
   const g = gunOf(c), beam = c.zButton?.laser
-  return trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile) + (beam ? m.laser(beam) : 0) + (g ? m.gun(g.flash) : 0) + (c.grenade ? m.grenade(c.grenade.explosion) : 0)
+  return trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile) + (beam ? m.laser(beam) : 0) + (g ? m.gun(g.flash) : 0) + (c.grenade ? m.grenade(c.grenade.explosion) : 0) +
+    (c.shot ? projectileswap.copyBytes({ base: c.shot.projectile, color: c.shot.color, alt_color: c.shot.alt_color }) : 0)
 }

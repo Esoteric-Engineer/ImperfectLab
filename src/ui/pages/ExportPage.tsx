@@ -36,7 +36,7 @@ export function ExportPage() {
   const out = outName ?? defaultOut
 
   const fitProblem = s.fitProblem()
-  const cat = c.grenade && g ? s.moveCatalog() : null
+  const cat = (c.grenade || c.shot) && g ? s.moveCatalog() : null
   const problems = useMemo(() => {
     const p: [string, string][] = [...characterProblems(c)]
     if (!g) p.push(['warning', 'choose the game disc to check the mapping and to patch'])
@@ -50,6 +50,10 @@ export function ExportPage() {
       for (const id of c.grenade?.moves ?? []) {
         const m = MOVE_IDS.get(id)
         if (m && !grenadeThrowable(cat, m)) p.push(['error', `${m.label} has no animation on ${label(c.base)} to throw the grenade from: remove it on the Projectiles page`])
+      }
+      for (const id of Object.keys(c.shot?.moves ?? {})) {
+        const m = MOVE_IDS.get(id)
+        if (m && !grenadeThrowable(cat, m)) p.push(['error', `${m.label} has no animation on ${label(c.base)} to fire the shot from: remove it on the Projectiles page`])
       }
     }
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)

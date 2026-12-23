@@ -26,6 +26,7 @@ import * as reach from '../src/core/build/reach'
 import { buildSecret } from '../src/core/build/secret'
 import * as shaders from '../src/core/build/shaders'
 import * as shield from '../src/core/build/shield'
+import * as shotmod from '../src/core/build/shot'
 import { batchTints, buildBatch, checkBatch, ordinal } from '../src/core/build/batch'
 import { Builder, report, tuningFields } from '../src/core/build/patch'
 import * as templates from '../src/core/build/templates'
@@ -3368,5 +3369,157 @@ describe.skipIf(!ISO)('grenade', () => {
     expect(r.grenades).toEqual([])
     expect(target(r.dol!, 0x80074ce8)).toBe(0x8009f51c)
     expect([0x800a02c0, 0x800a03e4, 0x8009f130].map((x) => target(r.dol!, x))).toEqual([0x800a0e04, 0x800a0e04, 0x800ad0dc])
+  })
+})
+
+describe('shot events', () => {
+  const rec = (events: ngbtool.Event[], length = 60): ngbtool.Record => ({ name: 'x', length, head: new Uint8Array(0), pointers: [], tracks: [], events, extra: [] })
+
+  it('fires after the move\'s own events at the frame and puts its pick back', () => {
+    const out = shotmod.shotRecord(rec([[0, projectiles.PICK, 3, 0], [20, 0x17, 1, 0], [40, projectiles.FIRE, 0, 0]]), 20, 2)
+    expect(out.events.map(([f, t, v]) => [f, t, v])).toEqual([[0, projectiles.PICK, 3], [20, 0x17, 1], [20, projectiles.PICK, shotmod.PICK_VALUE], [20, projectiles.SPAWN, shotmod.MARKER],
+      [20, 0x50, 3], [20, projectiles.FIRE, 0], [20, projectiles.PICK, shotmod.RESTORE_VALUE], [40, projectiles.FIRE, 0]])
+    expect(shotmod.fires(out)).toBe(true)
+    expect(shotmod.shotRecord(rec([]), 99, null).events.map(([f, t]) => [f, t])).toEqual([[60, projectiles.PICK], [60, projectiles.SPAWN], [60, projectiles.FIRE], [60, projectiles.PICK]])
+  })
+
+  it('times the shot by the clip, the move\'s own launch, a throw\'s release, or halfway', () => {
+    expect(shotmod.shotFrame(rec([[40, projectiles.FIRE, 0, 0]]), 12, 30)).toBe(12)
+    expect(shotmod.shotFrame(rec([[40, projectiles.FIRE, 0, 0]]), null, 30)).toBe(40)
+    expect(shotmod.shotFrame(rec([[20.27, 0x59, 0, 0], [23.44, 0x1f, 0, 0]], 70), null, 30)).toBeCloseTo(32.44)
+    expect(shotmod.shotFrame(rec([[4, 0x59, 1, 0]]), null, 30)).toBe(30)
+  })
+})
+
+describe.skipIf(!ISO)('prop shot', () => {
+  const src = () => gameSource()
+  const tunedValues = (nvb: Uint8Array, fid: number) => {
+    const t = Object.create(tuning.Tuning.prototype) as tuning.Tuning
+    t.fields = nvbtool.parseNdb(src().entry('Misc/defaults.ndb')).fields('PLAYER')
+    t.nvb = nvbtool.parseNvb(nvb)
+    return Array.from({ length: tuning.SLOTS }, (_, s) => t.value(fid, s))
+  }
+  const records = (r: { adds: Map<string, Uint8Array> }) => moves.SLOTS.flatMap((slot) => {
+    const data = r.adds.get(`Bundles/synth${slot}.ngb`)
+    return data ? ngbtool.parse(data) : []
+  })
+  const target = (dol: Uint8Array, from: number) => (from + ((((u32be(dol, D.fileOffset(dol, from)) << 6) >> 6) & ~3))) >>> 0
+  const armed = (base: string, bone: number, more: Partial<imperfect.PropShot> = {}): imperfect.Character => {
+    const c = tinted(base)
+    c.aura = { ...c.aura, mode: 'base' }
+    c.materials[0].bind = bone
+    c.props = [{ bone, hand: 'left', anchor: 'R.thigh', holster: { position: [0, 0, 0], rotation: [0, 0, 0] }, moves: { SuperThrow: null } }]
+    c.shot = { ...imperfect.defaultPropShot(bone), ...more }
+    return c
+  }
+
+  it('leaves tuning field 178 to the shot', () => {
+    for (const key of R.keys()) {
+      const t = new tuning.Tuning(src(), new R.BaseCharacter(src(), key))
+      expect(t.fields[shotmod.FIELD][0], key).toBe(t.fields[grenade.FIELD][0])
+      expect(t.value(shotmod.FIELD, 0) ?? '', key).toBe('')
+    }
+  })
+
+  it("fires the gun bullet from the prop's muzzle in Daredevil's super throw", () => {
+    const c = armed('daredevil', 40)
+    expect(imperfect.problems(c).filter(([k]) => k === 'error')).toEqual([])
+    const r = new Builder(src(), c).build()
+    const T = new R.Templates(r.sets.get('Misc/Global.not')!)
+    const names = tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, shotmod.FIELD) as string[]
+    expect(new Set(names).size).toBe(1)
+    expect(R.u32(T.get(names[0]).get(0x4b))).toBe(10)
+    const fired = records(r).filter(shotmod.fires)
+    expect(fired.length).toBeGreaterThan(0)
+    for (const rec of fired) {
+      const i = rec.events.findIndex(([, t, v]) => t === projectiles.PICK && v === shotmod.PICK_VALUE)
+      expect(rec.events.slice(i, i + 5).map(([, t]) => t)).toEqual([projectiles.PICK, projectiles.SPAWN, 0x50, projectiles.FIRE, projectiles.PICK])
+      expect(rec.events[i + 4][2]).toBe(shotmod.RESTORE_VALUE)
+    }
+    for (const costume of ['', '_alt']) {
+      const model = ngmtool.read(r.adds.get(`Bundles/synth${costume}.ngm`)!)[1][0]
+      expect(model.attachments.filter(([, k, n]) => k === projectiles.SPAWN_KIND && n === shotmod.MARKER).map(([b]) => b)).toEqual([40])
+    }
+    expect(r.shot).toEqual({ internal: 'Synth', pierce: [] })
+    expect(r.notes.some((n) => n.startsWith(`shot: launches Gun bullet (custom) tinted ${shotmod.DEFAULT_COLOR}`) && n.includes('field 178'))).toBe(true)
+    expect(r.notes.some((n) => /^shot: Super throw .* fires it at/.test(n))).toBe(true)
+    expect(D.fileOffset(r.dol!, D.SHOT_PIERCE_SITE[0])).toBeGreaterThan(0)
+    expect(u32be(r.dol!, D.fileOffset(r.dol!, D.SHOT_PIERCE_SITE[0]))).toBe(0x9421ff50)
+    expect(dolFeatures(c)).toContain('shot')
+    expect(dolFeatures(c)).not.toContain('shot_pierce')
+  })
+
+  it("fires a donor's tinted projectile with the damage set, and pierces", () => {
+    const c = armed('wolverine', 40, { projectile: 'spiderman', color: '#00FF00', alt_color: '#FF0000', damage: 33, pierce: true })
+    const r = new Builder(src(), c).build()
+    const T = new R.Templates(r.sets.get('Misc/Global.not')!)
+    const names = tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, shotmod.FIELD) as string[]
+    expect(new Set(names).size).toBe(2)
+    for (const n of new Set(names)) expect(R.u32(T.get(n).get(0x4b))).toBe(33)
+    expect(new Set(r.shot!.pierce)).toEqual(new Set(names))
+    expect(target(r.dol!, D.SHOT_PIERCE_SITE[0])).not.toBe(D.SHOT_PIERCE_SITE[0])
+    expect(dolFeatures(c)).toContain('shot_pierce')
+  })
+
+  it("keeps the shot's and the grenade's picks and markers under an aura effect set", () => {
+    const c = armed('daredevil', 40)
+    c.aura = { ...c.aura, set: 'doom' }
+    c.shot = { ...c.shot!, moves: { SuperAttackStomp: null } }
+    c.props[0].moves = { SuperAttackStomp: null }
+    const recs = records(new Builder(src(), c).build()).filter(shotmod.fires)
+    expect(recs.length).toBeGreaterThan(0)
+    for (const rec of recs) {
+      const i = rec.events.findIndex(([, t, v]) => t === projectiles.PICK && v === shotmod.PICK_VALUE)
+      expect(rec.events.slice(i, i + 5).map(([, t, v]) => [t, v])).toEqual([[projectiles.PICK, shotmod.PICK_VALUE], [projectiles.SPAWN, shotmod.MARKER],
+        [0x50, rec.events[i + 2][2]], [projectiles.FIRE, 0], [projectiles.PICK, shotmod.RESTORE_VALUE]])
+    }
+    const g = tinted('daredevil')
+    g.aura = { ...g.aura, mode: 'base', set: 'doom' }
+    g.materials[0].bind = 59
+    g.grenade = { ...imperfect.defaultGrenade(59), moves: ['SuperAttackStomp'] }
+    const thrown = records(new Builder(src(), g).build()).filter(grenade.throwsGrenade)
+    expect(thrown.length).toBeGreaterThan(0)
+    for (const rec of thrown) expect(rec.events.some(([, t, v]) => t === projectiles.SPAWN && v === grenade.MARKER)).toBe(true)
+  })
+
+  it('chains the pick after the grenade and lists the pierce names', () => {
+    const gren: D.GrenadeCharacter = { internal: 'Synth', explosion: 'exp_SynthGrenade', bone: 59, nodes: 60, fuse: 2500, throws: [{ motion: 50, ms: 400 }] }
+    for (const before of [src().dol, D.grenade(src().dol, [gren])]) {
+      const pickWas = target(before, 0x800e1efc + 8)
+      const lo = D.arenaLo(before)
+      const out = D.shot(before, [{ internal: 'Synth', pierce: ['proj_Synth3', 'proj_Synth4'] }, { internal: 'Other', pierce: ['proj_Synth3'] }])
+      const data = lo + D.SHOT_DATA
+      const tableAt = D.fileOffset(out, data)
+      expect(target(out, 0x800e1efc + 8)).toBe(lo + D.SHOT_PICK)
+      expect(u32be(out, tableAt + D.SHOT_NEXT_PICK)).toBe(before === src().dol ? 0 : pickWas)
+      expect(f32be(out, tableAt + D.SHOT_ONE)).toBe(1)
+      expect(u32be(out, tableAt + D.SHOT_COUNT)).toBe(2)
+      expect(latin1(out, tableAt + D.SHOT_ENTRIES, tableAt + D.SHOT_ENTRIES + 11)).toBe('proj_Synth3')
+      expect(target(out, D.SHOT_PIERCE_SITE[0])).toBe(lo + D.SHOT_PIERCE)
+    }
+    const none = D.shot(src().dol, [{ internal: 'Synth', pierce: [] }])
+    expect(u32be(none, D.fileOffset(none, D.SHOT_PIERCE_SITE[0]))).toBe(0x9421ff50)
+  })
+
+  it('holds a prop in its other hand for one move', () => {
+    const c = armed('daredevil', 40)
+    c.props[0].moves = { SuperThrow: { position: [0, 0, 0], rotation: [0, 0, 0], hand: 'right' }, SuperAttack1: null }
+    const r = new Builder(src(), c).build()
+    const base = new R.BaseCharacter(src(), 'daredevil')
+    const sk = new Skeleton(ngmtool.read(base.bundleFiles()[0])[1][0], base.body)
+    const e = r.props!
+    expect(e.props[0].hand).toBe(sk.node('L.hand'))
+    expect(e.lines.filter((l) => l.hand !== undefined).map((l) => l.hand)).toEqual([sk.node('R.hand'), sk.node('R.hand'), sk.node('R.hand')])
+    const lo = D.arenaLo(src().dol)
+    const out = D.props(src().dol, [e])
+    const table = D.fileOffset(out, lo + D.PROPS_DATA) + D.PROPS_ENTRIES
+    expect(out[table + D.PROPS_GRIP_HANDS_AT]).toBe(sk.node('R.hand'))
+    expect(out[table + D.PROPS_GRIP_HANDS_AT + 1]).toBe(0xff)
+  })
+
+  it('leaves a character without a shot byte for byte as before', () => {
+    const r = buildBatch(src(), [tinted('wolverine')])
+    expect(r.shots).toEqual([])
+    expect(u32be(r.dol!, D.fileOffset(r.dol!, D.SHOT_PIERCE_SITE[0]))).toBe(0x9421ff50)
   })
 })
