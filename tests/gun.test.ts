@@ -298,11 +298,11 @@ describe('gun', () => {
 
   it("counts the laser and the gun's effects in the tint's budget, from exact measures or from a disc's figures", () => {
     const c = imperfect.newCharacter()
-    const m: budget.Measure = { laser: () => 1000, gun: (f) => (f ? 300 : 200) }
+    const m: budget.Measure = { laser: () => 1000, gun: (f) => (f ? 300 : 200), grenade: () => 0 }
     const plain = budget.sharedBytes(c, m)
     c.zButton = { stealth: null, costume: null, stats: null, size: null, bullet: null, laser: imperfect.defaultLaser(), impersonate: null, requires: {}, gun: imperfect.defaultGun('right') }
     expect(budget.sharedBytes(c, m) - plain).toBe(1300)
-    const fig = budget.fromFigures({ laser: [10, 20], gun: [1, 2, 3] })
+    const fig = budget.fromFigures({ laser: [10, 20], gun: [1, 2, 3], grenade: 0 })
     expect([fig.laser(imperfect.defaultLaser()), fig.laser({ ...imperfect.defaultLaser(), alt_color: '#00FF00' })]).toEqual([10, 20])
     expect([fig.gun(undefined), fig.gun(true), fig.gun({ color: '#FF0000', alt_color: '#ff0000' }), fig.gun({ color: '#FF0000', alt_color: '#00FF00' })]).toEqual([1, 2, 2, 3])
     expect(budget.sharedBytes(c, budget.fromFigures(undefined))).toBe(plain)
