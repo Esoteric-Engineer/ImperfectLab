@@ -179,7 +179,7 @@ export class ClipFile {
 // A file on the game's skeleton: its body bones by name (Root and the props stay the replaced record's). Null for any other rig.
 export function gameRig(file: ClipFile, sk: Skeleton): Mapping | null {
   const map = gameNameMap(file.rig(), sk)
-  const body = sk.nodes.filter((n) => n.index > 0 && n.group !== 'props')
+  const body = sk.nodes.filter((n) => n.index > 0 && n.group !== 'props' && n.group !== 'face') // face bones are named differently in each body class, so ignore them
   if (!sk.requiredRoles().every((r) => map.has(sk.node(r)!)) || body.filter((n) => map.has(n.index)).length < 0.9 * body.length) return null
   for (const node of [...map.keys()]) if (node === 0 || sk.nodes[node]?.group === 'props') map.delete(node)
   return map
