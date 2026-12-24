@@ -4,6 +4,7 @@ import { toHex } from '../core/bytes'
 import { type Batch, buildBatch, checkBatch } from '../core/build/batch'
 import * as cutscenes from '../core/build/cutscenes'
 import { airThrowPlan, Builder, glowRgba, gripCenterOf, gripPropOf, gripTris, gunPlanOf, noShots, onBackPlan, patch, type Progress, propShape, report, type Result, WIRE, write } from '../core/build/patch'
+import * as auraparts from '../core/build/auraparts'
 import * as budget from '../core/build/budget'
 import * as cel from '../core/build/cel'
 import * as effects from '../core/build/effects'
@@ -243,7 +244,7 @@ export class Service {
   moveEffects(base: string, c: cutscenes.EffectChoices): Record<string, moves.MoveEffectFit> {
     const src = this.src(), b = this.base(base)
     const fx = new effects.Effects(src.entry('Misc/game.nfx'))
-    return moves.effectFit(src, b, c.moveEffects, c.moveLines, cutscenes.effectKs(src, b, c.cutscenes), () => fx.clone(), moves.movedEffects(src, b, c.moves))
+    return moves.effectFit(src, b, c.moveEffects, c.moveLines, cutscenes.effectKs(src, b, c.cutscenes), () => fx.clone(), moves.movedEffects(src, b, c.moves), auraparts.silent(fx, new tuning.Tuning(src, b), b, c.off ?? []))
   }
 
   cutscenePcm(base: string, kind: imperfect.CutsceneKind, key: string): [Int16Array[], number] {
@@ -322,8 +323,33 @@ export class Service {
       health: R.u32(b.t.prop(b.plr, R.P_MAXHEALTH)) || 100,
       tint,
       setTint,
+      alwaysOn: b.effect1,
+      auraParts: this.auraParts(b, nfx),
+      powerAura: auraparts.hasPowerAura(b),
       effects: effectFigures(src),
       sizes,
+    }
+  }
+
+  tintPlans(key: string, off: string[]): Record<string, effects.TintPlan> {
+    const src = this.src()
+    try {
+      return effects.tintPlans(src, this.base(key), null, new effects.Effects(src.entry('Misc/game.nfx')), off)
+    } catch (e) {
+      if (!(e instanceof LabError)) throw e
+      return {}
+    }
+  }
+
+  private auraParts(b: R.BaseCharacter, nfx: effects.Effects | undefined): BaseDetails['auraParts'] {
+    if (!nfx) return []
+    const src = this.src()
+    try {
+      const by = moves.effectMoves(src, b)
+      return auraparts.parts(nfx, new tuning.Tuning(src, b), b).map((p) => ({ name: p.name, label: auraparts.label(p, by) }))
+    } catch (e) {
+      if (!(e instanceof LabError)) throw e
+      return []
     }
   }
 

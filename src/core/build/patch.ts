@@ -23,7 +23,8 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, noWallRunUp, problems, type Placement, type Pose, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraOff, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, isOff, longThrows, type Material, noWallRunUp, POWER_AURA, problems, type Placement, type Pose, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import * as auraparts from './auraparts'
 import * as blood from './blood'
 import * as cel from './cel'
 import * as cutscenes from './cutscenes'
@@ -566,17 +567,24 @@ export class Builder {
   effects(): [[string, string] | null, Map<number, string[]> | null, nottool.Template[], [string | null, string | null] | null] {
     const c = this.c
     const tinted = c.aura.mode === 'tint', fire = flames.hasAny(c.flames), trailed = trails.hasAny(c.trails), theirs = Object.values(c.moveEffects).includes('theirs'), lined = paintsReach(c), eyed = eyes.hasAny(c.eyes), clothed = cloth.hasAny(c.cloth)
-    const shoots = c.projectile.on, beam = laserOf(c), shielded = shieldThrows(c), set = effectsets.setOf(auraSet(c)), sheen = glintOf(c)
-    if (!tinted && !set && !fire && !trailed && !theirs && !lined && !eyed && !clothed && !gunOf(c) && !shoots && !beam && !shielded && !sheen && !c.grenade && !c.shot && !c.blood) return [null, null, [], null]
+    const shoots = c.projectile.on, beam = laserOf(c), shielded = shieldThrows(c), set = effectsets.setOf(auraSet(c)), sheen = glintOf(c), off = auraOff(c)
+    if (!tinted && !set && !off.length && !fire && !trailed && !theirs && !lined && !eyed && !clothed && !gunOf(c) && !shoots && !beam && !shielded && !sheen && !c.grenade && !c.shot && !c.blood) return [null, null, [], null]
     const fx = this.nfx()
     const before = fx.used()
     const prefixes: [string, string] = [fx.copyPrefix(c.internalName, false), fx.copyPrefix(c.internalName, true)]
     if (theirs) {
       const used = hasCutscenes(c.cutscenes) ? cutscenes.effectKs(this.src, this.base, c.cutscenes) : []
-      this.moveFx = moves.planEffects(this.src, this.base, c.moveEffects, fx, c.moveLines, prefixes, used, moves.movedEffects(this.src, this.base, c.moves))
+      this.moveFx = moves.planEffects(this.src, this.base, c.moveEffects, fx, c.moveLines, prefixes, used, moves.movedEffects(this.src, this.base, c.moves), auraparts.silent(fx, new tuning.Tuning(this.src, this.base), this.base, off))
     }
     const [effect1, tintPower, extra]: [[string, string] | null, Map<number, string[]> | null, nottool.Template[]] = set ? this.setEffects(fx, set, prefixes) : tinted ? this.tinted(fx) : [null, null, []]
     let power = tintPower
+    if (off.length) {
+      const tun = new tuning.Tuning(this.src, this.base)
+      const gone = auraparts.chosen(fx, tun, this.base, off)
+      power = new Map([...(power ?? []), ...auraparts.values(fx, tun, this.base, off, c.internalName)])
+      if (gone.length) this.note(`aura: ${gone.map((p) => p.name).join(', ')} turned off, in tuning field${gone.flatMap((p) => p.fields).length === 1 ? '' : 's'} ${gone.flatMap((p) => p.fields).join(', ')}`)
+      if (this.powerAuraOff()) this.note(`aura: ${this.base.label}'s built-in power aura turned off`)
+    }
     if (sheen) {
       const fields = glint.values(fx, new tuning.Tuning(this.src, this.base), sheen, c.internalName, power ?? new Map())
       power = new Map([...(power ?? []), ...fields])
@@ -681,6 +689,10 @@ export class Builder {
     return [effect1, power, extra, effect2]
   }
 
+  private powerAuraOff(): boolean {
+    return isOff(auraOff(this.c), POWER_AURA) && auraparts.hasPowerAura(this.base)
+  }
+
   // An effect set in place of the base's, tinted per costume when the aura is a tint.
   private setEffects(fx: effects.Effects, set: effectsets.EffectSet, prefixes: [string, string]): [[string, string], Map<number, string[]>, nottool.Template[]] {
     const c = this.c
@@ -722,13 +734,13 @@ export class Builder {
   }
 
   private tinted(fx: effects.Effects): [[string, string] | null, Map<number, string[]>, nottool.Template[]] {
-    const c = this.c, base = this.base
+    const c = this.c, base = this.base, off = auraOff(c)
     const tun = new tuning.Tuning(this.src, base)
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)
-    const level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, base, null, this.nfx()), 'all', this.sharedBytes(), hide, this.target.tintLimit) : c.aura.tint)
+    const level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, base, null, this.nfx(), off), 'all', this.sharedBytes(), hide, this.target.tintLimit) : c.aura.tint)
     if (this.tint === null && level !== c.aura.tint) this.note(`aura tint: ${base.label}'s full tint needs more memory than a match can spare; its idle and power-up effects are tinted`)
-    const [rootsN, rootsA] = effects.roots(fx, tun, base, level)
-    if (!rootsN.length && !rootsA.length) throw new LabError(`${base.label} has no effects to tint; use the Base or Swap aura`)
+    const [rootsN, rootsA] = effects.roots(fx, tun, base, level, null, off)
+    if (!rootsN.length && !rootsA.length && !off.length) throw new LabError(`${base.label} has no effects to tint; use the Base or Swap aura`)
     this.greyTint = [!hide[0] && fx.drawsFire(rootsN), !hide[1] && fx.drawsFire(rootsA)]
     const mn = fx.tinted(rootsN, c.aura.color, fx.copyPrefix(c.internalName, false))
     const ma = fx.tinted(rootsA, c.aura.alt_color, fx.copyPrefix(c.internalName, true))
@@ -803,7 +815,7 @@ export class Builder {
           }
         }
       }
-      const cuts = cutscenes.plan(this.src, this.base, c, this.moveFx?.slots ?? cutscenes.moveSlots(this.src, this.base, c), stow, hold)
+      const cuts = cutscenes.plan(this.src, this.base, c, this.moveFx?.slots ?? cutscenes.moveSlots(this.src, this.base, { ...c, off: auraOff(c) }), stow, hold)
       for (const [fid, names] of cuts.fields) strings.set(fid, names)
       for (const [k, v] of cuts.files) this.r.adds.set(k, v)
       for (const n of cuts.notes) this.note(n)
@@ -968,7 +980,7 @@ export class Builder {
     const mode = c.aura.mode === 'swap' ? 'swap' : 'base'
     this.r.sets.set('Misc/Global.not', templates.build(this.src.entry('Misc/Global.not'), this.base, c.internalName, mode, effect1, description,
       on || off ? [on, off] : null, gp.health ?? null, extra, motionSet, (c.baseMoves.throw_cable ?? true) && c.flames.base_effect && !this.eyesReplace, effect2, c.size,
-      effectsets.setOf(auraSet(c))?.castid ?? null))
+      effectsets.setOf(auraSet(c))?.castid ?? (this.powerAuraOff() ? auraparts.NO_AURA : null)))
   }
 
   picture(slot: string): RgbaImage | null {

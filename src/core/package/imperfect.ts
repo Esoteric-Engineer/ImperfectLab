@@ -50,6 +50,7 @@ const COLOR = /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/
 export const AURA_MODES = ['base', 'swap', 'tint']
 export const AURA_TINTS = ['all', 'power']
 export const AURA_SETS = ['base', 'doom']
+export const POWER_AURA = 'power_aura'
 export const FLAME_PARTS = ['head', 'chest', 'r_hand', 'l_hand', 'r_foot', 'l_foot']
 export const FLAME_SIZE: [number, number] = [0.5, 2.0]
 export const TRAIL_PARTS = ['arms', 'legs', 'body', 'head']
@@ -612,7 +613,7 @@ export interface Character {
   materials: Material[]
   damageStages: DamageStage[]
   cel: Cel | null
-  aura: { mode: string; tint: string; color: string; alt_color: string; set?: string; glint?: Glint }
+  aura: { mode: string; tint: string; color: string; alt_color: string; set?: string; glint?: Glint; off?: string[] }
   flames: Flames
   trails: Trails
   eyes: Eyes
@@ -779,6 +780,7 @@ export function manifest(c: Character): Json {
     aura: {
       mode: c.aura.mode, tint: c.aura.tint, color: c.aura.color, alt_color: c.aura.alt_color,
       ...(auraSet(c) !== 'base' ? { set: c.aura.set } : {}), ...(GLINT_BASES.includes(c.base) && c.aura.glint ? { glint: c.aura.glint } : {}),
+      ...(c.aura.off?.length ? { off: c.aura.off } : {}),
     },
     flames: hasFlames(c.flames) ? c.flames : undefined,
     trails: c.trails.parts.length ? c.trails : undefined,
@@ -871,11 +873,17 @@ export function shieldThrowClashes(c: Character): string[] {
 }
 
 export const auraSet = (c: Character): string => c.aura.set ?? 'base'
+// An effect set replaces all the base's effects.
+export const auraOff = (c: Character): string[] => (auraSet(c) === 'base' && c.aura.off) || []
+// The game ignores case in effect names.
+export const isOff = (off: string[], name: string): boolean => off.some((n) => n.toLowerCase() === name.toLowerCase())
+export const switchOff = (off: string[], name: string, on: boolean): string[] => [...off.filter((n) => !isOff([n], name)), ...(on ? [] : [name])]
 
 export function problems(c: Character): Problem[] {
   const out: Problem[] = []
   if (auraSet(c) !== 'base' && c.aura.mode === 'swap') out.push(['error', "the effect set has no costume 2 effects to swap in: pick Base or Tint on the Aura page"])
   if (auraSet(c) !== 'base' && GLINT_BASES.includes(c.base) && c.aura.glint) out.push(['note', "the effect set replaces the base's power-mode effects, so the blade sheen setting does nothing"])
+  if (auraSet(c) !== 'base' && c.aura.off?.length) out.push(['note', "the effect set replaces the base's effects, so the ones turned off on the Aura page do nothing"])
   if (!INTERNAL.test(c.internalName || '')) out.push(['error', 'the internal name must be 1-10 letters and digits, starting with a letter'])
   if (!DISPLAY.test(c.displayName || '')) out.push(['error', 'the display name must be 1-16 characters: A-Z, 0-9, space and . \' & ! -'])
   if (!Object.hasOwn(BASES, c.base)) out.push(['error', 'pick a base character'])
@@ -1543,7 +1551,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     })
   }
   c.cel = readCel(mo.cel)
-  const au = keys(m.aura ?? {}, ['mode', 'tint', 'color', 'alt_color', 'set', 'glint'], 'aura')
+  const au = keys(m.aura ?? {}, ['mode', 'tint', 'color', 'alt_color', 'set', 'glint', 'off'], 'aura')
   c.aura = { mode: str(au.mode ?? 'base', 'aura.mode', 8)!, tint: str(au.tint ?? 'all', 'aura.tint', 8)!, color: color(au.color ?? '#40A0FF', 'aura.color'), alt_color: color(au.alt_color ?? '#50FF50', 'aura.alt_color') }
   if (!AURA_MODES.includes(c.aura.mode)) throw new LabError('manifest: unknown aura mode')
   if (!AURA_TINTS.includes(c.aura.tint)) throw new LabError('manifest: unknown aura tint')
@@ -1553,6 +1561,8 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     if (c.aura.set !== 'base' && c.aura.mode === 'swap') throw new LabError("manifest: an aura set can't be swapped")
   }
   if (au.glint !== undefined) c.aura.glint = readGlint(au.glint)
+  const off = [...new Set(typed<unknown[]>(au.off ?? [], 'array', 'aura.off').map((n) => str(n, 'aura.off', 31, /^\w+$/)!))]
+  if (off.length) c.aura.off = off
   const fl = keys(m.flames ?? {}, ['parts', 'body', 'color', 'alt_color', 'size', 'base_effect'], 'flames')
   const parts = typed<unknown[]>(fl.parts ?? [], 'array', 'flames.parts').map((p) => str(p, 'flames.parts', 10)!)
   for (const p of parts) if (!FLAME_PARTS.includes(p)) throw new LabError(`manifest: unknown flame part ${JSON.stringify(p)}`)

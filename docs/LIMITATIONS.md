@@ -41,6 +41,14 @@ What each base's full tint needs:
 | Daredevil, Elektra, Magneto, Paradox, Spider-Man, Venom, Wolverine | 0 |
 | Thing | nothing to tint |
 
+## Effects turned off
+
+The **Effect parts** card on the **Aura** page (`aura.off`, [`FORMAT.md`](FORMAT.md#aura)):
+
+- **Only what is seen goes.** Damage, what a hit puts on the opponent, camera shake and rumble stay.
+- **An effect is off everywhere the base's tuning field starts it,** moves and cutscenes included. A borrowed move or cutscene set to its own character's effects keeps it only if an effect slot is free for it. An effect drawn inside another one still shows there.
+- **Memory and space.** Most bases need 6 bytes of the effect cache. Effects with a hit or a shake inside take more: up to 3,462 bytes for all of Aftershock's. Anything but `power_aura` alone needs the character's own tuning file, so it takes a line in the [tuning list](#tuning).
+
 ## Effect sets
 
 Character effect swaps, including Doctor Doom PSP (`aura.set` `doom`, [`FORMAT.md`](FORMAT.md#aura)):

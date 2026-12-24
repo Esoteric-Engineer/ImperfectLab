@@ -479,6 +479,20 @@ export function baseEffects(src: GameSource, base: R.BaseCharacter): number[] {
   return donor(src, base, base.key).records.flatMap(([, ks]) => ks)
 }
 
+// Labels of the base moves that start each effect field.
+export function effectMoves(src: GameSource, base: R.BaseCharacter): Map<number, string[]> {
+  const d = donor(src, base, base.key)
+  const out = new Map<number, string[]>()
+  for (const move of MOVES) {
+    const anims = new Set(move.states.flatMap((st) => d.motions.get(st.toLowerCase())?.anim.toLowerCase() ?? []))
+    for (const k of new Set(d.records.flatMap(([name, ks]) => (anims.has(name) ? ks : [])))) {
+      const fid = EFFECT_FIELDS[k - 1]
+      if (fid !== undefined) out.set(fid, [...new Set([...(out.get(fid) ?? []), move.label])])
+    }
+  }
+  return out
+}
+
 // Launch-effect fields (94-97) picked by the base's and swapped moves' animations (event 0x50).
 export function launchPicks(src: GameSource, base: R.BaseCharacter, moves: Record<string, string>): number[] {
   const out = new Set(donor(src, base, base.key).records.flatMap(([, , fids]) => fids))
@@ -538,8 +552,8 @@ function painted(fx: Effects, names: string[], lines: MoveLines, prefixes: [stri
 // Gives the 'theirs' moves' effects free slots before anything else; used holds the k the character's cutscenes fire.
 // A line in a color of lines is copied in that color into fx, prefixes naming the copies per costume.
 export function planEffects(src: GameSource, base: R.BaseCharacter, choice: Record<string, MoveEffect>, fx: Effects, lines: MoveLines,
-  prefixes: [string, string], used: Iterable<number>, moved: MovedEffects): EffectPlan {
-  const slots = new Slots(new tuning.Tuning(src, base), [...moved.own, ...[...moved.moves.values()].flatMap((m) => m.ks), ...used])
+  prefixes: [string, string], used: Iterable<number>, moved: MovedEffects, silent: number[] = []): EffectPlan {
+  const slots = new Slots(new tuning.Tuning(src, base), [...moved.own, ...[...moved.moves.values()].flatMap((m) => m.ks), ...used], silent)
   const out: EffectPlan = { slots, retargets: new Map(), fits: new Map() }
   const rename = (names: string[]) => painted(fx, names, lines, prefixes)
   for (const [id, m] of moved.moves) {
@@ -562,14 +576,14 @@ export interface MoveEffectFit extends MoveFit {
 
 // For each swapped move whose animations fire effects: how many of them get a slot, chosen or as if chosen.
 export function effectFit(src: GameSource, base: R.BaseCharacter, choice: Record<string, MoveEffect>, lines: MoveLines, used: number[],
-  fresh: () => Effects, moved: MovedEffects): Record<string, MoveEffectFit> {
+  fresh: () => Effects, moved: MovedEffects, silent: number[] = []): Record<string, MoveEffectFit> {
   const prefixes: [string, string] = ['xxf', 'xxa']
-  const plan = planEffects(src, base, choice, fresh(), lines, prefixes, used, moved)
+  const plan = planEffects(src, base, choice, fresh(), lines, prefixes, used, moved, silent)
   const out: Record<string, MoveEffectFit> = {}
   for (const [id, f] of plan.fits) {
     if (!moved.moves.get(id)!.ks.length) continue
     const chosen = choice[id] === 'theirs'
-    const fit = chosen ? f : planEffects(src, base, { ...choice, [id]: 'theirs' }, fresh(), lines, prefixes, used, moved).fits.get(id)!
+    const fit = chosen ? f : planEffects(src, base, { ...choice, [id]: 'theirs' }, fresh(), lines, prefixes, used, moved, silent).fits.get(id)!
     if (fit.total || fit.line) out[id] = { ...fit, chosen }
   }
   return out

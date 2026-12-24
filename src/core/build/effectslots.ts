@@ -17,10 +17,13 @@ export class Slots {
   given = new Map<string, number>()
   owned: Set<string>
   tun: tuning.Tuning
+  private silent: Set<number>
 
   // used: every k an animation or cutscene of the character may still fire
-  constructor(tun: tuning.Tuning, used: Iterable<number>) {
+  // silent: aura.off's fields, which a borrowed move or cutscene can't reuse
+  constructor(tun: tuning.Tuning, used: Iterable<number>, silent: Iterable<number> = []) {
     this.tun = tun
+    this.silent = new Set(silent)
     const taken = new Set([...VICTIM_SLOTS, ...used])
     this.free = EFFECT_FIELDS.flatMap((fid, i) => {
       const k = i + 1
@@ -28,7 +31,7 @@ export class Slots {
       return !IN_PLAY.has(fid) && !taken.has(k) && empty ? [k] : []
     })
     // the base's own slots first, as an effect it already names elsewhere costs no free one
-    for (let k = EFFECT_FIELDS.length; k >= 1; k--) this.given.set(JSON.stringify(effectNames(tun, k)), k)
+    for (let k = EFFECT_FIELDS.length; k >= 1; k--) if (!this.silent.has(EFFECT_FIELDS[k - 1])) this.given.set(JSON.stringify(effectNames(tun, k)), k)
     this.owned = new Set(this.given.keys())
   }
 
@@ -38,7 +41,7 @@ export class Slots {
     let missed = 0
     for (const k of [...new Set(ks)].filter((k) => k >= 1 && k <= EFFECT_FIELDS.length).sort((a, b) => a - b)) {
       const want = rename(effectNames(from, k))
-      if (want.every((v, s) => v === effectNames(this.tun, k)[s])) continue
+      if (!this.silent.has(EFFECT_FIELDS[k - 1]) && want.every((v, s) => v === effectNames(this.tun, k)[s])) continue
       const key = JSON.stringify(want)
       const to = this.given.get(key) ?? this.free.shift()
       if (to === undefined) {

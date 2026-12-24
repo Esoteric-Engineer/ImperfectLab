@@ -10,6 +10,7 @@ import { readTpl, roundHalfEven } from '../mnroi/gxtex'
 import * as nfxtool from '../mnroi/nfxtool'
 import * as nvbtool from '../mnroi/nvbtool'
 import { AURA_TINTS, type Cloth, type Eyes, type Flames, type Trails } from '../package/imperfect'
+import * as auraparts from './auraparts'
 import { hlsToRgb, rgbToHls } from './colorsys'
 import * as effectsets from './effectsets'
 import * as flames from './flames'
@@ -24,6 +25,8 @@ const HEX_KEYS = ['startcolor', 'endcolor', 'startcolor2', 'endcolor2']
 const PARTICLES = ['partsys', 'partsysdam', 'billboard', 'billboardomni', 'partcylinder', 'partsubfx']
 const ACTIONS = ['damage', 'ctrldamage', 'spawner']
 const CONTROLLER = nfxtool.TYPES.indexOf('controller')
+const SPAWNER = nfxtool.TYPES.indexOf('spawner')
+const UNSEEN = ['damage', 'ctrldamage', 'worldfx'] // worldfx: camera shake and rumble
 const SPAWNS = 'template'
 export type EffectRules = Pick<BuildTarget, 'effectCacheMax' | 'wholeNamePrefixes'>
 export const CACHE_MAX = GAMECUBE.effectCacheMax
@@ -38,10 +41,11 @@ export function cacheSize(used: number): number {
 
 // What a tint copies, per costume.
 // replaced: an effect set's fields; it also replaces effect1
-export function roots(fx: Effects, tun: tuning.Tuning, base: BaseCharacter, level = 'all', replaced: Set<number> | null = null): [string[], string[]] {
+export function roots(fx: Effects, tun: tuning.Tuning, base: BaseCharacter, level = 'all', replaced: Set<number> | null = null, off: string[] = []): [string[], string[]] {
+  const gone = new Set(auraparts.chosen(fx, tun, base, off).flatMap((p) => p.fields))
   const normal = replaced ? [] : [base.effect1], alt = replaced ? [] : [base.altEffect1]
   for (const fid of tun.fieldsOf(nvbtool.T_EFFECT)) {
-    if (replaced?.has(fid)) continue
+    if (replaced?.has(fid) || gone.has(fid)) continue
     const n = tun.value(fid) as string, a = tun.value(fid, 5) as string
     if (tuning.POWER_EFFECTS.includes(fid) || (level === 'all' && n.toLowerCase() !== a.toLowerCase())) {
       normal.push(n)
@@ -111,7 +115,7 @@ export function greyBytes(source: GameSource, base: BaseCharacter, alt: boolean)
 }
 
 // Measured by making the copies the patch would make; 'none' is the set untinted.
-export function tintPlans(source: GameSource, base: BaseCharacter, set: effectsets.EffectSet | null = null, nfx: Effects = new Effects(source.entry('Misc/game.nfx'))): Record<string, TintPlan> {
+export function tintPlans(source: GameSource, base: BaseCharacter, set: effectsets.EffectSet | null = null, nfx: Effects = new Effects(source.entry('Misc/game.nfx')), off: string[] = []): Record<string, TintPlan> {
   const tun = new tuning.Tuning(source, base)
   const before = nfx.used()
   const sized = (fx: Effects) => {
@@ -131,12 +135,13 @@ export function tintPlans(source: GameSource, base: BaseCharacter, set: effectse
     return Object.fromEntries([['none', plan(null, [false, false])], ...[...AURA_TINTS, SET_LEVEL].flatMap((level) => HIDES.map((hide): [string, TintPlan] => [planKey(level, hide), plan(level, hide)]))])
   }
   return Object.fromEntries(AURA_TINTS.flatMap((level) => {
-    const [normal, alt] = roots(nfx, tun, base, level)
+    const [normal, alt] = roots(nfx, tun, base, level, null, off)
     const fire = [nfx.drawsFire(normal) ? greyBytes(source, base, false) : 0, nfx.drawsFire(alt) ? greyBytes(source, base, true) : 0]
     return HIDES.map((hide): [string, TintPlan] => {
       const fx = nfx.clone()
       fx.tinted(normal, stand(hide[0]), fx.copyPrefix('xx', false))
       fx.tinted(alt, stand(hide[1]), fx.copyPrefix('xx', true))
+      auraparts.values(fx, tun, base, off, 'xx')
       const grey: [number, number] = [hide[0] ? 0 : fire[0], hide[1] ? 0 : fire[1]]
       return [planKey(level, hide), { roots: normal, alt, ...sized(fx), grey }]
     })
@@ -144,16 +149,18 @@ export function tintPlans(source: GameSource, base: BaseCharacter, set: effectse
 }
 
 // How much several characters' tints, effect sets and flames grow the cache together.
-export function sharedExtra(source: GameSource, tints: [BaseCharacter, string | null, Hidden?, effectsets.EffectSet?][], fires: [Flames, Trails, Eyes?, Cloth?][] = [], more: (fx: Effects) => void = () => {}, rules: EffectRules = GAMECUBE): number {
+export function sharedExtra(source: GameSource, tints: [BaseCharacter, string | null, Hidden?, effectsets.EffectSet?, string[]?][], fires: [Flames, Trails, Eyes?, Cloth?][] = [], more: (fx: Effects) => void = () => {}, rules: EffectRules = GAMECUBE): number {
   const fx = new Effects(source.entry('Misc/game.nfx'), rules)
-  tints.forEach(([base, level, hide = [false, false], set], i) => {
-    if (!set && level === null) return
+  tints.forEach(([base, level, hide = [false, false], set, off = []], i) => {
+    if (!set && level === null && !off.length) return
     const tun = new tuning.Tuning(source, base)
     if (set) {
       setCopies(fx, tun, base, set, level, [stand(hide[0]), stand(hide[1])], [fx.copyPrefix(`x${i}`, false), fx.copyPrefix(`x${i}`, true)])
       return
     }
-    const [normal, alt] = roots(fx, tun, base, level!)
+    auraparts.values(fx, tun, base, off, `x${i}`)
+    if (level === null) return
+    const [normal, alt] = roots(fx, tun, base, level, null, off)
     fx.tinted(normal, stand(hide[0]), fx.copyPrefix(`x${i}`, false))
     fx.tinted(alt, stand(hide[1]), fx.copyPrefix(`x${i}`, true))
   })
@@ -463,6 +470,32 @@ export class Effects {
     this.append([new nfxtool.Block(CONTROLLER, none, [`controller ${none}`, 'end'], true)])
     const names = new Map(blocks.filter((b) => drawn.has(low(b))).map((b) => [low(b), none]))
     return this.copied(blocks.filter((b) => !drawn.has(low(b))), prefix, names, (_type, body) => body, spawned)
+  }
+
+  // Unlike hide, also removes blocks without a color
+  silence(roots: string[], prefix: string): Map<string, string> {
+    const low = (n: string) => n.toLowerCase()
+    const holds = (b: nfxtool.Block) => b.type === CONTROLLER || b.type === SPAWNER
+    const refs = (b: nfxtool.Block) => b.lines.slice(1).map(nfxtool.tokens)
+      .filter((t) => t.length >= 2 && REFERENCES.includes(t[0].toLowerCase()) && this.has(t[1])).map((t) => low(t[1]))
+    const quiet = new Map<string, boolean>()
+    const visit = (name: string): boolean => {
+      if (!quiet.has(name)) {
+        const b = this.by.get(name)!
+        quiet.set(name, true)
+        const inside = holds(b) ? refs(b).map(visit) : []
+        quiet.set(name, !UNSEEN.includes(nfxtool.TYPES[b.type]) && !spawnedBy(b).length && inside.every(Boolean))
+      }
+      return quiet.get(name)!
+    }
+    const own = roots.filter((r) => this.has(r)).map(low)
+    own.forEach(visit)
+    if (!own.length) return new Map()
+    const [none] = this.fresh(prefix)
+    this.append([new nfxtool.Block(CONTROLLER, none, [`controller ${none}`, 'end'], true)])
+    const names = new Map([...quiet].filter(([, q]) => q).map(([n]) => [n, none]))
+    const mixed = [...quiet].filter(([n, q]) => !q && holds(this.by.get(n)!)).map(([n]) => this.by.get(n)!)
+    return this.copied(mixed, prefix, names, (_type, body) => body)
   }
 
   // A copy of one effect whose references follow names (lowercase old to new).

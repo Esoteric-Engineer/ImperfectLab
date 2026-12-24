@@ -63,6 +63,7 @@ const handlers: Record<string, (progress: (stage: string, done?: number, total?:
   verify: (p) => service.verify(p),
   bases: () => service.baseList(),
   baseDetails: (_p, key: string) => service.baseDetails(key),
+  tintPlans: (_p, key: string, off: string[]) => service.tintPlans(key, off),
   moveCatalog: () => service.moveCatalog(),
   cutsceneCatalog: () => service.cutsceneCatalog(),
   cutsceneEffects: (_p, base: string, c: EffectChoices) => service.cutsceneEffects(base, c),
