@@ -1,4 +1,5 @@
-// A small WebGL2 viewport: textured meshes in the game's frame, bone lines, a weight heat map and sphere-mapped metallic finishes.
+// A small WebGL2 viewport: textured meshes in the game's frame, bone lines, a weight heat map, sphere-mapped metallic finishes and cel shading.
+import { FACING, KEY } from '../../core/build/cel'
 import type { BoneLine, MeshData } from '../../core/preview'
 import { onThemeChange, themeColor } from '../theme'
 
@@ -30,6 +31,7 @@ uniform sampler2D tex;
 uniform sampler2D env;
 uniform int has_tex;
 uniform int has_env;
+uniform int cel;
 uniform float env_strength;
 uniform int show_heat;
 uniform float alpha;
@@ -38,7 +40,11 @@ void main() {
   vec4 base = has_tex == 1 ? texture(tex, v_uv) : vec4(0.72, 0.72, 0.76, 1.0);
   float light = 0.35 + 0.65 * abs(normalize(v_nrm).z);
   vec3 c = base.rgb * light;
-  if (has_env == 1) {
+  if (cel == 1) {
+    vec3 n = normalize(v_nrm);
+    float s = 0.5 + 0.5 * dot(n, vec3(${KEY.join(', ')})), t = ${FACING} * max(n.z, 0.0);
+    c = min(base.rgb * textureLod(env, vec2(s, t), 0.0).rgb + textureLod(env, vec2(s, 1.0 - t), 0.0).rgb, 1.0);
+  } else if (has_env == 1) {
     vec3 n = normalize(v_nrm);
     c = min(c + texture(env, vec2(0.5 + 0.5 * n.x, 0.5 - 0.5 * n.y)).rgb * env_strength, 1.0);
   }
@@ -108,6 +114,7 @@ interface Gpu {
   texture: WebGLTexture | null
   env: WebGLTexture | null
   envStrength: number
+  cel: boolean
   alpha: number
 }
 
@@ -308,7 +315,7 @@ export class Viewport {
       gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 24, off)
     }
     gl.bindVertexArray(null)
-    this.lineGpu = { vao, buf, data, count: 2 * this.lines.length, texture: null, env: null, envStrength: 0, alpha: 1 }
+    this.lineGpu = { vao, buf, data, count: 2 * this.lines.length, texture: null, env: null, envStrength: 0, cel: false, alpha: 1 }
   }
 
   private upload() {
@@ -348,7 +355,7 @@ export class Viewport {
         }
         env = envs.get(m.env)!
       }
-      this.gpu.push({ vao, buf, data, count: n, texture, env, envStrength: m.envStrength, alpha: m.alpha })
+      this.gpu.push({ vao, buf, data, count: n, texture, env, envStrength: m.envStrength, cel: m.cel, alpha: m.alpha })
     }
     this.uploadLines()
     this.dirty = false
@@ -415,6 +422,7 @@ export class Viewport {
       gl.uniform1f(u('alpha'), g.alpha)
       gl.uniform1i(u('has_tex'), g.texture ? 1 : 0)
       gl.uniform1i(u('has_env'), g.env ? 1 : 0)
+      gl.uniform1i(u('cel'), g.cel ? 1 : 0)
       gl.uniform1f(u('env_strength'), g.envStrength)
       gl.activeTexture(gl.TEXTURE1)
       gl.bindTexture(gl.TEXTURE_2D, g.env)

@@ -191,6 +191,16 @@ export interface Material {
   bind: number | null
   damage: Record<ZCostume, string[]>
   finish: Finish | null
+  cel: boolean
+}
+
+// `amount` (0-1) is how much is in shadow.
+export interface Cel {
+  shadow: string
+  alt_shadow: string
+  rim: string
+  alt_rim: string
+  amount: number
 }
 
 // A material's damage entries are 'prev', 'hue:<degrees>' or a textures/ member.
@@ -601,6 +611,7 @@ export interface Character {
   size: number
   materials: Material[]
   damageStages: DamageStage[]
+  cel: Cel | null
   aura: { mode: string; tint: string; color: string; alt_color: string; set?: string; glint?: Glint }
   flames: Flames
   trails: Trails
@@ -644,6 +655,8 @@ export function defaultTrails(): Trails {
 export const BLOODLESS = ['defcon', 'ironman', 'magneto', 'roekel']
 export const defaultBlood = (): Blood => ({ color: '#30A010', alt_color: '#30A010' })
 
+export const defaultCel = (): Cel => ({ shadow: '#202A70', alt_shadow: '#202A70', rim: '#BFE4FF', alt_rim: '#BFE4FF', amount: 0.5 })
+
 // Iron Man's eye glow (irnManFX) and its markers' place
 export const EYE_POSITION: [number, number, number] = [0.033, 0.129, 0.046]
 export function defaultEyes(): Eyes {
@@ -668,7 +681,7 @@ export function hasFlames(f: Flames): boolean {
 }
 
 export function newMaterial(gltfMaterial: number, name: string, include = true, suffix = '', size: [number, number] = [256, 256]): Material {
-  return { gltfMaterial, name, include, suffix, size, twoSided: false, texture: null, alt: 'same', bind: null, damage: noDamage(), finish: null }
+  return { gltfMaterial, name, include, suffix, size, twoSided: false, texture: null, alt: 'same', bind: null, damage: noDamage(), finish: null, cel: true }
 }
 
 export function newCharacter(): Character {
@@ -685,6 +698,7 @@ export function newCharacter(): Character {
     size: 1,
     materials: [],
     damageStages: defaultDamageStages(),
+    cel: null,
     aura: { mode: 'base', tint: 'all', color: '#40A0FF', alt_color: '#50FF50' },
     flames: defaultFlames(),
     trails: defaultTrails(),
@@ -731,7 +745,7 @@ export function textureMember(name: string): string {
 
 function materialJson(m: Material): Json {
   return { gltf_material: m.gltfMaterial, name: m.name, include: m.include, suffix: m.suffix, size: [...m.size],
-    two_sided: m.twoSided, texture: m.texture, alt: m.alt, bind: m.bind, damage: damages(m) ? m.damage : undefined, finish: m.finish ?? undefined }
+    two_sided: m.twoSided, texture: m.texture, alt: m.alt, bind: m.bind, damage: damages(m) ? m.damage : undefined, finish: m.finish ?? undefined, cel: m.cel ? undefined : false }
 }
 
 function sha(body: Uint8Array): string {
@@ -760,6 +774,7 @@ export function manifest(c: Character): Json {
       size: c.size !== 1 ? c.size : undefined,
       materials: c.materials.map(materialJson),
       damage_stages: c.damageStages.some((st, k) => st.enabled || st.health !== STAGE_HEALTH[k]) ? c.damageStages : undefined,
+      cel: c.cel ?? undefined,
     },
     aura: {
       mode: c.aura.mode, tint: c.aura.tint, color: c.aura.color, alt_color: c.aura.alt_color,
@@ -1098,6 +1113,16 @@ function readFinish(d: unknown): Finish | null {
   const env = envMap(str(f.envmap, 'finish envmap', 64)!)
   if (!env) throw new LabError(`manifest: unknown finish envmap ${String(f.envmap)}`)
   return { envmap: env.name, intensity: num(f.intensity, 'finish intensity', FINISH_STRENGTH[0], FINISH_STRENGTH[1], false)! }
+}
+
+function readCel(d: unknown): Cel | null {
+  if (d === undefined || d === null) return null
+  const e = keys(d, ['shadow', 'alt_shadow', 'rim', 'alt_rim', 'amount'], 'model.cel'), base = defaultCel()
+  const shadow = color(e.shadow ?? base.shadow, 'cel.shadow'), rim = color(e.rim ?? base.rim, 'cel.rim')
+  return {
+    shadow, alt_shadow: color(e.alt_shadow ?? shadow, 'cel.alt_shadow'), rim, alt_rim: color(e.alt_rim ?? rim, 'cel.alt_rim'),
+    amount: num(e.amount ?? base.amount, 'cel.amount', 0, 1, false)!,
+  }
 }
 
 function keys(d: unknown, allowed: string[], what: string): Record<string, unknown> {
@@ -1464,7 +1489,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
         license: str(o.license ?? '', 'credits.assets', 500)!, url: str(o.url ?? '', 'credits.assets', 500)! }
     }),
   }
-  const mo = keys(m.model ?? {}, ['mapping', 'overrides', 'fit', 'size', 'materials', 'damage_stages'], 'model')
+  const mo = keys(m.model ?? {}, ['mapping', 'overrides', 'fit', 'size', 'materials', 'damage_stages', 'cel'], 'model')
   const mapping = typed<Record<string, unknown>>(mo.mapping ?? {}, 'object', 'model.mapping')
   if (Object.keys(mapping).length > 256) throw new LabError('manifest: the mapping is too long')
   for (const [k, v] of Object.entries(mapping)) {
@@ -1485,7 +1510,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
   const mats = typed<unknown[]>(mo.materials ?? [], 'array', 'model.materials')
   if (mats.length > 16) throw new LabError('manifest: at most 16 materials')
   for (const d0 of mats) {
-    const d = keys(d0, ['gltf_material', 'name', 'include', 'suffix', 'size', 'two_sided', 'texture', 'alt', 'bind', 'damage', 'finish'], 'a material')
+    const d = keys(d0, ['gltf_material', 'name', 'include', 'suffix', 'size', 'two_sided', 'texture', 'alt', 'bind', 'damage', 'finish', 'cel'], 'a material')
     const size = typed<unknown[]>(d.size ?? [256, 256], 'array', 'material size')
     if (size.length !== 2 || size.some((s) => num(s, 'material size', 8, 1024, false, true)! & ((s as number) - 1))) {
       throw new LabError('manifest: material sizes are powers of two from 8 to 1024')
@@ -1506,6 +1531,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
       bind: num(d.bind, 'material bind', 0, 255, true, true),
       damage: readDamage(d.damage, files),
       finish: readFinish(d.finish),
+      cel: typed<boolean>(d.cel ?? true, 'boolean', 'material cel'),
     })
   }
   if (mo.damage_stages !== undefined) {
@@ -1516,6 +1542,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
       return { enabled: typed<boolean>(s.enabled ?? false, 'boolean', 'damage stage enabled'), health: num(s.health, 'damage stage health', ...DAMAGE_HEALTH, false, true)! }
     })
   }
+  c.cel = readCel(mo.cel)
   const au = keys(m.aura ?? {}, ['mode', 'tint', 'color', 'alt_color', 'set', 'glint'], 'aura')
   c.aura = { mode: str(au.mode ?? 'base', 'aura.mode', 8)!, tint: str(au.tint ?? 'all', 'aura.tint', 8)!, color: color(au.color ?? '#40A0FF', 'aura.color'), alt_color: color(au.alt_color ?? '#50FF50', 'aura.alt_color') }
   if (!AURA_MODES.includes(c.aura.mode)) throw new LabError('manifest: unknown aura mode')

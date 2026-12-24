@@ -452,8 +452,18 @@ The textures each costume changes to as health runs down (`model.damage_stages`,
 
 The `finish` of a material (`model.materials`, [`FORMAT.md`](FORMAT.md)):
 
-- **The reflection is added to the texture.** A near-white texture turns flat white; one around 50% grey reads as metal.
+- **The reflection is added to the texture.** A near-white texture turns flat white; one around 50% gray reads as metal.
 - **The sphere map is loaded with the match.** A costume whose base bundle lacks the chosen map gets a copy, on top of the memory above: 2 KB (Spider-Man's), 8 KB (Wink's onyx, green onyx), 11 KB (blue onyx), 32 KB (polished chrome, soft steel, gold onyx) or 43 KB (Iron Man's). Each different map on a character is one more copy.
+
+## Cel shading
+
+The character's `cel` (`model.cel`, [`FORMAT.md`](FORMAT.md)):
+
+- **The light is fixed to the camera**, from the upper left: the arena's lights don't move the shadows, and its ambient light only tints the character a little.
+- **It is off while the character is faded**, as in Z's Stealth Mode: the game draws a see-through character with another shader.
+- **Thrown props and effects aren't cel shaded**, only the character's own materials.
+- **A material with a metallic finish isn't cel shaded**: the two use different shaders.
+- **The strips are loaded with the match.** Each costume's is 8 KB, on top of the memory above.
 
 ## More characters
 

@@ -3,9 +3,9 @@ import { zipSync } from 'fflate'
 import { ENV_MAPS, FINISH_STRENGTH } from '../../core/build/shaders'
 import { encodePng } from '../../core/image/png'
 import type { RgbaImage } from '../../core/image/rgba'
-import { copyCharacter, DAMAGE_HEALTH, damageMember, damageUpload, gunBone, gunOf, type Material, swapBone, textureNamed, type ZCostume, Z_COSTUMES } from '../../core/package/imperfect'
+import { type Cel, copyCharacter, DAMAGE_HEALTH, damageMember, damageUpload, defaultCel, gunBone, gunOf, type Material, swapBone, textureNamed, type ZCostume, Z_COSTUMES } from '../../core/package/imperfect'
 import { decodePicture, download, pickFile } from '../../io/files'
-import { ImageView, Note, NumberInput, ToggleCard } from '../components/common'
+import { ColorButton, ImageView, Note, NumberInput, ToggleCard } from '../components/common'
 import { engine } from '../engine'
 import { artName, fileName } from '../format'
 import { store, useStore } from '../store'
@@ -88,6 +88,7 @@ export function MaterialsPage() {
       {!c.materials.length && <div className="card"><h4>No model yet</h4><Note>Import a model in the Model step first.</Note></div>}
       {c.materials.length > 0 && <div className="materials-layout">
         <div>
+          <CelShading />
           <DamageStages />
           {c.materials.map((_, i) => <MaterialCard key={i} index={i} thumbs={thumbs[i] ?? NO_THUMBS} />)}
         </div>
@@ -116,6 +117,35 @@ function MaterialPreview() {
 function dropUnused(member: string) {
   const c = store.character
   if (!textureNamed(c, member)) c.files.delete(member)
+}
+
+function CelShading() {
+  useStore()
+  const c = store.character
+  const set = (next: Partial<Cel>) => {
+    c.cel = { ...c.cel!, ...next }
+    store.touch('character')
+  }
+  return (
+    <ToggleCard title="Cel shading" checked={c.cel !== null} note="Comic-style hard shadows, a colored rim and a dark edge."
+      onChange={(on) => { c.cel = on ? defaultCel() : null; store.touch('character') }}>
+      <div className="form">
+        <label>Costume 1 shadow</label>
+        <ColorButton color={c.cel?.shadow ?? ''} onChange={(v) => set({ shadow: v })} />
+        <label>Costume 1 rim</label>
+        <ColorButton color={c.cel?.rim ?? ''} alpha onChange={(v) => set({ rim: v })} />
+        <label>Costume 2 shadow</label>
+        <ColorButton color={c.cel?.alt_shadow ?? ''} onChange={(v) => set({ alt_shadow: v })} />
+        <label>Costume 2 rim</label>
+        <ColorButton color={c.cel?.alt_rim ?? ''} alpha onChange={(v) => set({ alt_rim: v })} />
+        <label>Shadow amount</label>
+        <div className="row tight">
+          <NumberInput className="short" min={0} max={100} value={Math.round((c.cel?.amount ?? 0) * 100)} onChange={(v) => set({ amount: Math.round(v) / 100 })} />%
+        </div>
+      </div>
+      <Note>A fully transparent rim (0%) is no rim. Materials with a metallic finish are not cel shaded.</Note>
+    </ToggleCard>
+  )
 }
 
 function DamageStages() {
@@ -327,6 +357,12 @@ function MaterialCard({ index, thumbs }: { index: number; thumbs: Thumbs }) {
             </div>
             <span />
             <label className="check"><input type="checkbox" checked={m.twoSided} onChange={(e) => { m.twoSided = e.target.checked; edited() }} /> Draw both sides (capes, thin cloth)</label>
+            {c.cel && <>
+              <span />
+              <label className="check" title={m.finish ? 'A metallic finish replaces cel shading' : undefined}>
+                <input type="checkbox" checked={m.cel && !m.finish} disabled={m.finish !== null} onChange={(e) => { m.cel = e.target.checked; edited() }} /> Cel shaded
+              </label>
+            </>}
           </div>
           <details open={m.bind !== null} className="advanced">
             <summary>Advanced</summary>

@@ -123,6 +123,11 @@ Game bone numbers in `model` belong to the base's body class (male, female or br
   - `finish`: optional, `{envmap, intensity}`: a metallic finish. The material uses the game's `glossenvcharlight` shader with one of the game's sphere maps,
     `envmap` (`GE_env_WinkOnyx`, `GE_env_polishedMetal`, `GE_env_Iron`, `GE_env_Ironman_look`, `GE_env_polishedMetalSpidey`, `GE_env_WinkOnyxGold`, `GE_env_WinkOnyxBlue` or `GE_env_WinkOnyx_green`), added at `intensity` (0-1).
     Also covers the material's Z costume and damage stages. Absent means plain `charlight`.
+  - `cel`: optional, `false` leaves the material out of the character's cel shading (`cel` below). Absent means `true`.
+- `cel`: optional, cel shading on every material that has no `finish` and isn't left out ([`LIMITATIONS.md`](LIMITATIONS.md#cel-shading)). Absent means off.
+  - `shadow`, `alt_shadow`: `#RRGGBB`, the color of the shadows per costume (default `#202A70`). `alt_shadow` left out is `shadow`.
+  - `rim`, `alt_rim`: `#RRGGBB` or `#RRGGBBAA`, the light on the edges per costume (default `#BFE4FF`). `alt_rim` left out is `rim`. Opacity `00` is no rim.
+  - `amount`: 0-1, how much of the character is in shadow (default `0.5`).
 - `damage_stages`: optional, three `{enabled, health}`. An enabled stage shows from `health` (an integer 1-99, % of max
   health) down; the enabled stages' `health` must fall. Absent means all off at 75, 50 and 25.
 

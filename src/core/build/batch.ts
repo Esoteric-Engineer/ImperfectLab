@@ -10,6 +10,7 @@ import * as mapping from '../model/mapping'
 import { Skeleton } from '../model/skeleton'
 import { airThrows, auraSet, glides, glintOf, noWallRunUp, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
 import * as blood from './blood'
+import * as cel from './cel'
 import * as cloth from './cloth'
 import * as effects from './effects'
 import * as effectsets from './effectsets'
@@ -178,6 +179,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   if (r.shots.length) r.dol = D.shot(r.dol, r.shots)
   if (r.lasers.length) r.dol = D.laser(r.dol, r.lasers)
   if (r.bloods.length) r.dol = D.blood(r.dol, r.bloods)
+  if (batch.some(cel.hasAny)) r.dol = D.cel(r.dol)
   const dives = wallDives(batch)
   if (batch.some(noWallRunUp) || dives.length) r.dol = D.walls(r.dol, batch.some(noWallRunUp), dives)
   if (batch.some(impersonates)) r.dol = D.impersonate(r.dol, impersonationData())

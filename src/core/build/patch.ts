@@ -25,6 +25,7 @@ import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
 import { airThrows, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, noWallRunUp, problems, type Placement, type Pose, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
 import * as blood from './blood'
+import * as cel from './cel'
 import * as cutscenes from './cutscenes'
 import * as damage from './damage'
 import * as effects from './effects'
@@ -203,6 +204,7 @@ export class Builder {
     if (this.r.shot) this.r.dol = D.shot(this.r.dol, [this.r.shot])
     if (this.r.laser) this.r.dol = D.laser(this.r.dol, [this.r.laser])
     if (this.r.blood) this.r.dol = D.blood(this.r.dol, [this.r.blood])
+    if (cel.hasAny(c)) this.r.dol = D.cel(this.r.dol)
     const dives = wallDives([c])
     if (noWallRunUp(c) || dives.length) this.r.dol = D.walls(this.r.dol, noWallRunUp(c), dives)
     if (impersonates(c)) this.r.dol = D.impersonate(this.r.dol, impersonationData())
@@ -352,6 +354,7 @@ export class Builder {
     const stages = damageStages(c)
     const envMaps = shaders.ENV_MAPS.filter((e) => included.some((m) => m.finish?.envmap === e.name))
     const set = effectsets.setOf(auraSet(c))
+    const strips = cel.hasAny(c)
     for (const [costume, alt] of [['', false], ['_alt', true]] as [string, boolean][]) {
       const [ngm, ngt, tpl] = base.bundleFiles(alt)
       const [, models] = ngmtool.read(ngm)
@@ -387,6 +390,7 @@ export class Builder {
         }
       }
       if (cloth.hasAny(c.cloth) && cloth.anyShown(c.cloth, alt)) extra.push(...this.clothTextures(alt, has, extra, gxtex.readTpl(tpl)[0][0]))
+      if (strips) extra.push([cel.stripName(c.internalName, alt), cel.texture(c.cel!, alt, gxtex.readTpl(tpl)[0][0])])
       if (set && !has(set.texture.name)) extra.push([set.texture.name, effectsets.textureImage(set, gxtex.readTpl(tpl)[0][0], bundle.textureHeader)])
       for (const e of envMaps) {
         if (has(e.name) || extra.some(([n]) => n.toLowerCase() === e.name.toLowerCase())) continue
@@ -408,7 +412,7 @@ export class Builder {
         if (!has(texture) && !extra.some(([n]) => n.toLowerCase() === texture.toLowerCase())) extra.push(this.borrowTexture(bundleName, `the ${bundleName}`, texture))
       }
       const mats = included.map((m) => c.internalName + costume + m.suffix)
-      const shade = (name: string, texture: string, i: number): shaders.ShaderMaterial => ({ name, texture, finish: included[i].finish })
+      const shade = (name: string, texture: string, i: number): shaders.ShaderMaterial => ({ name, texture, finish: included[i].finish, ...(strips && cel.shaded(c, included[i]) ? { strip: cel.stripName(c.internalName, alt) } : {}) })
       allMaterials.push(...mats.map((name, i) => shade(name, name, i)))
       const zs: [string, RgbaImage | null][] = c.zButton?.costume ? this.zImages(imgs, alt)
         : ghostTwinned(c, this.target) ? imgs.map(([m]) => [c.internalName + (alt ? '_altz' : '_z') + m.suffix, null]) : []
@@ -1290,6 +1294,7 @@ export function report(characters: Character | Character[], result: Result): str
   if (chars.some((c) => c.zButton?.laser)) lines.push('main.dol: a new text section fires the Z laser beam, hooked from fn_80074954 and fn_800CC1D4, and the dyngeom effects\' length getter (fn_803F85C8 in the vtable at 0x8050F168)')
   if (chars.some(impersonates)) lines.push('main.dol: a new text section runs Z\'s Impersonation, hooked from fn_800FB944 (in place of the Z actions\' hook), fn_800B1884, fn_800B18EC, fn_800ACD20, fn_8010CDCC, fn_80097614, fn_80097CE8, fn_8019C75C, fn_8019D128, fn_8019CEA0, fn_80024D78 and fn_8001A7BC')
   if (chars.some((c) => damageStages(c).length)) lines.push('main.dol: a new text section changes each fighter\'s costume textures with its health, hooked from fn_801A479C')
+  if (chars.some(cel.hasAny)) lines.push('main.dol: fn_8023BC54 draws a material whose texture2 is named cel_* with cel shading')
   const cache = result.dol ? D.readEffectCache(result.dol) : null
   if (cache && cache !== nfxtool.CACHE_SIZE) lines.push(`main.dol: effect cache ${nfxtool.CACHE_SIZE} -> ${cache} bytes`)
   const sorted = (m: Map<string, Uint8Array>) => [...m].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
