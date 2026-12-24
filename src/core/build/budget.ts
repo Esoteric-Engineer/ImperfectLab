@@ -1,5 +1,6 @@
 // Effect cache a character takes beside its aura, for the tint budget.
-import { type Character, type GunFlash, gunOf, type Laser } from '../package/imperfect'
+import { type Blood, type Character, type GunFlash, gunOf, type Laser } from '../package/imperfect'
+import * as blood from './blood'
 import * as cloth from './cloth'
 import type { Effects } from './effects'
 import * as flash from './flash'
@@ -15,6 +16,7 @@ export interface Measure {
   laser(l: Laser): number
   gun(f: GunFlash | undefined): number
   grenade(explosion: string): number
+  blood(b: Blood): number
 }
 
 export function measure(fresh: () => Effects): Measure {
@@ -27,6 +29,7 @@ export function measure(fresh: () => Effects): Measure {
       return fx.used() - before + (f ? flash.bytes(fresh, f, SLOTS) : 0)
     },
     grenade: (key) => grenade.bytes(fresh, key),
+    blood: (b) => blood.bytes(fresh, b),
   }
 }
 
@@ -34,6 +37,7 @@ export interface Figures {
   laser: [number, number] // [one copy, two]
   gun: [number, number, number] // [no flash, one copy, two]
   grenade: number
+  blood: Record<ReturnType<typeof blood.costKey>, number>
 }
 
 export function figures(m: Measure, plain: Laser): Figures {
@@ -42,6 +46,10 @@ export function figures(m: Measure, plain: Laser): Figures {
     laser: [m.laser({ ...plain, alt_color: plain.color }), m.laser({ ...plain, alt_color: other })],
     gun: [m.gun(undefined), m.gun(true), m.gun({ color: '#FF0000', alt_color: '#00FF00' })],
     grenade: m.grenade(grenade.DEFAULT_EXPLOSION),
+    blood: {
+      one: m.blood({ color: '#00FF00', alt_color: '#00FF00' }), two: m.blood({ color: '#00FF00', alt_color: '#0000FF' }),
+      hidden: m.blood({ color: '#00FF0000', alt_color: '#00FF0000' }), half: m.blood({ color: '#00FF00', alt_color: '#00FF0000' }),
+    },
   }
 }
 
@@ -53,11 +61,12 @@ export function fromFigures(f: Figures | undefined): Measure {
     laser: (l) => f?.laser[same(l.color, l.alt_color) ? 0 : 1] ?? 0,
     gun: (g) => f?.gun[!g ? 0 : g === true || same(g.color, g.alt_color) ? 1 : 2] ?? 0,
     grenade: (key) => (grenade.EXPLOSIONS[key]?.template === null ? (f?.grenade ?? 0) : 0),
+    blood: (b) => f?.blood[blood.costKey(b)] ?? 0,
   }
 }
 
 export function sharedBytes(c: Character, m: Measure): number {
   const g = gunOf(c), beam = c.zButton?.laser
-  return trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile) + (beam ? m.laser(beam) : 0) + (g ? m.gun(g.flash) : 0) + (c.grenade ? m.grenade(c.grenade.explosion) : 0) +
+  return trails.cost(c.flames, c.trails, c.eyes, cloth.sized(c)) + projectileswap.bytes(c.projectile) + (beam ? m.laser(beam) : 0) + (g ? m.gun(g.flash) : 0) + (c.grenade ? m.grenade(c.grenade.explosion) : 0) + (c.blood ? m.blood(c.blood) : 0) +
     (c.shot ? projectileswap.copyBytes({ base: c.shot.projectile, color: c.shot.color, alt_color: c.shot.alt_color }) : 0)
 }

@@ -23,7 +23,8 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, noWallRunUp, problems, type Placement, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, longThrows, type Material, noWallRunUp, problems, type Placement, type Pose, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import * as blood from './blood'
 import * as cutscenes from './cutscenes'
 import * as damage from './damage'
 import * as effects from './effects'
@@ -81,12 +82,14 @@ export class Result {
   shot: D.ShotCharacter | null = null
   laser: D.LaserCharacter | null = null
   shield: D.ShieldCharacter | null = null
+  blood: D.BloodCharacter | null = null
   guns: D.GunCharacter[] = []
   propsChars: D.PropsCharacter[] = []
   grenades: D.GrenadeCharacter[] = []
   shots: D.ShotCharacter[] = []
   lasers: D.LaserCharacter[] = []
   shields: D.ShieldCharacter[] = []
+  bloods: D.BloodCharacter[] = []
 }
 
 // a faded character's see-through twins (for the Xbox recomp, since it doesn't do transparency correctly)
@@ -199,6 +202,7 @@ export class Builder {
     if (this.r.grenade) this.r.dol = D.grenade(this.r.dol, [this.r.grenade])
     if (this.r.shot) this.r.dol = D.shot(this.r.dol, [this.r.shot])
     if (this.r.laser) this.r.dol = D.laser(this.r.dol, [this.r.laser])
+    if (this.r.blood) this.r.dol = D.blood(this.r.dol, [this.r.blood])
     const dives = wallDives([c])
     if (noWallRunUp(c) || dives.length) this.r.dol = D.walls(this.r.dol, noWallRunUp(c), dives)
     if (impersonates(c)) this.r.dol = D.impersonate(this.r.dol, impersonationData())
@@ -559,7 +563,7 @@ export class Builder {
     const c = this.c
     const tinted = c.aura.mode === 'tint', fire = flames.hasAny(c.flames), trailed = trails.hasAny(c.trails), theirs = Object.values(c.moveEffects).includes('theirs'), lined = paintsReach(c), eyed = eyes.hasAny(c.eyes), clothed = cloth.hasAny(c.cloth)
     const shoots = c.projectile.on, beam = laserOf(c), shielded = shieldThrows(c), set = effectsets.setOf(auraSet(c)), sheen = glintOf(c)
-    if (!tinted && !set && !fire && !trailed && !theirs && !lined && !eyed && !clothed && !gunOf(c) && !shoots && !beam && !shielded && !sheen && !c.grenade && !c.shot) return [null, null, [], null]
+    if (!tinted && !set && !fire && !trailed && !theirs && !lined && !eyed && !clothed && !gunOf(c) && !shoots && !beam && !shielded && !sheen && !c.grenade && !c.shot && !c.blood) return [null, null, [], null]
     const fx = this.nfx()
     const before = fx.used()
     const prefixes: [string, string] = [fx.copyPrefix(c.internalName, false), fx.copyPrefix(c.internalName, true)]
@@ -639,6 +643,11 @@ export class Builder {
       this.r.laser = { internal: c.internalName, range: beam.range, damage: beam.damage, size: c.size, effects: names }
       const colors = beam.color.toUpperCase() === beam.alt_color.toUpperCase() ? beam.color : `${beam.color} and ${beam.alt_color}`
       this.note(`laser beam: Iron Man's finisher beam tinted ${colors} (${[...new Set(names)].join(', ')}), from the ${beam.bone} bone at (${beam.position.map((v) => formatG(v)).join(', ')}), up to ${beam.range} m, ${beam.damage} damage a second in ticks of ${formatG(beam.damage * D.LASER_TICK_SECONDS)}; ${laser.TEXTURES.map(([, n]) => n).join(' and ')} are grey copies of Iron Man's ${laser.TEXTURES.map(([t]) => t).join(' and ')}`)
+    }
+    if (c.blood) {
+      this.r.blood = { internal: c.internalName, copies: blood.build(fx, c.blood, c.internalName) }
+      const [one, two] = [c.blood.color, c.blood.alt_color].map((v) => (effects.hexAlpha(v) ? v : 'none'))
+      this.note(`blood: ${blood.same(c.blood) ? one : `${one} (costume 1) and ${two} (costume 2)`} in place of the game's red`)
     }
     const effect2 = trails.alwaysOn(fx, c.flames, c.trails, c.internalName, c.eyes, cloth.sized(c))
     if (eyed) {
@@ -979,6 +988,7 @@ export class Builder {
     const thumbs = src.entry(P + 'screens/clashCharSelect_thumbs.big')
     sets.set(P + 'screens/clashCharSelect_thumbs.big', ui.patchThumbs(thumbs, base.selectId, tiles[0] ? [tiles[0], tiles[1]!] : null, id))
     for (const name of ['main.big', 'mainBE.big']) sets.set(P + name, ui.patchMain(src.entry(P + name), c.displayName, colorInt(c.nameColor), id))
+    if (c.ui.background) sets.set(P + ui.BACKGROUND, ui.patchBackground(src.entry(P + ui.BACKGROUND), colorInt(c.ui.background), id))
     this.hud()
     const ready = this.picture('select_ready')
     if (ready === null) {
@@ -997,15 +1007,7 @@ export class Builder {
   selectPortrait(ready: RgbaImage): Map<string, Uint8Array> {
     const c = this.c
     const layout = new portraits.SelectLayout(this.src)
-    const sel = c.ui.select
-    const rest = this.picture('select_rest')
-    const pictures: Record<string, RgbaImage> = { rest: rest ?? ready, ready, readyalt: this.picture('select_readyalt') ?? ready }
-    const def = sel.ready ?? defaultPlacement(ready)
-    const poses = new Map<string, [RgbaImage, number, [number, number], portraits.Rgba | null]>()
-    for (const pose of portraits.POSES) {
-      const p = sel[pose] ?? (pose !== 'rest' || rest === null ? def : defaultPlacement(pictures.rest))
-      poses.set(pose, [pictures[pose], p.scale, p.anchor, p.glow ? glowRgba(p.glow) : null])
-    }
+    const poses = new Map(portraits.POSES.map((pose) => [pose, posePicture(c, pose, ready, pose === 'ready' ? ready : this.picture(`select_${pose}`))]))
     return new Map([[portraits.archiveName('c', this.selectId), layout.build(poses, c.ui.fade ?? portraits.FADE, this.selectId)]])
   }
 
@@ -1213,6 +1215,13 @@ export function tuningFields(c: Character): Record<string, unknown> {
   const pickup = reach.PULLS.map((id) => c.moveReach[id]?.distance).find((d) => d !== undefined)
   if (pickup !== undefined && c.gameplay.range_grab !== false) out.pickup_range = pickup
   return out
+}
+
+// A select-screen pose's picture and placement, READY's when it has none of its own
+export function posePicture(c: Character, pose: Pose, ready: RgbaImage, own: RgbaImage | null): [RgbaImage, number, [number, number], portraits.Rgba | null] {
+  const sel = c.ui.select, picture = own ?? ready
+  const p = sel[pose] ?? (pose === 'rest' && own ? defaultPlacement(own) : (sel.ready ?? defaultPlacement(ready)))
+  return [picture, p.scale, p.anchor, p.glow ? glowRgba(p.glow) : null]
 }
 
 export function defaultPlacement(picture: RgbaImage): Placement {

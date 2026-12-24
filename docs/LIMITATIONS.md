@@ -67,6 +67,14 @@ The ribbons on the **Aura** page (`trails`, [`FORMAT.md`](FORMAT.md)):
 - **Replaces the base's eye markers.** Base effects drawn on the eyes (Storm's power-up arcs) follow the new eyes, and an Iron Man base's own glow is left out.
 - **Effect memory.** A color takes 93 bytes of the effect cache (white at size 1 is Iron Man's own and takes none).
 
+## Blood color
+
+A character's `blood` ([`FORMAT.md`](FORMAT.md)):
+
+- **Metal bases only bleed in finishers** (DefCon, Iron Man, Magneto and Van Roekel).
+- **In a finisher, all the blood is the victim's color.**
+- **Memory.** Each color takes 2,220 bytes of effect memory (see [Aura tint](#aura-tint)); costumes of one color share it. `blood.s` and its table move the start of the arena about 1.2 KB later (about 210 bytes more for each further character, or 320 with two colors).
+
 ## Cloth
 
 The **Cloth** card on the **Aura** page (manifest [`cloth`](FORMAT.md#cloth)) uses the game's `cloth` effect:

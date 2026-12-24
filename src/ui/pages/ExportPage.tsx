@@ -65,7 +65,8 @@ export function ExportPage() {
       p.push(['error', `${s.base()?.label} has no effects to tint: choose another aura in the Aura step`])
     }
     if (g && c.aura.mode === 'tint' && level !== c.aura.tint) {
-      p.push(['warning', `${set ? 'The effect set' : s.base()?.label + "'s"} full tint${trails.label(c.flames, c.trails, c.eyes, c.cloth) ? ` with ${trails.label(c.flames, c.trails, c.eyes, c.cloth)}` : ''} needs more memory than a match can spare: ${effects.fallback(level, set ? effectsets.SETS[set] : null, s.base()?.label ?? 'the base')}`])
+      const extras = trails.label(c.flames, c.trails, c.eyes, c.cloth, c.blood)
+      p.push(['warning', `${set ? 'The effect set' : s.base()?.label + "'s"} full tint${extras ? ` with ${extras}` : ''} needs more memory than a match can spare: ${effects.fallback(level, set ? effectsets.SETS[set] : null, s.base()?.label ?? 'the base')}`])
     }
     return p
     // eslint-disable-next-line react-hooks/exhaustive-deps

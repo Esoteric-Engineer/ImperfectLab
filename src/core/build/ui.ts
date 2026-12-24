@@ -214,7 +214,6 @@ function addTile(apt: Apt, spriteId: number, geo: Uint8Array, gsh: Uint8Array, p
     if (im.width !== pic.width || im.height !== pic.height) throw new LabError(`the tile picture is ${im.width}x${im.height}, not ${pic.width}x${pic.height}`)
     imgNew.set(String(imageMap.get(t)), [String(t), im])
   })
-  const sizes: Record<number, number> = { 1: 8, 2: 16, 3: 64, 4: 8 }
   const newFrames: number[] = []
   for (let f = 0; f < nframes; f++) {
     const [n, items] = apt.frame(src, f)
@@ -222,8 +221,8 @@ function addTile(apt: Apt, spriteId: number, geo: Uint8Array, gsh: Uint8Array, p
     for (let i = 0; i < n; i++) {
       const it = apt.u32(items + 4 * i)
       const kind = apt.u32(it)
-      if (!(kind in sizes)) throw new LabError(`tile sprite frame item type ${kind} is not copied`)
-      const rec = apt.slice(it, it + sizes[kind])
+      if (!(kind in ITEM_SIZES)) throw new LabError(`tile sprite frame item type ${kind} is not copied`)
+      const rec = apt.slice(it, it + ITEM_SIZES[kind])
       if (kind === 1) putU32be(rec, 4, copyAction(apt, apt.u32(it + 4)))
       else if (kind === 3) {
         if (apt.u32(it + 52) || apt.u32(it + 60)) throw new LabError('tile PlaceObject with a name or clip actions is not copied')
@@ -245,6 +244,8 @@ function addTile(apt: Apt, spriteId: number, geo: Uint8Array, gsh: Uint8Array, p
   const newGsh = gshtool.buildGsh(images.add(bank, imgNew))
   return [newSprite, newGeo, newGsh]
 }
+
+const ITEM_SIZES: Record<number, number> = { 1: 8, 2: 16, 3: 64, 4: 8 }
 
 function copyAction(apt: Apt, block: number): number {
   let end = block
@@ -307,6 +308,68 @@ export function patchMain(data: Uint8Array, name: string, color = 0xffffff, id =
   if (missing.length) throw new LabError(`main movie: lists not found: [${missing.map((m) => `'${m}'`).join(', ')}]`)
   const [a, c] = apt.build()
   return rebuild(files, a, c)
+}
+
+export const BACKGROUND = 'gamelib/bg_main.big'
+// The background's color sprites (players 2 and 1): frame id + 1 is a character's, then LOCKED's and ALTERNATE's.
+const BACKGROUND_SPRITES = [11, 16]
+const LOCKED = 21, LAST_ID = NEW_ID + 8
+
+// The panel's and its picture's (multiply, add); the picture is multiplied to a quarter, then gets 85% of the color.
+export function backgroundColors(color: number): [number, number][] {
+  const second = [16, 8, 0].reduce((v, k) => v | (Math.floor((((color >> k) & 255) * 85) / 100) << k), 0)
+  return [[0xff000000, color], [0xff3f3f3f, second]]
+}
+
+export function patchBackground(data: Uint8Array, color: number, id = NEW_ID): Uint8Array {
+  const [files, , apt] = openMovie(data)
+  for (const n of BACKGROUND_SPRITES) {
+    const sprite = apt.character(n)
+    const moved = LAST_ID + 2
+    if (id + 1 >= LOCKED && apt.u32(sprite + 8) < moved) growBackground(apt, sprite, moved)
+    const from = apt.u32(sprite + 8) > moved ? moved : LOCKED
+    const places = apt.framePlaces(sprite, from).map(([it]) => apt.slice(it, it + 64))
+    if (places.length !== 2) throw new LabError(`the select screen's background sprite ${n} has ${places.length} colors, not 2`)
+    backgroundColors(color).forEach(([mul, add], k) => {
+      putU32be(places[k], 40, mul)
+      putU32be(places[k], 44, add)
+    })
+    const [count, items, rec] = apt.frame(sprite, id + 1)
+    // an empty frame shows the one before it
+    const [nextCount, , next] = apt.frame(sprite, id + 2)
+    if (!nextCount) [count, copyLook(apt, [count, items])].forEach((v, k) => apt.put32(next + 4 * k, v))
+    apt.put32(rec + 4, apt.appendU32s(places.map((p) => apt.append(p))))
+    apt.put32(rec, places.length)
+  }
+  const [a, c] = apt.build()
+  return rebuild(files, a, c)
+}
+
+// A frame's list with records of its own: the game turns their offsets into addresses once per frame.
+function copyLook(apt: Apt, [n, items]: number[]): number {
+  return apt.appendU32s(Array.from({ length: n }, (_, i) => {
+    const it = apt.u32(items + 4 * i)
+    if (apt.u32(it) !== 3 || apt.u32(it + 60)) throw new LabError("the select screen's background has a frame that is not only colors")
+    return apt.append(apt.slice(it, it + ITEM_SIZES[3]))
+  }))
+}
+
+// Moves LOCKED and ALTERNATE to at and at + 1
+function growBackground(apt: Apt, sprite: number, at: number) {
+  const frames = Array.from({ length: apt.u32(sprite + 8) }, (_, f) => apt.frame(sprite, f))
+  if (frames.length !== LOCKED + 2) throw new LabError(`the select screen's background has ${frames.length} frames, not ${LOCKED + 2}`)
+  const items = ([n, list]: [number, number, number]) => Array.from({ length: n }, (_, i) => apt.u32(list + 4 * i))
+  const labeled = [LOCKED, LOCKED + 1].map((f, k) => {
+    const all = items(frames[f]), label = all.find((it) => apt.u32(it) === 2)
+    if (label === undefined) throw new LabError(`frame ${f} of the select screen's background has no label`)
+    apt.put32(label + 12, at + k)
+    return { frame: frames[f].slice(0, 2), plain: all.filter((it) => it !== label) }
+  })
+  const [locked, alternate] = labeled.map(({ plain }) => [plain.length, apt.appendU32s(plain)])
+  const own = (look: number[]) => [look[0], copyLook(apt, look)]
+  const table = [...frames.slice(0, LOCKED).map((f) => f.slice(0, 2)), own(locked), ...Array.from({ length: at - LOCKED - 1 }, () => own(alternate)), ...labeled.map((l) => l.frame)]
+  apt.put32(sprite + 12, apt.appendU32s(table.flat()))
+  apt.put32(sprite + 8, table.length)
 }
 
 export function renameArchive(data: Uint8Array, old: string, next: string): Uint8Array {

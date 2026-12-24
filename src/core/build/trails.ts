@@ -4,7 +4,7 @@ import * as nfxtool from '../mnroi/nfxtool'
 import type * as ngmtool from '../mnroi/ngmtool'
 import type { Tri } from '../model/fit'
 import type { Skeleton } from '../model/skeleton'
-import type { Cloth, Eyes, Flames, Trails } from '../package/imperfect'
+import type { Blood, Cloth, Eyes, Flames, Trails } from '../package/imperfect'
 import * as cloth from './cloth'
 import { Effects, hexAlpha, hexRgb, hidden, num } from './effects'
 import * as eyes from './eyes'
@@ -93,8 +93,8 @@ export function alwaysOn(fx: Effects, f: Flames, t: Trails, internal: string, e:
   return [costume(0), costume(1)]
 }
 
-export function label(f: Flames, t: Trails, e: Eyes | null = null, cl: Cloth | null = null): string {
-  const on = [flames.hasAny(f) ? 'flames' : '', hasAny(t) ? 'motion trails' : '', e && eyes.hasAny(e) ? 'glowing eyes' : '', cloth.hasAny(cl) ? 'cloth' : ''].filter(Boolean)
+export function label(f: Flames, t: Trails, e: Eyes | null = null, cl: Cloth | null = null, blood: Blood | null = null): string {
+  const on = [flames.hasAny(f) ? 'flames' : '', hasAny(t) ? 'motion trails' : '', e && eyes.hasAny(e) ? 'glowing eyes' : '', cloth.hasAny(cl) ? 'cloth' : '', blood ? 'blood color' : ''].filter(Boolean)
   return on.length > 2 ? `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}` : on.join(' and ')
 }
 

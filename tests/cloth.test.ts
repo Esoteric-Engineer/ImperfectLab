@@ -146,6 +146,7 @@ describe('cloth effects', () => {
     trails.alwaysOn(fx, f, t, 'Synth', null, c)
     expect(Math.abs(fx.used() - before - trails.cost(f, t, null, c))).toBeLessThan(16)
     expect(trails.label(f, t, null, c)).toBe('cloth')
+    expect(trails.label(f, t, null, c, { color: '#30A010', alt_color: '#30A010' })).toBe('cloth and blood color')
   })
 })
 

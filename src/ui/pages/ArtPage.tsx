@@ -3,6 +3,7 @@ import { zipSync } from 'fflate'
 import { decodePng, encodePng } from '../../core/image/png'
 import type { RgbaImage } from '../../core/image/rgba'
 import { decodePicture, download, pickFile } from '../../io/files'
+import { BackgroundDialog } from '../components/BackgroundDialog'
 import { CropDialog } from '../components/CropDialog'
 import { GenerateArtDialog } from '../components/GenerateArtDialog'
 import { ImageView, Note } from '../components/common'
@@ -78,6 +79,7 @@ export function ArtPage() {
   const details = s.baseDetails()
   const sizes = s.game ? (details?.sizes ?? null) : null
   const [placing, setPlacing] = useState(false)
+  const [coloring, setColoring] = useState(false)
   const [generating, setGenerating] = useState(false)
   const hasArt = SLOTS.some(([slot]) => c.files.has(`ui/${slot}.png`))
   const [crop, setCrop] = useState<{ slot: string; image: RgbaImage; size: [number, number]; title: string } | null>(null)
@@ -113,6 +115,13 @@ export function ArtPage() {
         <label className="check"><input type="checkbox" checked={c.ui.banner ?? true} onChange={(e) => { c.ui.banner = e.target.checked; store.touch('character') }} /> Use the name banner picture in matches (experimental)</label>
       </div>
       <div className="row">
+        <button disabled={!s.game} onClick={() => setColoring(true)}>
+          {!s.game ? 'Select a disc image first to set the background color' : 'Set the background color...'}
+        </button>
+        {c.ui.background !== null && <span className="swatch" style={{ background: c.ui.background }} />}
+        <Note>{c.ui.background !== null ? `${c.ui.background}, behind` : 'Behind'} the character on the select screen.</Note>
+      </div>
+      <div className="row">
         <button disabled={!hasArt} onClick={downloadAll}>Download all art</button>
         <Note>Saves every picture you have loaded or generated as a zip of PNG files.</Note>
       </div>
@@ -142,6 +151,7 @@ export function ArtPage() {
         ))}
       </div>
       {placing && <PlacementDialog onClose={() => setPlacing(false)} />}
+      {coloring && <BackgroundDialog onClose={() => setColoring(false)} />}
       {generating && <GenerateArtDialog onClose={() => setGenerating(false)} />}
       {crop && <CropDialog image={crop.image} size={crop.size} title={crop.title} onDone={(im) => {
         const slot = crop.slot

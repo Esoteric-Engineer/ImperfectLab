@@ -20,6 +20,7 @@ import * as moves from '../core/build/moves'
 import * as portraits from '../core/build/portraits'
 import * as laser from '../core/build/laser'
 import * as projectileswap from '../core/build/projectileswap'
+import * as selectpanel from '../core/build/selectpanel'
 import * as sounds from '../core/build/sounds'
 import * as tuning from '../core/build/tuning'
 import * as ui from '../core/build/ui'
@@ -101,7 +102,7 @@ export function modelInfo(m: Model): ModelInfo {
   }
 }
 
-// The laser's, the gun's and the grenade's effect bytes on this disc.
+// The laser's, the gun's, the grenade's and the blood's effect bytes on this disc.
 const figures = new WeakMap<GameSource, budget.Figures>()
 export function effectFigures(src: GameSource): budget.Figures {
   let out = figures.get(src)
@@ -110,7 +111,7 @@ export function effectFigures(src: GameSource): budget.Figures {
       out = budget.figures(budget.measure(() => new effects.Effects(src.entry('Misc/game.nfx'))), imperfect.defaultLaser())
     } catch (e) {
       if (!(e instanceof LabError)) throw e
-      out = { laser: [0, 0], gun: [0, 0, 0], grenade: 0 }
+      out = { laser: [0, 0], gun: [0, 0, 0], grenade: 0, blood: { one: 0, two: 0, hidden: 0, half: 0 } }
     }
     figures.set(src, out)
   }
@@ -823,6 +824,10 @@ export class Service {
     const originals: Record<string, RgbaImage | null> = {}
     for (const pose of portraits.POSES) originals[pose] = layout.original(pose)
     return { canvases, sR: layout.sR, originals }
+  }
+
+  selectPanel(c: imperfect.Character): selectpanel.PanelLayers {
+    return selectpanel.panelLayers(this.src(), c, this.base(c.base).selectId)
   }
 
   stripOutlines(): [RgbaImage[], RgbaImage[]] {
