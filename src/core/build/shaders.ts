@@ -12,6 +12,7 @@ export interface ShaderMaterial {
   texture: string
   finish: Finish | null
   plain?: boolean // drawn without the character's light
+  strip?: string // the cel shading strip in place of texture2
 }
 
 export const ENV_MAPS: { name: string; label: string; bundle: string; donor: string }[] = [
@@ -47,7 +48,7 @@ export function build(data: Uint8Array, materials: ShaderMaterial[], texture2 = 
   }
   if (!(data.length >= 2 && data[data.length - 2] === 13 && data[data.length - 1] === 10)) data = concat([data, encodeLatin1('\r\n')])
   const have = blocks(data)
-  const text = materials.map((m) => (m.plain ? PLAIN(m.name, m.texture) : BLOCK(m.name, m.texture, texture2, m.finish))).join('') + additive.filter((m) => !have.has(m.toLowerCase())).map(ADDITIVE).join('')
+  const text = materials.map((m) => (m.plain ? PLAIN(m.name, m.texture) : BLOCK(m.name, m.texture, m.strip ?? texture2, m.finish))).join('') + additive.filter((m) => !have.has(m.toLowerCase())).map(ADDITIVE).join('')
   return concat([data, encodeLatin1(text.replaceAll('\n', '\r\n'))])
 }
 

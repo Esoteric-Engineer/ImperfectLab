@@ -5,6 +5,7 @@ import { type Batch, buildBatch, checkBatch } from '../core/build/batch'
 import * as cutscenes from '../core/build/cutscenes'
 import { airThrowPlan, Builder, glowRgba, gripCenterOf, gripPropOf, gripTris, gunPlanOf, noShots, onBackPlan, patch, type Progress, propShape, report, type Result, WIRE, write } from '../core/build/patch'
 import * as budget from '../core/build/budget'
+import * as cel from '../core/build/cel'
 import * as effects from '../core/build/effects'
 import * as effectsets from '../core/build/effectsets'
 import * as eyes from '../core/build/eyes'
@@ -492,12 +493,14 @@ export class Service {
         const im = images.get(x.gltfMaterial) ?? null
         return [i, im && alt ? costumeImage(im, x.alt, c.files) : im]
       }))
-      const finishes = new Map<number, [RgbaImage, number]>()
+      const finishes = new Map<number, [RgbaImage, number, boolean]>()
+      const strip = c.cel && cel.strip(c.cel, alt)
       included.forEach((x, i) => {
+        if (strip && cel.shaded(c, x)) finishes.set(i, [strip, 1, true])
         if (!x.finish) return
         let env = this.envs.get(x.finish.envmap)
         if (!env) this.envs.set(x.finish.envmap, (env = envImage(this.src(), x.finish.envmap)))
-        finishes.set(i, [env, x.finish.intensity])
+        finishes.set(i, [env, x.finish.intensity, false])
       })
       return { meshes: previewTextures(fittedMeshes(tris, bySlot, c.size, finishes)), bones: gameBones(sk, c.size) }
     } catch (e) {

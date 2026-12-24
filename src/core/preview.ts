@@ -22,7 +22,8 @@ export interface MeshData {
   uvs: Float32Array
   image: RgbaImage | null
   alpha: number
-  env: RgbaImage | null
+  env: RgbaImage | null // sphere map, or the strip when `cel`
+  cel: boolean
   envStrength: number
   keys: (string | number)[]
   influences: Float32Array
@@ -62,10 +63,10 @@ class MeshBuilder {
     }
   }
 
-  done(image: RgbaImage | null, alpha = 1.0, env: RgbaImage | null = null, envStrength = 0): MeshData {
+  done(image: RgbaImage | null, alpha = 1.0, env: RgbaImage | null = null, envStrength = 0, cel = false): MeshData {
     return {
       positions: Float32Array.from(this.pos), normals: Float32Array.from(this.nrm), uvs: Float32Array.from(this.uv),
-      image, alpha, env, envStrength, keys: this.keys, influences: Float32Array.from(this.infW), influenceKeys: Int32Array.from(this.infKeys),
+      image, alpha, env, envStrength, cel, keys: this.keys, influences: Float32Array.from(this.infW), influenceKeys: Int32Array.from(this.infKeys),
     }
   }
 }
@@ -116,12 +117,12 @@ export function sourceMeshes(model: Model, c: Character, flip = false): MeshData
   })
 }
 
-export function fittedMeshes(trisByMat: Map<number, Tri[]>, images: Map<number, RgbaImage | null>, size = 1, finishes = new Map<number, [RgbaImage, number]>()): MeshData[] {
+export function fittedMeshes(trisByMat: Map<number, Tri[]>, images: Map<number, RgbaImage | null>, size = 1, finishes = new Map<number, [RgbaImage, number, boolean]>()): MeshData[] {
   return [...trisByMat.keys()].sort((a, b) => a - b).map((slot) => {
     const b = new MeshBuilder()
     for (const t of trisByMat.get(slot)!) for (const [p, n, u, w] of t) b.vertex([p[0] * size, p[1] * size, p[2] * size], n, u, w)
-    const [env, strength] = finishes.get(slot) ?? [null, 0]
-    return b.done(images.get(slot) ?? null, 1.0, env, strength)
+    const [env, strength, cel] = finishes.get(slot) ?? [null, 0, false]
+    return b.done(images.get(slot) ?? null, 1.0, env, strength, cel)
   })
 }
 
