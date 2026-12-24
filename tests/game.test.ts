@@ -393,6 +393,11 @@ describe.skipIf(!ISO)('main.dol', () => {
     const lit = D.gun(dol, [plain, { ...burst, flash: 1 }])
     expect([lit[first + 0x11c], lit[second + 0x11c]]).toEqual([0, 1])
     expect([...lit].flatMap((b, i) => (b !== out[i] ? [i] : []))).toEqual([second + 0x11c])
+    const shown = D.gun(dol, [plain, { ...burst, automatic: true, cutscenes: true }])
+    expect([shown[first + 4], shown[second + 4]]).toEqual([0, 3])
+    expect([...shown].flatMap((b, i) => (b !== out[i] ? [i] : []))).toEqual([second + 4])
+    // gun_pose reads the cutscene player's started and finished flags
+    expect([0xa4, 0xa8, 0xb0, 0xb4, 0xb8].map((o) => u32be(out, at + o).toString(16))).toEqual(['881b0004', '70000002', '3d208054', '8009337c', '81293380'])
     expect(() => D.gun(dol, [{ ...plain, burst: { fan: gun.fan(17, 10), cooldown: 0, reload: 0 } }])).toThrow(/2 to 16/)
   })
 
@@ -2729,6 +2734,32 @@ describe.skipIf(!ISO)('gun', () => {
     expect(stand.tracks.some(([b]) => b === 59)).toBe(true)
     expect(stand.tracks.some(([b]) => b === 72)).toBe(false)
     expect(r.notes.some((n) => n.includes('holstered on the back over the left shoulder') && n.includes('game bone 72'))).toBe(true)
+  })
+
+  it('keeps a holstered club on the back in the intros beside a gun, and says so', () => {
+    const intro = (r: { notes: string[] }) => r.notes.filter((n) => n.startsWith('cutscenes: intro'))
+    const c = armed('daredevil')
+    expect(intro(new Builder(src(), c).build())).toEqual(['cutscenes: intro gun holstered'])
+    c.materials[0].bind = null
+    for (const [bone, joint] of [...c.mapping]) if (['mixamorig:RightHandIndex3', 'mixamorig:RightHandRing3'].includes(joint)) c.mapping.delete(bone)
+    c.mapping.set(basemoves.CLUB, 'mixamorig:RightHandIndex3')
+    c.mapping.set(imperfect.gunBone('daredevil', 'right'), 'mixamorig:RightHandRing3')
+    c.baseMoves = { throw_cable: false, holster: imperfect.defaultHolster() }
+    expect(intro(new Builder(src(), c).build())).toEqual(['cutscenes: intro club on the back'])
+    c.zButton!.gun!.cutscenes = true
+    c.baseMoves.grip = { hand: 'right', position: [0, 0, 0], rotation: [0, 0, 0] }
+    expect(imperfect.problems(c).filter(([l]) => l === 'error')).toEqual([])
+    const r = new Builder(src(), c).build()
+    expect(intro(r)).toEqual(['cutscenes: intro club on the back'])
+    const model = ngmtool.read(src().entry('Bundles/daredevil.ngm'))[1][0]
+    for (const ch of cuttool.read(r.adds.get('Cutscenes/synth_intro1.cut')!).chunks) {
+      const rec = cuttool.record(ch.actors.find((a) => cuttool.recordName(a.record).toLowerCase() === 'daredevil')!)
+      const fromChest = (t: number) => {
+        const posed = ngbtool.pose(model, rec, t)
+        return Math.hypot(...posed[basemoves.CLUB][1].map((v, k) => v - posed[holster.CHEST][1][k]))
+      }
+      for (const t of [rec.length / 4, rec.length / 2, rec.length]) expect(Math.abs(fromChest(t) - fromChest(0))).toBeLessThan(0.01)
+    }
   })
 
   it('plays the sound event picked for the gun, or none', () => {

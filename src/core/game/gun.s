@@ -6,13 +6,13 @@
 #     --defsym fn_8042FF2C=0x8042FF2C --defsym strcmp=0x80172654 --defsym stealth_test=0x801377CC \
 #     --defsym fn_80084B68=0x80084B68 --defsym fn_80084A60=0x80084A60 --defsym fn_800CC5E0=0x800CC5E0 \
 #     --defsym fn_800CC148=0x800CC148 --defsym fn_80097CE8=0x80097CE8 --defsym fn_800CDA20=0x800CDA20 \
-#     --defsym fn_800F0C70=0x800F0C70 -o gun.elf gun.o
+#     --defsym fn_800F0C70=0x800F0C70 --defsym lbl_805432E0=0x805432E0 -o gun.elf gun.o
 #   powerpc-eabi-objcopy -O binary -j .text gun.elf gun.bin
 # `data`: {u32 clock ms of the last refresh, PLAYERS x {actor, entry or 0, the attack its shot plays for, f32 draw progress,
 # u32 clock ms it was last posed, the controller that last asked for its presses, clock ms the burst's cooldown ends (0 none),
 # 1 while a reload is due, clock ms the reload ends (0 none)}, u32 1 while a burst launches, u32 count, count x entry},
 # written by dol.ts.
-# An entry: {u8 gun bone, hand, holster anchor, nodes a model needs, u8 flags (1 machine gun), u8 upper arm, forearm,
+# An entry: {u8 gun bone, hand, holster anchor, nodes a model needs, u8 flags (1 machine gun, 2 in the hand in cutscenes), u8 upper arm, forearm,
 # swap bone or 0xff, f32 energy per shot, f32 gun bone's bind position[3], f32 holster K[4][3] (the gun's skin matrix is K
 # times the anchor's), f32 bind positions[3] of the upper arm, forearm and hand, f32 draw progress per ms, u8 bone
 # masks[16] of the upper arm, forearm and hand with what hangs from them (the gun bone left out), char[32] entity name,
@@ -89,8 +89,8 @@
 
 # fn_801A479C, in place of its bl fn_8019D5E0 (r30 = the model, r31 its frame, 0x8(r31) the actor's world matrix at +0x78):
 # poses the bones, then draws or holsters the gun: its progress runs from 0 (holstered) to 1 (in hand) over the entry's
-# draw time while Z holds it, and back. The arm reaches for the holster up to halfway, where the gun moves to the hand
-# and the swap bone, which otherwise follows the hand, moves to the holster.
+# draw time while Z holds it, and back; a flagged gun is in the hand through a cutscene. The arm reaches for the holster up
+# to halfway, where the gun moves to the hand and the swap bone, which otherwise follows the hand, moves to the holster.
 gun_pose:
 	stwu r1, -0x50(r1)
 	mflr r0
@@ -127,7 +127,18 @@ gun_pose:
 	mr r23, r3
 1:	bl here
 	addi r31, r11, consts - data
-	lis r9, 0x8059
+	lbz r0, 4(r27)
+	andi. r0, r0, 2
+	beq 1f
+	lis r9, lbl_805432E0@ha     # a cutscene plays, as in zactions.s's cut_ease
+	lwz r0, (lbl_805432E0 + 0x9c)@l(r9)
+	lwz r9, (lbl_805432E0 + 0xa0)@l(r9)
+	cmplw r0, r9
+	ble 1f
+	li r23, 1
+	lfs f0, C_ONE(r31)
+	stfs f0, 12(r24)
+1:	lis r9, 0x8059
 	lwz r3, 0x3c2c(r9)
 	lwz r0, 16(r24)
 	stw r3, 16(r24)

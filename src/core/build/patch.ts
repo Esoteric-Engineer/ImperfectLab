@@ -776,7 +776,7 @@ export class Builder {
     const fields = tuningFields(c)
     const strings = new Map(power)
     if (fields.pickup_range !== undefined) this.note(`pickup: props can be grabbed from ${fields.pickup_range} m away`)
-    const onBack = this.onBack() ?? this.gunPlan()?.holster ?? null
+    const onBack = this.onBack() ?? (gunOf(c)?.cutscenes ? null : this.gunPlan()?.holster) ?? null
     const grip = this.gripProp()
     if (hasCutscenes(c.cutscenes) || onBack || grip) {
       let stow: ((rec: ngbtool.Record) => ngbtool.Record) | null = null
@@ -793,7 +793,7 @@ export class Builder {
           const prop = holster.sizedProp(grip, c.size)
           hold = (rec) => holster.withTwin(holster.holdProp(rec, model, prop), model, prop)
           // the club holster's intro keeps the club on the back; the gun's still holds it
-          if (stow && gunOf(c)) {
+          if (stow && !this.onBack()) {
             const gunStow = stow
             stow = (rec) => hold!(gunStow(rec))
           }
@@ -804,6 +804,7 @@ export class Builder {
       for (const [k, v] of cuts.files) this.r.adds.set(k, v)
       for (const n of cuts.notes) this.note(n)
     }
+    if (gunOf(c)?.cutscenes) this.note('gun: in the hand in cutscenes')
     for (const [fid, names] of this.moveFx?.slots.fields() ?? []) strings.set(fid, names)
     if (!Object.keys(fields).length && !strings.size) return null
     const tun = new tuning.Tuning(this.src, this.base)
@@ -851,7 +852,7 @@ export class Builder {
     const model = this.c.size !== 1 ? bundle.scaleModel(rigged, this.c.size) : rigged
     const arm = holster.armOf(new Skeleton(rigged, this.base.body), gunSide(this.c))
     const swap = plan.swap && { ...holster.sized(plan.swap, this.c.size), bone: plan.swap.bone }
-    return gun.entry(this.c.internalName, model, holster.sized(plan.holster, this.c.size), g.energy, g.automatic, arm, swap, undefined, plan.burst, plan.flash)
+    return gun.entry(this.c.internalName, model, holster.sized(plan.holster, this.c.size), g.energy, g.automatic, arm, swap, undefined, plan.burst, plan.flash, g.cutscenes)
   }
 
   grenadeMoves(): moves.GrenadeMoves | null {

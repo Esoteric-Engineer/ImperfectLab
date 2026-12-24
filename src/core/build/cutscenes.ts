@@ -73,10 +73,16 @@ export function dropAnimations(c: Character, kind: CutsceneKind): string[] {
 // Remove a kind's new audio that has no slot where the kind is now taken from.
 export function dropUnfitAudio(c: Character, cat: Catalog, kind: CutsceneKind): string[] {
   const slots = cat[c.cutscenes[kind] ?? c.base]?.kinds[kind].slots ?? []
-  const fits = (k: string) => slots.some((n) => n.key === k) && c.files.has(c.cutscenes.audio[k])
+  const fits = (k: string) => slots.some((n) => n.key === k) && (c.cutscenes.audio[k] === null || c.files.has(c.cutscenes.audio[k]))
   const dropped = Object.keys(c.cutscenes.audio).filter((k) => k.startsWith(kind + '_') && !fits(k))
   for (const k of dropped) removeAudio(c, k)
   return dropped
+}
+
+// A track of nothing, stereo like the uploaded ones.
+export function silence(seconds: number): Uint8Array {
+  const n = Math.max(1, Math.round(seconds * asftool.RATE))
+  return asftool.build(asftool.encode([new Int16Array(n), new Int16Array(n)]))
 }
 
 class Reader {
@@ -354,19 +360,22 @@ export function plan(src: GameSource, base: R.BaseCharacter, c: Character, given
     const anims = Object.keys(c.cutscenes.animation).filter((k) => k.startsWith(kind + '_'))
     const effects = retargets.get(kind) ?? new Map<number, number>()
     const stowed = kind === 'intro' ? (stow ?? hold) : hold
-    if (from === base && !clips.length && !stowed && !anims.length) continue
     const avail = slots(r, kind, names)
-    // original stream -> [new stream, seconds]
-    const clipFor = new Map<string, [string, number]>()
+    // original stream -> [new stream, seconds, or null to leave the cutscene's length]
+    const clipFor = new Map<string, [string, number | null]>()
+    const silent: string[] = []
     for (const [key, member] of clips) {
       const slot = avail.find((s) => s.key === key)
       if (!slot) throw new LabError(`${from.label}'s ${LABELS[kind].toLowerCase()} has no audio ${key}`)
-      const body = c.files.get(member) ?? new Uint8Array()
+      if (member === null && !slot.samples) continue
+      const body = member === null ? silence(slot.seconds) : c.files.get(member) ?? new Uint8Array()
+      if (member === null) silent.push(slot.label.toLowerCase())
       const name = `${prefix}_${key}.asf`
       if (src.has(STREAMS + name)) throw new LabError(`the game already has ${STREAMS + name}: pick another internal name`)
       out.files.set(STREAMS + name, body)
-      clipFor.set(slot.stream.toLowerCase(), [name, asftool.seconds(asftool.read(body))])
+      clipFor.set(slot.stream.toLowerCase(), [name, member === null ? null : asftool.seconds(asftool.read(body))])
     }
+    if (from === base && !clipFor.size && !stowed && !anims.length) continue
     const streamSeconds = (s: string) => avail.find((a) => a.stream.toLowerCase() === s.toLowerCase())?.seconds ?? (src.has(STREAMS + s) ? asftool.seconds(asftool.read(src.entry(STREAMS + s))) : 0)
     const cross = from.body !== base.body
     if (cross && nodes === null) nodes = ngmtool.read(base.bundleFiles()[0])[1][0].nodes.length
@@ -385,7 +394,7 @@ export function plan(src: GameSource, base: R.BaseCharacter, c: Character, given
         const key = v.trim().toLowerCase()
         if (renamed.has(key)) continue
         const theirs = cuttool.streams(r.cut(v))
-        const changes = own.flatMap((s, j): [number, string, number][] => (clipFor.has(s.toLowerCase()) && theirs[j] ? [[j, ...clipFor.get(s.toLowerCase())!]] : []))
+        const changes = own.flatMap((s, j): [number, string, number | null][] => (clipFor.has(s.toLowerCase()) && theirs[j] ? [[j, ...clipFor.get(s.toLowerCase())!]] : []))
         const effectCopy = effects.size > 0 && usesAny(r.cut(v), effects)
         const stripCopy = c.cutscenes.effects[kind] === 'none' && performers(r.cut(v)).some((a) => !effectEvents(a).next().done)
         if (!cross && !changes.length && !effectCopy && !stripCopy && !stowed && !glb) {
@@ -393,7 +402,7 @@ export function plan(src: GameSource, base: R.BaseCharacter, c: Character, given
           continue
         }
         let cut = cuttool.read(cuttool.build(r.cut(v)))
-        if (changes.length) {
+        if (changes.some(([, , s]) => s !== null)) {
           // the cutscene runs as long as the longest stream it plays
           const seconds = Math.max(...theirs.map((s, j) => changes.find(([k]) => k === j)?.[2] ?? (s ? streamSeconds(s) : 0)))
           const was = cuttool.length(cut)
@@ -421,7 +430,7 @@ export function plan(src: GameSource, base: R.BaseCharacter, c: Character, given
       }
     }
     for (const [f, fid] of FIELDS[kind].entries()) out.fields.set(fid, names[f].map((v) => renamed.get(v.trim().toLowerCase())!))
-    const what = [from !== base ? `${from.label}'s` : '', clips.length ? `${clips.length} new audio` : '', anims.length ? `${anims.length} new animation${anims.length === 1 ? '' : 's'}` : '', stowed && anims.length < firsts.length ? (kind === 'intro' && stow ? (gunOf(c) ? 'gun holstered' : 'club on the back') : `club held in the ${c.baseMoves.grip?.hand ?? 'right'} hand`) : ''].filter(Boolean).join(', ')
+    const what = [from !== base ? `${from.label}'s` : '', clipFor.size > silent.length ? `${clipFor.size - silent.length} new audio` : '', silent.length ? `no audio (${silent.join('; ')})` : '', anims.length ? `${anims.length} new animation${anims.length === 1 ? '' : 's'}` : '', stowed && anims.length < firsts.length ? (kind === 'intro' && stow ? (gunOf(c) && !c.baseMoves.holster ? 'gun holstered' : 'club on the back') : `club held in the ${c.baseMoves.grip?.hand ?? 'right'} hand`) : ''].filter(Boolean).join(', ')
     let note = `cutscenes: ${LABELS[kind].toLowerCase()} ${what}`
     if (c.cutscenes.effects[kind] === 'theirs' && from !== base) {
       const lost = missed.get(kind) ?? 0

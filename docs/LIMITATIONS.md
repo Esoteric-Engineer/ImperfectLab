@@ -205,10 +205,10 @@ A gun (`z_button.gun`, [`FORMAT.md`](FORMAT.md)).
 - **Shots from other states still stand.** An attack the game starts from somewhere other than Stand, Walk or Run (a dodge's exit attack, a combo already under way when Z is pressed, an attack while carrying something) fires the shot in place, as before.
 - **The muzzle and barrel are guessed from the model** (the long side of the gun's outline, out of the end farther from the hand), so a gun of an unusual shape can come out aimed off.
 - **Only the base's own sounds.** Each shot plays one of the sound events the base's animations play (`sound`), or none. A match loads only each fighter's own sound bank, so other characters' sounds aren't available, and an uploaded sound can't be added: how an event picks its samples from the bank is compiled code that hasn't been decoded. A sample replaced on the **Sounds** page changes every move that plays it, the gun's shot included.
-- **Outside a match** the character's own animations carry the gun in its holster, which adds about 85 KB of keys on Wolverine.
+- **Outside a match** the character's own animations carry the gun in its holster, which adds about 85 KB of keys on Wolverine. With `cutscenes` on, intros keep the base's own hand pose around the gun.
 - **No rage while the gun is out.** From the draw until it is back in the holster, the character gains no rage, from its own hits or from hits it takes; rage still drains as usual. A bullet that lands after the gun is fully holstered still counts.
 - **No muzzle flash on Megalith or Van Roekel.** Their own shots use all four launch-effect slots. On other bases, swapped moves can use up the free ones.
-- **Storage.** Up to 4 characters can have a gun in one patch. `gun.s` and its table move the start of the arena 0x1d40 bytes later (0x1b0 more per extra character). The bullet's tuning field needs the character's own tuning file, so it takes a line in the tuning list (above), and the gun 253 bytes of the effect cache, 325 more with a muzzle flash and about as many again if costume 2's tint differs.
+- **Storage.** Up to 4 characters can have a gun in one patch. `gun.s` and its table move the start of the arena 0x1d80 bytes later (0x1b0 more per extra character). The bullet's tuning field needs the character's own tuning file, so it takes a line in the tuning list (above), and the gun 253 bytes of the effect cache, 325 more with a muzzle flash and about as many again if costume 2's tint differs.
 
 ## Grenade
 
@@ -392,6 +392,7 @@ Cutscenes and audio changed on the **Cutscenes** page (`cutscenes`, [`FORMAT.md`
 - **Other body classes are approximate.** Their animations are mapped bone by bone, but limbs differ, as for swapped moves. The victim's side of a finisher is unchanged.
 - **New audio replaces the whole mix** (voice, music and sounds), except Thing's, Van Roekel's and Venom's finishers play a few of the base's sound effects, which stay.
 - **The cutscene follows its new audio's length.** A longer track holds the final pose, a shorter one ends the cutscene early.
+- **No audio** (`null`) is a silent track as long as the one it replaces, about 35 KB a second on the disc. The cutscene's own length stays.
 - **One field of view per shot.** A lens animated within a shot shows only its value at the shot's start. Exporting lens keys from Blender bakes every frame, which softens camera cuts.
 - **Extra tracks stay as they are.** Most cutscenes carry a second set of tracks on some bones (flagged in the bone word; purpose unknown). They are left out of the download and kept unchanged, though edits to those bones still show in the game.
 - **Blender bakes on whole frames**, so a jump in pose between two chunks is smoothed over one frame. Camera cuts stay sharp only with **Sampling Animations** off when exporting.

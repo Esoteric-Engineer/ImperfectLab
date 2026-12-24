@@ -320,7 +320,7 @@ Optional, left out when no file is turned. `animations/` member -> `turn`: degre
 Optional, and left out when the character keeps its base's cutscenes and audio.
 - `intro`, `victory`, `finisher`: the base (not the character's own) whose cutscenes of that kind the character uses. Each is optional.
 - `effects`: kind -> `theirs` (that base's effects) or `none` (no effects), for kinds taken from another base. Optional; a kind left out plays the character's base's effects.
-- `audio`: audio slot -> a `cutscenes/` member that replaces that audio. A slot is `<kind>_<n>`, numbered from 1 as the **Cutscenes** page lists them. A member serves both costumes.
+- `audio`: audio slot -> a `cutscenes/` member that replaces that audio, or `null` for no audio. A slot is `<kind>_<n>`, numbered from 1 as the **Cutscenes** page lists them. A member serves both costumes.
 - `animation`: cutscene -> a `cutscenes/` `.glb` that re-animates it. A cutscene is `<kind>_<n>`, numbered from 1 as the **Cutscenes** page lists them under **Animation**.
 
 A `cutscenes/` `.glb` is what the page's download gives, edited: binary glTF 2.0 at 30 frames a second (frame 0 at 0 seconds) with, by node name, each camera (`nis_camera`, `nis_camera2`) and each character as a skinned armature whose joints are named as the page names that body class's bones (a finisher's opponent is `victim`). Each joint's world pose is taken relative to its rest pose, so its rest orientation may differ from the download's. A camera's `yfov` sets each shot's field of view, from `KHR_animation_pointer` keys on `/cameras/<n>/perspective/yfov` at each shot's first frame or, without keys, for every shot when it differs from the first shot's.
@@ -362,6 +362,7 @@ Optional, left out when Z does nothing (default). Holding Z runs every action gi
     - `cooldown`: 0-60, seconds from a shot until the gun can shoot again. With a cooldown, only the first bullet of each shot fires.
     - `reload`: optional, left out for no reload. `file` (an `animations/` member, as in `move_anims`) and `clip` (one of its clips, at most 30 s long), played over the upper body after a shot, retargeted like a `move_anims` clip.
   - `flash`: optional, left out for no muzzle flash. `true` for a warm flash at the muzzle with each shot, or `{color, alt_color}` (`#RRGGBB` each, `alt_color` defaulting to `color`) to tint it per costume. Not on Megalith or Van Roekel bases.
+  - `cutscenes`: `true` keeps the gun in the hand in every cutscene: intros, victories, and finishers on either side (default `false`, in its holster).
 - `laser`: optional, Laser Beam. Holding Z fires a tinted copy of Iron Man's finisher beam from a bone, level along the character's facing. Not with `gun`. Any base.
   - `color`, `alt_color`: `#RRGGBB` (default `#FF2010`), costume 1's and 2's beam.
   - `bone`: one of `projectile.bone`'s (default `chest`), the bone the beam leaves from.

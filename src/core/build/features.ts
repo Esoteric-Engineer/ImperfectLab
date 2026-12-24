@@ -5,7 +5,7 @@ import { laserOf, ownSounds, splitsCharge, stretchReturns, throwsDamage } from '
 export type DolFeature =
   | 'long_throw' | 'stretch_return' | 'charge_rate' | 'air_throw' | 'shield_throw' | 'throw_return' | 'throw_damage' | 'sounds'
   | 'z_energy' | 'z_stealth' | 'z_costume' | 'z_stats' | 'z_size' | 'z_bullet_time' | 'damage_stages' | 'gun' | 'laser'
-  | 'impersonate_moves' | 'impersonate_model' | 'impersonate_stats' | 'glide' | 'gun_burst' | 'gun_flash' | 'props' | 'grenade' | 'shot' | 'shot_pierce'
+  | 'impersonate_moves' | 'impersonate_model' | 'impersonate_stats' | 'glide' | 'gun_burst' | 'gun_flash' | 'gun_cutscenes' | 'props' | 'grenade' | 'shot' | 'shot_pierce'
   | 'wall_run_up' | 'wall_dive' | 'blood'
 
 export function dolFeatures(c: Character): DolFeature[] {
@@ -33,6 +33,7 @@ export function dolFeatures(c: Character): DolFeature[] {
     ['impersonate_stats', Boolean(z?.impersonate?.stats)],
     ['glide', glides(c)],
     ['gun_burst', Boolean(gunOf(c)?.burst)],
+    ['gun_cutscenes', Boolean(gunOf(c)?.cutscenes)],
     ['gun_flash', Boolean(gunOf(c)?.flash)],
     ['props', c.props.length > 0],
     ['grenade', c.grenade !== null],
