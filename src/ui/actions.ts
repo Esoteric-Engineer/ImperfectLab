@@ -1,3 +1,4 @@
+import { megabytes } from '../core/format'
 import * as imperfect from '../core/package/imperfect'
 import { type OpenedCharacter, openCharacter, saveCharacter } from '../io/files'
 import { errorText } from './engine'
@@ -73,11 +74,26 @@ export function closeCredits() {
 async function write(ask: boolean): Promise<boolean> {
   const c = store.character
   const point = store.savePoint()
+  const size = imperfect.projectSize(c)
+  if (size > imperfect.MAX_TOTAL) {
+    const unused = imperfect.unusedAnimations(c)
+    const advice = unused.files.length || unused.clips
+      ? '"Remove unused animations" on the Moves page makes it smaller.'
+      : 'Remove or shrink some of its animations, pictures or cutscenes, or use a smaller model.'
+    store.fail(`Not saved: the project is ${megabytes(size)}, and a .imperfect file holds at most ${megabytes(imperfect.MAX_TOTAL)}.\n${advice}`)
+    return false
+  }
   let data: Uint8Array
   try {
     data = imperfect.save(c)
   } catch (e) {
     store.fail(`Saving failed:\n${errorText(e)}`)
+    return false
+  }
+  try {
+    imperfect.load(data)
+  } catch (e) {
+    store.fail(`Not saved: the file couldn't be opened again:\n${errorText(e)}`)
     return false
   }
   try {

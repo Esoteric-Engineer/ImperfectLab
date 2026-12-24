@@ -22,7 +22,7 @@ A ZIP archive (deflate). Only these members may appear, and nothing else is read
 
 Readers must reject:
 - any other member name, an absolute path, `..`, a backslash, a directory entry, or a duplicate member;
-- more than 256 members, or more than 64 MB unpacked;
+- more than 256 members, or more than 128 MB unpacked;
 - a member over 1 MB that compresses more than 200:1;
 - a member whose SHA-256 differs from the manifest's `files` list, or a list that names a member the archive
   lacks or misses one it has;
