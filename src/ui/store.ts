@@ -6,7 +6,7 @@ import type { Joint, JointModel } from '../core/model/glb'
 import type { DiscDetails, RememberedDisc } from '../io/discHandle'
 import { type BatchSlot, publishBatch, recallBatch } from '../io/sharedList'
 import { Skeleton } from '../core/model/skeleton'
-import { type Character, copyCharacter, newCharacter, snapshotCharacter } from '../core/package/imperfect'
+import { auraOff, type Character, copyCharacter, newCharacter, snapshotCharacter } from '../core/package/imperfect'
 import type { BaseDetails, BaseInfo, BatchCheckResult, ModelInfo } from '../worker/protocol'
 import { engine, errorText } from './engine'
 import { History } from './history'
@@ -91,6 +91,7 @@ class Store {
   private listeners = new Set<() => void>()
   private skeletons = new Map<string, Skeleton | null>()
   private details = new Map<string, BaseDetails | 'loading'>()
+  private tints = new Map<string, BaseDetails['tint'] | 'loading'>()
   private moves: Catalog | 'loading' | null = null
   private travels = new Map<string, string[] | 'loading'>()
   private cutscenes: CutsceneCatalog | Promise<CutsceneCatalog> | null = null
@@ -282,6 +283,7 @@ class Store {
     this.batchCheck = null
     this.skeletons.clear()
     this.details.clear()
+    this.tints.clear()
     this.moves = null
     this.travels.clear()
     this.cutscenes = null
@@ -346,6 +348,24 @@ class Store {
     return d === 'loading' ? null : d
   }
 
+  // Falls back to the plans with every effect while loading.
+  tintPlans(off: string[]): BaseDetails['tint'] | undefined {
+    const all = this.baseDetails()?.tint
+    if (!all || !off.length) return all
+    const key = JSON.stringify([this.character.base, ...off])
+    const d = this.tints.get(key)
+    if (d === undefined) {
+      this.tints.set(key, 'loading')
+      const game = this.game
+      engine.call<BaseDetails['tint']>('tintPlans', [this.character.base, off]).then((v) => {
+        if (this.game !== game) return
+        this.tints.set(key, v)
+        this.emit()
+      }, (e) => this.fail(e))
+    }
+    return d === undefined || d === 'loading' ? all : d
+  }
+
   // null while loading
   moveTravels(base = this.character.base): Set<string> | null {
     if (!this.game) return null
@@ -381,7 +401,7 @@ class Store {
   effectFit(): EffectFit | null {
     const c = this.character
     if (!this.game || !Object.keys(c.cutscenes).some((k) => k !== 'audio' && k !== 'effects' && k !== 'animation')) return null
-    const picked = { moves: c.moves, moveEffects: c.moveEffects, moveLines: c.moveLines, cutscenes: { ...c.cutscenes, audio: {}, animation: {} } }
+    const picked = { moves: c.moves, moveEffects: c.moveEffects, moveLines: c.moveLines, cutscenes: { ...c.cutscenes, audio: {}, animation: {} }, off: auraOff(c) }
     const key = JSON.stringify([c.base, picked])
     const d = this.effectFits.get(key)
     if (d === undefined) {
@@ -399,7 +419,7 @@ class Store {
 
   private moveFitKey(): [string, EffectChoices] {
     const c = this.character
-    const picked = { moves: c.moves, moveEffects: c.moveEffects, moveLines: c.moveLines, cutscenes: { ...c.cutscenes, audio: {}, animation: {} } }
+    const picked = { moves: c.moves, moveEffects: c.moveEffects, moveLines: c.moveLines, cutscenes: { ...c.cutscenes, audio: {}, animation: {} }, off: auraOff(c) }
     return [JSON.stringify([c.base, picked]), picked]
   }
 

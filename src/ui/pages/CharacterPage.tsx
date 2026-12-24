@@ -25,6 +25,7 @@ export function CharacterPage() {
       const shown = Object.fromEntries(CUTSCENE_KINDS.map((k) => [k, c.cutscenes[k] ?? c.base]))
       const was = c.base
       c.base = key
+      delete c.aura.off
       const grabbed = c.baseMoves.range_grab
       for (const k of Object.keys(c.baseMoves) as (keyof BaseMoves)[]) if (!(BASE_MOVES[key] ?? []).includes(k)) delete c.baseMoves[k]
       if (grabbed && !c.baseMoves.range_grab) {

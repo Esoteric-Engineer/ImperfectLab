@@ -148,6 +148,8 @@ A base whose full tint needs more memory than a match can spare is built as `pow
 
 `glint` (optional, Wolverine and Elektra bases only, ignored with a `set`): the power-mode sheen down the claws or sai. Left out keeps the base's. Otherwise `{right, left}`, each `null` (no sheen on that hand) or `{bone, from, to}`: the sheen runs from `from` to `to`, each three offsets in meters (-1 to 1) from `bone`, a body bone named as in `projectile.bone` or a game bone number (0-255; the build refuses one the model lacks). Both `null` turns it off. See [`LIMITATIONS.md`](LIMITATIONS.md#blade-sheen).
 
+`off` (optional, ignored with a `set`, left out when empty): the base's effects turned off on both costumes, whatever the `mode`. A list of costume 1 effect names from the base's tuning, such as `spidPowerMode`; names the base doesn't have are ignored. `power_aura` is the built-in power aura of Heatwave, Human Torch, Iron Man, Johnny Ohm, Megalith, Storm and Van Roekel. See [`LIMITATIONS.md`](LIMITATIONS.md#effects-turned-off).
+
 ### `flames`
 Optional; left out when every key has its default. Fire that burns on the character all match, on top of the `aura`:
 - `parts` (default `[]`): any of `head chest r_hand l_hand r_foot l_foot`.

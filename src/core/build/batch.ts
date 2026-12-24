@@ -8,7 +8,8 @@ import * as nfxtool from '../mnroi/nfxtool'
 import { Model } from '../model/glb'
 import * as mapping from '../model/mapping'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraSet, glides, glintOf, noWallRunUp, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
+import { airThrows, auraOff, auraSet, glides, glintOf, noWallRunUp, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
+import * as auraparts from './auraparts'
 import * as blood from './blood'
 import * as cel from './cel'
 import * as cloth from './cloth'
@@ -73,7 +74,7 @@ export function batchTints(source: GameSource, chars: Batch, target: BuildTarget
   const seen = new Map<string, number>()
   for (const t of tries) {
     const key = t.join()
-    if (!seen.has(key)) seen.set(key, effects.sharedExtra(source, t.map((level, i) => [bases[i], level, effects.hidden(chars[i].aura.color, chars[i].aura.alt_color), effectsets.setOf(auraSet(chars[i])) ?? undefined]), chars.map((c) => [c.flames, c.trails, c.eyes, cloth.sized(c)]), lines, target))
+    if (!seen.has(key)) seen.set(key, effects.sharedExtra(source, t.map((level, i) => [bases[i], level, effects.hidden(chars[i].aura.color, chars[i].aura.alt_color), effectsets.setOf(auraSet(chars[i])) ?? undefined, auraOff(chars[i])]), chars.map((c) => [c.flames, c.trails, c.eyes, cloth.sized(c)]), lines, target))
     if (seen.get(key)! <= target.tintLimit) return [t, seen.get(key)!]
   }
   const last = tries[tries.length - 1]
@@ -257,7 +258,13 @@ export function checkBatch(source: GameSource, chars: Batch, progress: Progress 
     const both = [...claims(a)].filter((n) => claims(b).has(n))
     if (both.length) add('error', `${named[i]} and ${named[j]} both would add ${both.join(', ')} to the game: change one internal name`)
   }))
-  const lines = chars.flatMap((c, i) => (tuned(c) ? [i] : []))
+  let nfx: effects.Effects | null = null
+  const silenced = (c: Character) => {
+    if (!auraOff(c).length) return false
+    const base = new R.BaseCharacter(source, c.base)
+    return auraparts.silent(nfx ??= new effects.Effects(source.entry('Misc/game.nfx')), new tuning.Tuning(source, base), base, auraOff(c)).length > 0
+  }
+  const lines = chars.flatMap((c, i) => (tuned(c) || silenced(c) ? [i] : []))
   const need = lines.reduce((n, i) => n + tuning.listCost(chars[i].internalName), 0)
   const room = tuning.listRoom(source.entry('Misc/nvblist.txt'), target.listBuffer)
   if (need > room) {

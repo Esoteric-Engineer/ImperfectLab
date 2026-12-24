@@ -4,8 +4,8 @@ import * as cloth from '../../core/build/cloth'
 import * as effects from '../../core/build/effects'
 import * as effectsets from '../../core/build/effectsets'
 import * as trails from '../../core/build/trails'
-import { auraSet, CLOTH_COLUMNS, CLOTH_DRAG, CLOTH_FLOATS, CLOTH_GRAVITY, CLOTH_LENGTH, CLOTH_MASS, CLOTH_MAX_PIECES, CLOTH_MAX_POINTS, CLOTH_POSITION, CLOTH_PRESETS, CLOTH_RADIUS, CLOTH_ROWS, CLOTH_TURBULENCE, CLOTH_WIDTH,
-  BLOODLESS, defaultBlood, clothPanels, clothPreset, type ClothPiece, type ClothPoint, type ClothPreset, clothUpload, copyCharacter, EYE_POSITION, EYE_SIZE, EYE_X, EYE_YZ, FLAME_SIZE, GLINT_BASES, GLINT_HANDS, GLINT_POSITION, glintDefault, type GlintHand, type GlintSpot, gunBone, gunOf, swapBone, textureNamed, TRAIL_LENGTH } from '../../core/package/imperfect'
+import { auraOff, auraSet, CLOTH_COLUMNS, CLOTH_DRAG, CLOTH_FLOATS, CLOTH_GRAVITY, CLOTH_LENGTH, CLOTH_MASS, CLOTH_MAX_PIECES, CLOTH_MAX_POINTS, CLOTH_POSITION, CLOTH_PRESETS, CLOTH_RADIUS, CLOTH_ROWS, CLOTH_TURBULENCE, CLOTH_WIDTH,
+  BLOODLESS, defaultBlood, clothPanels, clothPreset, type ClothPiece, type ClothPoint, type ClothPreset, clothUpload, copyCharacter, EYE_POSITION, EYE_SIZE, EYE_X, EYE_YZ, FLAME_SIZE, GLINT_BASES, GLINT_HANDS, GLINT_POSITION, glintDefault, type GlintHand, type GlintSpot, gunBone, gunOf, isOff, POWER_AURA, swapBone, switchOff, textureNamed, TRAIL_LENGTH } from '../../core/package/imperfect'
 import { BoneSelect, PositionTable } from '../components/bones'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { engine, errorText } from '../engine'
@@ -86,7 +86,7 @@ export function AuraPage() {
   const extras = trails.label(f, t, e, c.cloth, c.blood)
   const shareBytes = budget.sharedBytes(c, budget.fromFigures(details?.effects))
   const bloodBytes = c.blood ? budget.fromFigures(details?.effects).blood(c.blood) : 0
-  const plans = (set ? details?.setTint?.[set.key] : details?.tint) ?? {}
+  const plans = (set ? details?.setTint?.[set.key] : s.tintPlans(auraOff(c))) ?? {}
   const hide = effects.hidden(c.aura.color, c.aura.alt_color)
   const tooBig = (level: string) => effects.tintLevel(plans, level, shareBytes, hide) !== level
   const memory = (level: string) => {
@@ -110,8 +110,8 @@ export function AuraPage() {
         `The set and its tinted copies take ${plan.bytes} bytes of the game's effect memory${extra ? `; the patch adds ${extra} bytes to it for them${extras ? ` and the ${extras}` : ''}` : ', which fits'}.`
     }
   } else if (base && details && plans.all) {
-    tintable = plans.all.roots.length > 0 || plans.all.alt.length > 0
-    about = `${base.label}'s effects: ${plans.power.roots.join(', ') || 'none'}. ${tintable ? '' : 'There is nothing to tint; Base and Swap still apply.'}`
+    tintable = details.tint.all.roots.length > 0 || details.tint.all.alt.length > 0
+    about = `${base.label}'s effects: ${details.tint.power.roots.join(', ') || 'none'}. ${tintable ? '' : 'There is nothing to tint; Base and Swap still apply.'}`
     if (tintable && plan) {
       const extra = effects.planExtra(plan, shareBytes)
       const copied = (hide[0] ? 0 : plan.roots.length) + (hide[1] ? 0 : plan.alt.length)
@@ -211,8 +211,8 @@ export function AuraPage() {
           </>
         )}
       </OptionCard>
-      <ToggleCard title={set ? "Keep the set's always-on effect" : "Keep the base's always-on effect"} checked={f.base_effect} onChange={(on) => { f.base_effect = on; edited() }}
-        note={set ? `In ${set.label} effects: ${set.effect1Label}.` : "If the base has one, such as Human Torch's body fire or Elektra's hair."} />
+      {!set && details ? <EffectParts /> : <ToggleCard title={set ? "Keep the set's always-on effect" : "Keep the base's always-on effect"} checked={f.base_effect} onChange={(on) => { f.base_effect = on; edited() }}
+        note={set ? `In ${set.label} effects: ${set.effect1Label}.` : "If the base has one, such as Human Torch's body fire or Elektra's hair."} />}
       {!set && GLINT_BASES.includes(c.base) && <BladeSheen />}
 
       <h4>Added effects</h4>
@@ -318,6 +318,36 @@ export function AuraPage() {
       </ToggleCard>
       <ClothCard />
     </div>
+  )
+}
+
+function EffectParts() {
+  useStore()
+  const c = store.character
+  const details = store.baseDetails()
+  if (!details) return null
+  const off = c.aura.off ?? []
+  const toggle = (name: string, on: boolean) => {
+    const next = switchOff(off, name, on)
+    if (next.length) c.aura.off = next
+    else delete c.aura.off
+    store.touch('character')
+  }
+  const rows = [...details.auraParts, ...(details.powerAura ? [{ name: POWER_AURA, label: 'Built-in power aura' }] : [])]
+  if (!rows.length && !details.alwaysOn) return null
+  return (
+    <OptionCard plain head="Effect parts" note="Untick an effect to turn it off on both costumes. The others keep their colors.">
+      {details.alwaysOn && (
+        <label className="check block">
+          <input type="checkbox" checked={c.flames.base_effect} onChange={(e) => { c.flames.base_effect = e.target.checked; store.touch('character') }} /> Always on <span className="muted">{details.alwaysOn}</span>
+        </label>
+      )}
+      {rows.map(({ name, label }) => (
+        <label key={name} className="check block">
+          <input type="checkbox" checked={!isOff(off, name)} onChange={(e) => toggle(name, e.target.checked)} /> {label || 'Other'} {name !== POWER_AURA && <span className="muted">{name}</span>}
+        </label>
+      ))}
+    </OptionCard>
   )
 }
 
