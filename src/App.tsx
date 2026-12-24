@@ -1,4 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react'
+import { megabytes } from './core/format'
+import { MAX_TOTAL, projectSize, SIZE_WARNING } from './core/package/imperfect'
 import { COMMIT, RELEASES, REPO_URL, VERSION } from './core/version'
 import * as actions from './ui/actions'
 import { restoreDisc } from './ui/disc'
@@ -210,6 +212,7 @@ function App() {
   ]
 
   const Page = PAGES[step][1]
+  const size = projectSize(s.character)
   return (
     <div className="app">
       <header>
@@ -233,6 +236,7 @@ function App() {
       <main>{secret ? <SecretPage /> : <Page />}</main>
       <footer>
         <span>{s.status}</span>
+        {size >= SIZE_WARNING && <span className="size-warning">Project size: {megabytes(size)} of {megabytes(MAX_TOTAL)}</span>}
         <span>{s.game ? `Game: ${s.game.name}` : 'No game disc chosen'}</span>
       </footer>
       {dragging && <div className="drop-overlay">Drop a .imperfect file to open it</div>}

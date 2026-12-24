@@ -15,3 +15,6 @@ export function formatG(x: number, precision = 6): string {
 export function percent0(x: number): string {
   return `${Math.round(x)}%`
 }
+
+// Rounded up, so a size over a limit never reads as the limit.
+export const megabytes = (n: number) => `${Math.ceil(n / 2 ** 20 * 10) / 10} MB`

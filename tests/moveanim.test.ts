@@ -98,6 +98,25 @@ const JAB: Channel[] = [
 ]
 
 const LONG_STILL: Channel[] = [{ node: 'Hips', path: 'translation', times: [0, 3], values: [[0, 1.0, 0], [0, 1.0, 0]] }]
+
+function edited(glb: Uint8Array, change: (j: Json) => void): Uint8Array {
+  const g = new GLB(glb), j: Json = structuredClone(g.j)
+  change(j)
+  const text = JSON.stringify(j)
+  const js = utf8(text + ' '.repeat((4 - (utf8(text).length % 4)) % 4))
+  const out = new Uint8Array(28 + js.length + g.bin.length), dv = new DataView(out.buffer)
+  out.set(utf8('glTF'))
+  dv.setUint32(4, 2, true)
+  dv.setUint32(8, out.length, true)
+  dv.setUint32(12, js.length, true)
+  out.set(utf8('JSON'), 16)
+  out.set(js, 20)
+  dv.setUint32(20 + js.length, g.bin.length, true)
+  out.set(utf8('BIN\0'), 24 + js.length)
+  out.set(g.bin, 28 + js.length)
+  return out
+}
+
 const clipGlb = () => withClips(makeGlb(), { bend: BEND, still: STILL, long_still: LONG_STILL })
 
 describe('animation files', () => {
@@ -116,6 +135,56 @@ describe('animation files', () => {
     expect(again.clips).toEqual(file.clips)
     expect([...again.joints]).toEqual([...file.joints])
     expect(clipList(slim).map((x) => x.name)).toEqual(['bend', 'still', 'long_still'])
+  })
+
+  const keys = (data: Uint8Array, clip: string) => {
+    const { g, clips } = new ClipFile(data)
+    const a = g.j.animations[clips.findIndex((x) => x.name === clip)]
+    return a.samplers.map((s: Json) => [g.accessor(s.input), g.accessor(s.output)])
+  }
+
+  it('keeps only the named clips, key for key', () => {
+    const raw = clipGlb(), all = animGlb(raw), slim = animGlb(raw, new Set(['still']))
+    expect(clipList(slim).map((x) => x.name)).toEqual(['still'])
+    expect(keys(slim, 'still')).toEqual(keys(raw, 'still'))
+    for (const clip of ['bend', 'still', 'long_still']) expect(keys(all, clip)).toEqual(keys(raw, clip))
+    expect(slim.length).toBeLessThan(all.length)
+    expect([...new ClipFile(slim).joints]).toEqual([...new ClipFile(raw).joints])
+  })
+
+  it('drops the other clips of a file that keeps every clip in one view', () => {
+    const raw = clipGlb(), g = new GLB(raw)
+    const shared = edited(raw, (j) => {
+      for (const a of j.accessors) {
+        a.byteOffset = (a.byteOffset ?? 0) + (j.bufferViews[a.bufferView].byteOffset ?? 0)
+        a.bufferView = 0
+      }
+      j.bufferViews = [{ buffer: 0, byteOffset: 0, byteLength: g.bin.length }]
+    })
+    const slim = animGlb(shared, new Set(['bend']))
+    expect(keys(slim, 'bend')).toEqual(keys(raw, 'bend'))
+    expect(slim).toEqual(animGlb(raw, new Set(['bend'])))
+  })
+
+  it('reads interleaved keys', () => {
+    const raw = clipGlb()
+    const spread = edited(raw, (j) => {
+      const a = j.accessors[j.animations[0].samplers[0].output]
+      Object.assign(j.bufferViews[a.bufferView], { byteStride: 32, byteLength: 48 })
+      a.count = 2
+    })
+    expect(keys(spread, 'bend')).not.toEqual(keys(raw, 'bend'))
+    expect(keys(animGlb(spread, new Set(['bend'])), 'bend')).toEqual(keys(spread, 'bend'))
+  })
+
+  it('keeps the name an unnamed clip goes by, and the first of two with one name', () => {
+    const raw = clipGlb()
+    const slim = animGlb(edited(raw, (j) => { delete j.animations[1].name }), new Set(['animation_1']))
+    expect(clipList(slim).map((x) => x.name)).toEqual(['animation_1'])
+    expect(keys(slim, 'animation_1')).toEqual(keys(raw, 'still'))
+    const twice = animGlb(edited(raw, (j) => { j.animations[1].name = 'bend' }), new Set(['bend']))
+    expect(clipList(twice)).toHaveLength(1)
+    expect(keys(twice, 'bend')).toEqual(keys(raw, 'bend'))
   })
 
   it('refuses a file with no animations or no skin', () => {
@@ -166,6 +235,42 @@ describe('the project file', () => {
     delete c.moveAnims.PowerOn.shot
     c.moveAnimFiles = { 'animations/hero.glb': { turn: -90 } }
     expect(imperfect.load(imperfect.save(c)).moveAnimFiles).toEqual(c.moveAnimFiles)
+  })
+
+  it('removes the files and clips nothing plays', () => {
+    const c = character()
+    c.files.set('animations/spare.glb', animGlb(clipGlb()))
+    c.files.set('animations/broken.glb', new Uint8Array(30))
+    c.moveAnimFiles = { 'animations/hero.glb': { turn: 90 }, 'animations/spare.glb': { turn: 90 } }
+    const before = imperfect.projectSize(c)
+    expect(imperfect.removeUnusedAnimations(c)).toMatchObject({ files: ['animations/broken.glb', 'animations/spare.glb'], clips: 2 })
+    expect(imperfect.projectSize(c)).toBeLessThan(before)
+    expect(c.moveAnimFiles).toEqual({ 'animations/hero.glb': { turn: 90 } })
+    expect(imperfect.animFiles(c).map(([m, , clips]) => [m, clips.map((x) => x.name)])).toEqual([['animations/hero.glb', ['bend']]])
+    const back = imperfect.load(imperfect.save(c))
+    expect(back.moveAnims).toEqual(c.moveAnims)
+    expect(imperfect.unusedAnimations(back)).toMatchObject({ files: [], clips: 0 })
+  })
+
+  it("keeps the clips of a move's states and of the gun's reload", () => {
+    const c = character()
+    c.moveAnims = { Block: { file: 'animations/hero.glb', clip: 'bend', states: { BlockStart: 'still' } } }
+    imperfect.removeUnusedAnimations(c)
+    expect(imperfect.animFiles(c)[0][2].map((x) => x.name)).toEqual(['bend', 'still'])
+    const d = character()
+    d.files.set('animations/gun.glb', animGlb(clipGlb()))
+    d.zButton = { gun: { burst: { reload: { file: 'animations/gun.glb', clip: 'long_still' } } } } as unknown as imperfect.ZButton
+    imperfect.removeUnusedAnimations(d)
+    expect(imperfect.animFiles(d).map(([m, , clips]) => [m, clips.map((x) => x.name)])).toEqual([['animations/gun.glb', ['long_still']], ['animations/hero.glb', ['bend']]])
+  })
+
+  it('leaves a played file alone when it lacks the clip or is unreadable', () => {
+    const c = character(), hero = c.files.get('animations/hero.glb')!, broken = new Uint8Array(30)
+    c.moveAnims = { PowerOn: { file: 'animations/hero.glb', clip: 'gone' }, PowerOff: { file: 'animations/broken.glb', clip: 'bend' } }
+    c.files.set('animations/broken.glb', broken)
+    imperfect.removeUnusedAnimations(c)
+    expect(c.files.get('animations/hero.glb')).toBe(hero)
+    expect(c.files.get('animations/broken.glb')).toBe(broken)
   })
 
   it('refuses a clip on an unknown move, a throw, a missing file, or a move taken twice', () => {

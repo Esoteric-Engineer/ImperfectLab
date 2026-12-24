@@ -176,6 +176,10 @@ footer {
   color: var(--muted);
 }
 
+footer .size-warning {
+  color: var(--warn);
+}
+
 .page {
   padding: 12px 16px 24px;
   max-width: 1200px;

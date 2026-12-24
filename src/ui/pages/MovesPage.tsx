@@ -8,9 +8,9 @@ import { holdable, propBones } from '../../core/build/props'
 import { clubTip, giveProjectile, launchable, launchMoves, rangedAdded, shooters, takeShots } from '../projectiles'
 import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
-import { formatG } from '../../core/format'
+import { formatG, megabytes } from '../../core/format'
 import { keys, label } from '../../core/game/roster'
-import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, propTakenBones, defaultHolster, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, STUN_BASES, THROW_REACH, throwReachName, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
+import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, projectSize, propTakenBones, removeUnusedAnimations, defaultHolster, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, MAX_TOTAL, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, SIZE_WARNING, STUN_BASES, THROW_REACH, throwReachName, unusedAnimations, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
 import type { BoneLine, MeshData } from '../../core/preview'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { MovePreviewDialog } from '../components/MovePreviewDialog'
@@ -339,6 +339,18 @@ function AnimationFiles() {
     delete c.moveAnimFiles[member]
     store.touch('character')
   }
+  const unused = unusedAnimations(c), size = projectSize(c)
+  const removeUnused = () => {
+    try {
+      const { files: gone, clips } = removeUnusedAnimations(c)
+      const what = [gone.length ? `${gone.length} file${gone.length === 1 ? '' : 's'}` : '', clips ? `${clips} unused clip${clips === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ')
+      const now = projectSize(c)
+      store.message(`Removed ${what} (${megabytes(size - now)}): the project is now ${megabytes(now)}`)
+      store.touch('character')
+    } catch (e) {
+      store.fail(`The unused animations could not be removed:\n${errorText(e)}`)
+    }
+  }
   const turn = (member: string, deg: number) => {
     if (deg) c.moveAnimFiles[member] = { turn: deg }
     else delete c.moveAnimFiles[member]
@@ -353,7 +365,13 @@ function AnimationFiles() {
       <div className="row">
         <button onClick={importGlb}>Import animations (.glb)...</button>
         <button onClick={exportSet} title={`Every move ${label(c.base)} plays, as clips on its skeleton, to edit in Blender and import back`}>Download {label(c.base)}'s animations (.glb)</button>
+        {files.length > 0 && <button onClick={removeUnused} disabled={!unused.files.length && !unused.clips} title="Removes the files and clips no move plays, to make the project smaller. To use one later, import its file again.">Remove unused animations</button>}
       </div>
+      {size >= SIZE_WARNING && (
+        <Warning title={size > MAX_TOTAL ? 'The project is too large to save' : 'The project is getting large'}>
+          <p>It is {megabytes(size)}, and a .imperfect file holds at most {megabytes(MAX_TOTAL)}.{(unused.files.length > 0 || unused.clips > 0) && ' Removing the unused animations makes it smaller.'}</p>
+        </Warning>
+      )}
       {files.length > 0 && (
         <table className="gameplay grid">
           <thead><tr><th>File</th><th>Clips</th><th title="Which way the clips play: some rigs face one way at rest and another in their clips">Facing</th><th>Played by</th><th></th><th></th></tr></thead>

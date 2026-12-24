@@ -161,6 +161,33 @@ describe('round trip', () => {
     expect(imperfect.problems(c).some(([level, msg]) => level === 'error' && msg.includes('at most 254'))).toBe(true)
   })
 
+  it('warns as the project nears the size limit, and refuses a file over it', () => {
+    const c = character()
+    const noise = (n: number) => {
+      const out = new Uint8Array(n)
+      for (let i = 0, x = 1; i < n; i++) out[i] = (x = (x * 1103515245 + 12345) & 0x7fffffff) >> 16
+      out.set(pngBytes())
+      return out
+    }
+    const warned = () => imperfect.problems(c).filter(([, msg]) => msg.includes('holds at most 128 MB'))
+    const base = imperfect.projectSize(c)
+    expect(base).toBe(c.glb!.length + [...c.files.values()].reduce((n, d) => n + d.length, 0))
+    const block = noise(16 << 20)
+    for (let i = 0; i < 5; i++) c.files.set(`textures/big${i}.png`, block)
+    expect(imperfect.projectSize(c)).toBe(base + (80 << 20))
+    expect(warned()).toEqual([])
+    const zip = (n: number) => {
+      const files = Object.fromEntries(Array.from({ length: n }, (_, i) => [`textures/big${i}.png`, block]))
+      return withManifest({ 'model/model.glb': makeGlb(), 'textures/skin.png': pngBytes(), ...files })
+    }
+    expect(imperfect.load(zip(5)).files.size).toBe(6)
+    c.files.set('textures/big5.png', block)
+    expect(warned()).toEqual([['warning', expect.stringContaining('remove what')]])
+    for (let i = 6; i < 8; i++) c.files.set(`textures/big${i}.png`, block)
+    expect(warned()).toEqual([['warning', expect.stringContaining("can't be saved")]])
+    rejected(zip(8), 'more than 128 MB')
+  }, 60000)
+
   it('finds problems', () => {
     const c = character()
     expect(imperfect.problems(c).filter((p) => p[0] === 'error')).toEqual([])

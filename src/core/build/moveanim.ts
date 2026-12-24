@@ -4,8 +4,9 @@
 // - Each mapped game bone turns as its joint turns from its rest, and the fit's re-pose of that bone is taken out.
 // - Twist bones follow their limb; other bones keep the replaced record's tracks.
 // - The replaced record's head, events and extras are kept, its events stretched to the clip's length.
+import { concat } from '../bytes'
 import { LabError } from '../errors'
-import { GLB, type Json, type Mat4 } from '../mnroi/gltf'
+import { COMP_SIZE, GLB, type Json, type Mat4, NCOMP } from '../mnroi/gltf'
 import * as ngbtool from '../mnroi/ngbtool'
 import type * as ngmtool from '../mnroi/ngmtool'
 import { Fit, type FitModel } from '../model/fit'
@@ -532,9 +533,10 @@ export function clipList(data: Uint8Array): ClipInfo[] {
 }
 
 // An animation file as the project keeps it: the nodes, the skin and the animations, with no mesh or images.
-export function animGlb(data: Uint8Array): Uint8Array {
+export function animGlb(data: Uint8Array, keep?: ReadonlySet<string>): Uint8Array {
   const file = new ClipFile(data)
   const g = file.g, j: Json = structuredClone(g.j)
+  if (keep) j.animations = file.clips.flatMap(({ name }, i) => (keep.has(name) && file.index(name) === i ? [{ ...j.animations[i], name }] : []))
   const nodes: Json[] = j.nodes ?? []
   const meshSkins = [...new Set(nodes.filter((n) => n.mesh !== undefined && n.skin !== undefined).map((n) => n.skin as number))].sort((a, b) => a - b)
   const skin = j.skins[meshSkins.length ? meshSkins[0] : 0]
@@ -548,27 +550,23 @@ export function animGlb(data: Uint8Array): Uint8Array {
   const accMap = new Map(order.map((old, i) => [old, i]))
   const accessors: Json[] = order.map((i) => ({ ...j.accessors[i] }))
   if (accessors.some((a) => a.bufferView === undefined || a.sparse)) throw new LabError('the animation file has an accessor without data')
-  const views = [...new Set(accessors.map((a) => a.bufferView as number))].sort((a, b) => a - b)
-  const viewMap = new Map(views.map((old, i) => [old, i]))
   const parts: Uint8Array[] = []
-  let at = 0
-  j.bufferViews = views.map((v) => {
-    const bv = { ...j.bufferViews[v] }
-    at += (4 - (at % 4)) % 4
-    const off = bv.byteOffset ?? 0
-    parts.push(g.bin.subarray(off, off + bv.byteLength))
-    const out = { ...bv, buffer: 0, byteOffset: at }
-    at += bv.byteLength
-    return out
-  })
-  const binLen = at + ((4 - (at % 4)) % 4)
-  const bin = new Uint8Array(binLen)
-  let k = 0
-  for (const v of views) {
-    const bv = j.bufferViews[k++]
-    bin.set(parts[viewMap.get(v)!], bv.byteOffset)
+  let binLen = 0
+  for (const a of accessors) {
+    const size = (NCOMP[a.type] ?? 0) * (COMP_SIZE[a.componentType] ?? 0)
+    if (!size) throw new LabError('the animation file has an accessor of an unknown type')
+    const [view, stride0] = g.view(a.bufferView)
+    const stride = stride0 || size, from = a.byteOffset ?? 0, byteLength = a.count * size
+    if (a.count && from + (a.count - 1) * stride + size > view.length) throw new LabError('the animation file has an accessor outside its data')
+    const part = new Uint8Array(byteLength + ((4 - (byteLength % 4)) % 4))
+    for (let k = 0; k < a.count; k++) part.set(view.subarray(from + k * stride, from + k * stride + size), k * size)
+    parts.push(part)
+    a.bufferView = 0
+    a.byteOffset = binLen
+    binLen += part.length
   }
-  for (const a of accessors) a.bufferView = viewMap.get(a.bufferView)
+  const bin = concat(parts)
+  j.bufferViews = [{ buffer: 0, byteLength: binLen }]
   if (skin.inverseBindMatrices !== undefined) skin.inverseBindMatrices = accMap.get(skin.inverseBindMatrices)
   for (const a of j.animations) for (const s of a.samplers) {
     s.input = accMap.get(s.input)

@@ -13,7 +13,7 @@ import { type DamageKey, KEYS as DAMAGE_KEYS } from '../build/damage'
 import { COSTS, type EnergyKey, FALLBACK, RECHARGE, type RechargeKey } from '../build/energy'
 import { BULLETS as GUN_BULLETS, COOLDOWN as GUN_COOLDOWN, DAMAGE as GUN_DAMAGE, PELLETS as GUN_PELLETS, RELOAD_MAX as GUN_RELOAD_MAX, SPREAD as GUN_SPREAD, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, FLASH_FULL as GUN_FLASH_FULL, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
 import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RANGED, RECOVER, SHOT_STATES, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
-import { type ClipInfo, clipList } from '../build/moveanim'
+import { animGlb, type ClipInfo, clipList } from '../build/moveanim'
 import { GRIPS_MAX as PROP_GRIPS_MAX, heldStates, MAX as PROPS_MAX, NO_MOTION, STATES_MAX as PROP_STATES_MAX } from '../build/props'
 import { DAMAGE as SHOT_DAMAGE, DEFAULT_COLOR as DEFAULT_SHOT_COLOR, DEFAULT_DAMAGE as DEFAULT_SHOT_DAMAGE, DEFAULT_MOVES as DEFAULT_SHOT_MOVES, MOVES_MAX as SHOT_MOVES_MAX } from '../build/shot'
 import { DAMAGE as GRENADE_DAMAGE, DEFAULT_DAMAGE as DEFAULT_GRENADE_DAMAGE, DEFAULT_EXPLOSION, DEFAULT_FUSE, DEFAULT_MOVES as DEFAULT_GRENADE_MOVES, EXPLOSIONS, FUSE as GRENADE_FUSE } from '../build/grenade'
@@ -23,13 +23,15 @@ import { Z_SECONDS, Z_SIZE, Z_SLOW, Z_VISIBLE } from '../game/dol'
 import { BASES } from '../game/roster'
 import * as asftool from '../mnroi/asftool'
 import { GLB, type Json } from '../mnroi/gltf'
+import { megabytes } from '../format'
 import { VERSION as APP_VERSION } from '../version'
 import { listZip, readEntry, writeZip } from './zip'
 
 const FORMAT = 'imperfect'
 export const VERSION = 1
 const GAME = 'GVLE69-0'
-const MAX_TOTAL = 64 << 20
+export const MAX_TOTAL = 128 << 20
+export const SIZE_WARNING = 0.75 * MAX_TOTAL
 const MAX_RATIO = 200
 const MAX_MEMBERS = 256
 export const MAX_IMAGE_SIDE = 4096
@@ -471,6 +473,56 @@ export function animFiles(c: Pick<Character, 'files'>): [string, string, ClipInf
   return [...c.files].filter(([m]) => ANIM_FILE.test(m)).sort((a, b) => (a[0] < b[0] ? -1 : 1))
     .map(([m, data]) => [m, m.slice('animations/'.length, -'.glb'.length), clipList(data)])
 }
+
+export function usedClips(c: Pick<Character, 'moveAnims' | 'zButton'>): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>()
+  const reload = gunOf(c)?.burst?.reload
+  for (const p of [...Object.values(c.moveAnims), ...(reload ? [reload as MoveAnim] : [])]) {
+    const clips = out.get(p.file) ?? new Set()
+    for (const clip of [p.clip, ...Object.values(p.states ?? {})]) clips.add(clip)
+    out.set(p.file, clips)
+  }
+  return out
+}
+
+export interface UnusedAnimations {
+  files: string[]
+  trim: Map<string, Set<string>>
+  clips: number // in the files that stay
+}
+
+export function unusedAnimations(c: Pick<Character, 'files' | 'moveAnims' | 'zButton'>): UnusedAnimations {
+  const used = usedClips(c)
+  const out: UnusedAnimations = { files: [], trim: new Map(), clips: 0 }
+  for (const [member, , clips] of animFiles(c)) {
+    const keep = used.get(member)
+    if (!keep) out.files.push(member)
+    else if (clips.length > keep.size && [...keep].every((k) => clips.some((x) => x.name === k))) {
+      out.trim.set(member, keep)
+      out.clips += clips.length - keep.size
+    }
+  }
+  return out
+}
+
+export function removeUnusedAnimations(c: Character): UnusedAnimations {
+  const unused = unusedAnimations(c)
+  const trimmed = [...unused.trim].map(([member, keep]): [string, Uint8Array] => [member, animGlb(c.files.get(member)!, keep)])
+  for (const [member, data] of trimmed) c.files.set(member, data)
+  for (const member of unused.files) {
+    c.files.delete(member)
+    delete c.moveAnimFiles[member]
+  }
+  return unused
+}
+
+// Unpacked, without the manifest.
+export function projectSize(c: Pick<Character, 'files' | 'glb'>): number {
+  let n = c.glb?.length ?? 0
+  for (const data of c.files.values()) n += data.length
+  return n
+}
+
 export interface MoveReach {
   distance?: number
   limbs?: Limb[]
@@ -833,6 +885,8 @@ export function problems(c: Character): Problem[] {
   }
   if (enabled.length && !damageStages(c).length) out.push(['warning', 'damage stages are ticked but no material changes texture at them: pick textures on the Materials page'])
   if (c.files.size + 2 > MAX_MEMBERS) out.push(['error', `a .imperfect file holds at most ${MAX_MEMBERS - 2} pictures, sounds and cutscenes: remove some`])
+  const size = projectSize(c)
+  if (size >= SIZE_WARNING) out.push(['warning', `the project is ${megabytes(size)}, and a .imperfect file holds at most ${megabytes(MAX_TOTAL)}: ${size > MAX_TOTAL ? "it can't be saved until it is smaller" : 'remove what it no longer uses'}`])
   const unsupported = Object.keys(c.baseMoves).filter((k) => !(BASE_MOVES[c.base] ?? []).includes(k as keyof BaseMoves))
   if (unsupported.length) out.push(['error', `${unsupported.join(', ')} only apply to a ${movesBases(unsupported[0])} base: untick them on the Moves page`])
   if (c.gameplay.attack_damage_throw !== undefined && c.base !== 'daredevil') out.push(['error', 'the baton throw damage only applies to a Daredevil base: untick it on the Stats page'])
@@ -965,7 +1019,7 @@ export function problems(c: Character): Problem[] {
     }
   }
   for (const member of Object.keys(c.moveAnimFiles)) if (!c.files.has(member)) out.push(['error', `the animation file ${member} is missing`])
-  const usedAnims = new Set([...Object.values(c.moveAnims).map((p) => p.file), ...(gunOf(c)?.burst?.reload ? [gunOf(c)!.burst!.reload!.file] : [])])
+  const usedAnims = usedClips(c)
   for (const member of c.files.keys()) {
     if (ANIM_FILE.test(member) && !usedAnims.has(member)) out.push(['warning', `the animation file ${member.slice('animations/'.length)} is in the project, but no move plays it: remove it on the Moves page to keep the file small`])
   }
@@ -1862,7 +1916,7 @@ export function load(data: Uint8Array): Character {
       throw new LabError(`the file contains an unexpected member: ${JSON.stringify(name.slice(0, 80))}`)
     }
     total += info.size
-    if (total > MAX_TOTAL) throw new LabError('the file is too large once unpacked')
+    if (total > MAX_TOTAL) throw new LabError(`the file is too large once unpacked (more than ${megabytes(MAX_TOTAL)})`)
     if (info.size > 1 << 20 && info.size > MAX_RATIO * Math.max(info.compressedSize, 1)) throw new LabError(`a member compresses suspiciously well: ${name}`)
   }
   const names = infos.map((i) => i.name)
