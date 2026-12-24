@@ -1146,6 +1146,15 @@ describe('round trip', () => {
     expect(() => imperfect.fromManifest({ ...m, cutscenes: { intro: 'nobody', audio: {} } }, new Map())).toThrow(/unknown base/)
     expect(() => imperfect.fromManifest({ ...m, cutscenes: { intro: 'constructor', audio: {} } }, new Map())).toThrow(/unknown base/)
     expect(() => imperfect.fromManifest({ ...m, moves: { SuperAttackFar: 'toString' } }, new Map())).toThrow(/unknown base/)
+    const silent = imperfect.newCharacter()
+    silent.internalName = 'Synth'
+    silent.cutscenes.audio = { intro_1: null }
+    silent.zButton = { stealth: null, costume: null, stats: null, size: null, bullet: null, gun: { ...imperfect.defaultGun('right'), cutscenes: true }, laser: null, impersonate: null, requires: {} }
+    const back = imperfect.load(imperfect.save(silent))
+    expect(back.cutscenes.audio).toEqual({ intro_1: null })
+    expect(back.zButton!.gun!.cutscenes).toBe(true)
+    expect(imperfect.problems(silent).filter(([, t]) => t.includes('cutscene audio'))).toEqual([])
+    expect(() => imperfect.fromManifest({ ...m, cutscenes: { audio: { outro_1: null } } }, new Map())).toThrow(/unknown cutscene audio/)
     expect(() => imperfect.fromManifest({ ...m, cutscenes: { audio: { outro_1: 'cutscenes/a.asf' } } }, new Map())).toThrow(/unknown cutscene audio/)
     expect(() => imperfect.fromManifest({ ...m, cutscenes: { audio: { intro_1: 'cutscenes/a.asf' } } }, new Map())).toThrow(/lacks/)
     expect(() => imperfect.checkMember('cutscenes/a.asf', pngBytes())).toThrow(LabError)

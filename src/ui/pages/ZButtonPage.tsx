@@ -537,6 +537,10 @@ function Gun() {
             <td>Muzzle flash</td>
             <td><FlashSetting flash={g.flash} full={gun.FLASH_FULL.has(c.base)} base={label(c.base)} onChange={(flash) => set({ flash })} /></td>
           </tr>
+          <tr>
+            <td>Cutscenes</td>
+            <td><label className="check"><input type="checkbox" checked={g.cutscenes ?? false} onChange={(e) => set({ cutscenes: e.target.checked || undefined })} /> Hold the gun in cutscenes</label> <span className="muted">(intros, victories and finishers)</span></td>
+          </tr>
           <BurstRows />
         </tbody>
       </table>

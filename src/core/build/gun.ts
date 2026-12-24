@@ -353,6 +353,7 @@ export interface Plan {
   automatic: boolean
   burst: Burst | null
   flash?: number
+  cutscenes?: boolean
 }
 
 // Each pellet's [tan of its turn about the vertical, rise]. First is straight, then outwards alternating sides.
@@ -389,7 +390,7 @@ export function reachBones(model: Pick<ngmtool.Model, 'nodes'>, arm: holster.Arm
 
 // The gun's entry in gun.s's table.
 export function entry(internal: string, model: Pick<ngmtool.Model, 'nodes'>, plan: holster.Plan, energy: number, automatic: boolean,
-  arm: holster.Arm, swap: Swap | null = null, draw = GUN_DRAW, burst: Burst | null = null, flash = 0): GunCharacter {
+  arm: holster.Arm, swap: Swap | null = null, draw = GUN_DRAW, burst: Burst | null = null, flash = 0, cutscenes = false): GunCharacter {
   const p = plan.prop!
   const bind = ngbtool.pose(model, null, 0)
   const moves = reachBones(model, arm, p.bone)
@@ -400,5 +401,6 @@ export function entry(internal: string, model: Pick<ngmtool.Model, 'nodes'>, pla
     upper: arm.upper, fore: arm.fore, arm: [arm.upper, arm.fore, arm.hand].map((b) => bind[b][1]), draw, moves,
     burst: burst && { fan: fan(burst.pellets, burst.spread), cooldown: Math.round(burst.cooldown * 1000), reload: burst.reload ? Math.round(burst.reload.seconds * 1000) : 0 },
     ...(flash ? { flash } : {}),
+    ...(cutscenes ? { cutscenes } : {}),
   }
 }

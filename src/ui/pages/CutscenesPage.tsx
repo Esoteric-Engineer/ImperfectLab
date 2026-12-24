@@ -47,7 +47,7 @@ export function CutscenesPage() {
         Use another character's intro, victory, or finisher, replace their audio, or re-animate them in Blender.<br /><br />
         A cutscene taken from another character starts {label(c.base)}'s effects at its cues. Use the <b>Effects</b> choice to play the other character's instead. Projectiles stay {label(c.base)}'s.
         <br /><br />
-        New audio replaces the whole track (voice, music and sounds), for both costumes. The cutscene then runs as long as the new audio, up to {MAX_AUDIO_SECONDS} seconds: it holds its last pose to fill a longer track and ends early with a shorter one.
+        New audio replaces the whole track (voice, music and sounds), for both costumes. The cutscene then runs as long as the new audio, up to {MAX_AUDIO_SECONDS} seconds: it holds its last pose to fill a longer track and ends early with a shorter one. <b>No audio</b> plays silence and keeps the cutscene's length.
       </Note>
       <details className="help">
         <summary><b>Memory, disc space and other limits</b></summary>
@@ -338,9 +338,21 @@ function AudioRow({ kind, slot }: { kind: CutsceneKind; slot: AudioSlot }) {
               <span className="muted">{seconds(asftool.seconds(asftool.read(body)))}</span>
             </>
           ) : !slot.samples ? (
-            <span className="muted">not on this disc</span>
+            <>
+              {member === null && <button onClick={() => { removeAudio(c, slot.key); store.touch('character') }}>Remove</button>}
+              <span className="muted">{member === null ? 'No audio (the original is not on this disc)' : 'not on this disc'}</span>
+            </>
+          ) : member === null ? (
+            <>
+              <button onClick={upload}>Upload...</button>
+              <button onClick={() => { removeAudio(c, slot.key); store.touch('character') }}>Remove</button>
+              <span className="muted">No audio</span>
+            </>
           ) : (
-            <button onClick={upload}>Upload...</button>
+            <>
+              <button onClick={upload}>Upload...</button>
+              <button title="Play silence instead" onClick={() => { c.cutscenes.audio[slot.key] = null; store.touch('character') }}>No audio</button>
+            </>
           )}
         </div>
       </td>

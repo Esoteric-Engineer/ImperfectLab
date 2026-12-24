@@ -261,6 +261,7 @@ export interface Gun {
   sound?: GunSound
   burst?: GunBurst
   flash?: GunFlash
+  cutscenes?: true
 }
 
 export type GunFlash = true | { color: string; alt_color: string }
@@ -478,7 +479,7 @@ export interface MoveReach {
 
 export const CUTSCENE_EFFECTS = ['theirs', 'none'] as const
 export type CutsceneEffects = (typeof CUTSCENE_EFFECTS)[number]
-export type Cutscenes = Partial<Record<CutsceneKind, string>> & { audio: Record<string, string>; effects: Partial<Record<CutsceneKind, CutsceneEffects>>; animation: Record<string, string> }
+export type Cutscenes = Partial<Record<CutsceneKind, string>> & { audio: Record<string, string | null>; effects: Partial<Record<CutsceneKind, CutsceneEffects>>; animation: Record<string, string> }
 
 export type SoundSource = { game: string } | { file: string }
 
@@ -942,7 +943,7 @@ export function problems(c: Character): Problem[] {
   for (const kind of CUTSCENE_KINDS) if (c.cutscenes.effects[kind] && c.cutscenes[kind] === undefined) out.push(['error', `the ${kind} cutscenes are the base's own, so their effects can't be changed`])
   for (const [slot, member] of Object.entries(c.cutscenes.audio)) {
     if (!CUTSCENE_SLOT.test(slot)) out.push(['error', `there is no cutscene audio ${slot}`])
-    else if (!c.files.has(member)) out.push(['error', `the new cutscene audio for ${slot.replace('_', ' ')} is missing`])
+    else if (member !== null && !c.files.has(member)) out.push(['error', `the new cutscene audio for ${slot.replace('_', ' ')} is missing`])
   }
   for (const [slot, member] of Object.entries(c.cutscenes.animation)) {
     if (!CUTSCENE_SLOT.test(slot)) out.push(['error', `there is no cutscene ${slot}`])
@@ -1313,7 +1314,7 @@ function readLaser(v: unknown): Laser {
 }
 
 function readGun(v: unknown, what: string, files: Map<string, Uint8Array>, legacy = false): Gun {
-  const g = keys(v, ['side', 'damage', 'energy', 'bullets', 'automatic', 'holster', 'swap', 'sound', 'burst', 'flash', ...(legacy ? ['drawn'] : [])], what)
+  const g = keys(v, ['side', 'damage', 'energy', 'bullets', 'automatic', 'holster', 'swap', 'sound', 'burst', 'flash', 'cutscenes', ...(legacy ? ['drawn'] : [])], what)
   const side = str(g.side ?? 'right', `${what}.side`, 8)! as GunSide
   if (!GUN_SIDES.includes(side)) throw new LabError(`manifest: ${what}.side is right or left`)
   const h0 = keys(g.holster ?? {}, ['place', 'position', 'rotation'], `${what}.holster`)
@@ -1332,6 +1333,7 @@ function readGun(v: unknown, what: string, files: Map<string, Uint8Array>, legac
     ...(g.sound !== undefined && g.sound !== null ? { sound: readGunSound(g.sound, `${what}.sound`) } : {}),
     ...(g.burst !== undefined && g.burst !== null ? { burst: readGunBurst(g.burst, `${what}.burst`, files) } : {}),
     ...(g.flash !== undefined && g.flash !== null && g.flash !== false ? { flash: readGunFlash(g.flash, `${what}.flash`) } : {}),
+    ...(typed<boolean>(g.cutscenes ?? false, 'boolean', `${what}.cutscenes`) ? { cutscenes: true as const } : {}),
   }
 }
 
@@ -1728,6 +1730,10 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
   }
   for (const [slot, member] of Object.entries(typed<Record<string, unknown>>(cs.audio ?? {}, 'object', 'cutscenes.audio'))) {
     if (!CUTSCENE_SLOT.test(slot)) throw new LabError(`manifest: unknown cutscene audio ${JSON.stringify(slot.slice(0, 40))}`)
+    if (member === null) {
+      c.cutscenes.audio[slot] = null
+      continue
+    }
     const file = str(member, `cutscenes.audio.${slot}`, 80, AUDIO_MEMBER)!
     if (!files.has(file)) throw new LabError(`manifest: cutscenes.audio.${slot} names ${file}, which the file lacks`)
     c.cutscenes.audio[slot] = file

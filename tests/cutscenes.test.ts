@@ -74,6 +74,9 @@ describe('new cutscene audio', () => {
     expect(c.files.has('cutscenes/intro_2.asf')).toBe(false)
     c.files.set('cutscenes/intro_1.asf', clip(1.5))
     expect(cutscenes.dropUnfitAudio(c, cat, 'intro')).toEqual([])
+    c.cutscenes.audio = { intro_1: null, intro_2: null }
+    expect(cutscenes.dropUnfitAudio(c, cat, 'intro')).toEqual(['intro_2'])
+    expect(c.cutscenes.audio).toEqual({ intro_1: null })
   })
 })
 
@@ -295,6 +298,48 @@ describe.skipIf(!ISO)('cutscenes', () => {
       const cut = cuttool.read(long.files.get(`Cutscenes/fm_synth_finisher${n}.cut`)!)
       expect(cuttool.length(cut)).toBe(Math.ceil(40 * cuttool.fps(cut)))
     }
+  })
+
+  it('plays silence for a track set to no audio, and leaves the cutscene its length', () => {
+    const base = new R.BaseCharacter(src(), 'daredevil'), c = character('daredevil')
+    c.cutscenes.audio = { intro_1: null, intro_2: null, victory_1: null }
+    const p = cutscenes.plan(src(), base, c)
+    const slots = cutscenes.catalog(src()).daredevil.kinds
+    for (const s of [slots.intro.slots[0], slots.intro.slots[1], slots.victory.slots[0]]) {
+      const a = asftool.check(p.files.get(`Sounds/ASF/english/synth_${s.key}.asf`)!, 60)
+      expect(asftool.info(a)).toEqual({ channels: 2, rate: asftool.RATE, samples: s.samples, codec: 0x0a })
+      expect(asftool.decode(a).every((ch) => ch.every((v) => v === 0))).toBe(true)
+    }
+    const made = (q: cutscenes.Plan, fid: number) => cuttool.read(q.files.get(`Cutscenes/${q.fields.get(fid)![0]}.cut`)!)
+    const stock = (name: string) => cuttool.read(src().entry(`Cutscenes/${name}.cut`))
+    expect(cuttool.streams(made(p, 170)).slice(0, 2)).toEqual(['synth_intro_1.asf', 'synth_intro_2.asf'])
+    expect(cuttool.length(made(p, 170))).toBe(cuttool.length(stock('mp_dd_int_1')))
+    expect(cuttool.length(made(p, 173))).toBe(cuttool.length(stock('mp_dd_ext_1')))
+    expect(p.fields.get(171)![0].trim().toLowerCase()).toBe('mp_dd_int_2')
+    expect(p.notes).toContain('cutscenes: intro no audio (intro 1, player 1 side; intro 1, player 2 side)')
+    expect(p.notes.some((n) => n.includes('lengths follow'))).toBe(false)
+    // beside an uploaded track, the longer of it and the silenced one sets the length
+    c.cutscenes.audio.intro_2 = 'cutscenes/i.asf'
+    for (const [seconds, want] of [[9, 9], [1, slots.intro.slots[0].seconds]]) {
+      c.files.set('cutscenes/i.asf', clip(seconds))
+      const cut = made(cutscenes.plan(src(), base, c), 170)
+      expect(cuttool.length(cut)).toBe(Math.ceil(want * cuttool.fps(cut)))
+    }
+  })
+
+  it('leaves alone a track set to no audio that the disc lacks', () => {
+    const lost = `Sounds/ASF/english/${cutscenes.catalog(src()).daredevil.kinds.intro.slots[0].stream}`.toLowerCase()
+    const disc: ReturnType<typeof src> = Object.assign(Object.create(src()), { has: (name: string) => name.toLowerCase() !== lost && src().has(name) })
+    const base = new R.BaseCharacter(disc, 'daredevil'), c = character('daredevil')
+    c.cutscenes.audio = { intro_1: null }
+    const p = cutscenes.plan(disc, base, c)
+    expect(p.files.size).toBe(0)
+    expect(p.notes).toEqual([])
+    expect(p.fields).toEqual(cutscenes.plan(disc, base, character('daredevil')).fields)
+    c.cutscenes.audio.intro_2 = null
+    const q = cutscenes.plan(disc, base, c)
+    expect([...q.files.keys()].filter((k) => k.endsWith('.asf'))).toEqual(['Sounds/ASF/english/synth_intro_2.asf'])
+    expect(q.notes).toEqual(['cutscenes: intro no audio (intro 1, player 2 side)'])
   })
 
   it('knows every effect slot a victim can play', () => {
