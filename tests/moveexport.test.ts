@@ -160,6 +160,31 @@ describe.skipIf(!ISO)("a base's animations as glTF", () => {
     })
   }
 
+  it("takes another body class's clips bone for bone", () => {
+    const custom = new Model(makeGlb())
+    for (const from of ['elektra', 'thing', 'magneto']) {
+      const src = gameSource(), other = new R.BaseCharacter(src, from)
+      const file = new ClipFile(animGlb(exported(from)))
+      const clip = baseClips(src, other).find((c) => c.state === 'Attack1')!
+      for (const key of ['magneto', 'elektra', 'thing', 'venom']) {
+        const { base, model, sk } = setup(key)
+        if (base.body === other.body) continue
+        const auto = mapping.autoMap(custom, sk)
+        const rt = new Retarget({ model: custom, mapping: auto.mapping, overrides: auto.overrides, fit: { scale: null, flip: null } }, sk, file)
+        expect(rt.game, `${from} on ${key}`).toBe(true)
+        expect(guessTurn(file, sk)).toBe(0)
+        const swapped = moves.remapRecord(clip.rec, moves.boneMap(other.body, base.body, model.nodes.length))
+        const made = rt.record(baseClips(src, base).find((c) => c.state === 'Attack1')!.rec, 'Attack1', model.nodes, moves.motionFps(clip.opts))
+        for (let f = 0; f <= swapped.length; f++) {
+          const x = ngbtool.pose(model, swapped, f), y = ngbtool.pose(model, made, f)
+          for (const i of sk.requiredRoles().map((r) => sk.node(r)!)) for (let r = 0; r < 3; r++) for (let s = 0; s < 3; s++) {
+            expect(Math.abs(x[i][0][r][s] - y[i][0][r][s]), `${from} on ${key}, ${sk.nodes[i].name} at ${f}`).toBeLessThan(0.01)
+          }
+        }
+      }
+    }
+  })
+
   it("keeps the base's travel and Root marker, so the camera follows as it did", () => {
     const { src, base, model, sk } = setup('magneto')
     const file = new ClipFile(animGlb(exported('magneto')))
