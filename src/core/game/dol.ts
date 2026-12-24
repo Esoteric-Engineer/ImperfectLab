@@ -879,6 +879,64 @@ export function walls(dol: Uint8Array, noUp: boolean, dives: WallDiveCharacter[]
   return out
 }
 
+// blood.s, then its table
+const BLOOD_CODE =
+  '7c0802a64800028d90ab0000900b00043d80803a398cf8e47d8903a64e8004214800027138000000900b0000800b00047c0803a64e8000209421fff07c0802a69001001448000055800100147c0803a6382100109421ffe03d808039398c3a647d8903a64e8004209421fff07c0802a6' +
+  '9001001448000025800100147c0803a6382100109421ffd03d80803a398c20dc7d8903a64e8004202c0400004d8200207c0802a6480001ed7c0803a6818b00002c0c0000408200303d808054818c33582c0c00004d820020818c0004758c00104d8200203d808054818c47902c0c0000' +
+  '4d8200209421ffb090010054bf410038906100089081000c90a1001090c1001490e100189101001c9121002091410024d82100287d7f5b787d9e63783ba00000801f00087c1d0000408001307f9dea14387f00107c63e22e7c63fa148081000c3d808017398c24ac7d8903a64e800421' +
+  '2c0300004182000c3bbd00014bffffc43c608055386321103d808043398c49007d8903a64e8004217c7d1b783b4000007c1ae800408000d43c608055386321107f44d3783d808043398c17bc7d8903a64e8004217c7b1b783d808043398cff2c7d8903a64e8004217c03f0004182000c' +
+  '3b5a00014bffffbc83bf00087fbdea143b5d0013575a003a7f5afa1483df000c2c1e000040810074387b00047f44d3783d808017398c26547d8903a64e8004212c0300004182003c387b0004389a00203d808017398c26547d8903a64e8004212c030000418200183b5a00407f5aea14' +
+  '7f5aea143bdeffff4bffffa87f9cea14387a00407c03e22e2c0000004182000c7c00fa149001000c806100088081000c80a1001080c1001480e100188101001c8121002081410024c8210028bb410038800100547c0803a6382100504e8000207d8802a6429f00057d6802a67d8803a6' +
+  '396b00104e800020'
+export const BLOOD_HIT = 0, BLOOD_FIND = 0x38, BLOOD_MAKE = 0x68, BLOOD_DATA = 0x2a8
+export const BLOOD_NAMES = 8, BLOOD_COUNT = 12, BLOOD_LIST = 16, BLOOD_COPIES = 0x40
+// the bl fn_8039F8E4 of a hit's effects
+export const BLOOD_HIT_SITE: [number, string] = [0x80033174, '4836c771']
+// the first instructions of fn_80393A60 (find an effect by name) and fn_803A20D8 (start one)
+export const BLOOD_FIND_SITE: [number, string] = [0x80393a60, '9421ffe0']
+export const BLOOD_MAKE_SITE: [number, string] = [0x803a20d8, '9421ffd0']
+
+export interface BloodCharacter {
+  internal: string
+  copies: [Map<string, string>, Map<string, string>] // the game's effect -> its copy, per costume
+}
+
+export function blood(dol: Uint8Array, chars: BloodCharacter[]): Uint8Array {
+  if (!chars.length) throw new LabError('no blood colors to add')
+  if (chars.length > MAX_NEW) throw new LabError(`main.dol has room for ${MAX_NEW} characters' blood colors, not ${chars.length}`)
+  const names = [...new Set(chars.flatMap((c) => c.copies.flatMap((m) => [...m.keys()])))]
+  const entries = (BLOOD_LIST + 2 * names.length + 3) & ~3, size = BLOOD_COPIES + 4 * names.length
+  const pool: string[] = []
+  const at = new Map<string, number>()
+  let end = entries + size * chars.length
+  const offset = (name: string | undefined) => {
+    if (name === undefined) return 0
+    if (!at.has(name)) {
+      at.set(name, end)
+      pool.push(name)
+      end += name.length + 1
+    }
+    return at.get(name)!
+  }
+  const list = names.map(offset), copies = chars.map((c) => c.copies.map((m) => names.map((n) => offset(m.get(n)))))
+  if (end > 0xffff) throw new LabError(`the blood colors' names take ${end} bytes, more than their table can hold`)
+  const table = new Uint8Array(end)
+  putU32be(table, BLOOD_NAMES, names.length)
+  putU32be(table, BLOOD_COUNT, chars.length)
+  list.forEach((v, k) => putU16be(table, BLOOD_LIST + 2 * k, v))
+  chars.forEach((c, i) => {
+    const e = entries + size * i
+    entityNames(c.internal).forEach((n, k) => table.set(field(n), e + 0x20 * k))
+    copies[i].flat().forEach((v, k) => putU16be(table, e + BLOOD_COPIES + 2 * k, v))
+  })
+  for (const n of pool) table.set(encodeLatin1(n), at.get(n)!)
+  const [out, lo] = textSection(dol, concat([fromHex(BLOOD_CODE), table]))
+  put(out, fileOffset(out, BLOOD_HIT_SITE[0]), fromHex(BLOOD_HIT_SITE[1]), word(branch(BLOOD_HIT_SITE[0], lo + BLOOD_HIT, true)))
+  put(out, fileOffset(out, BLOOD_FIND_SITE[0]), fromHex(BLOOD_FIND_SITE[1]), word(branch(BLOOD_FIND_SITE[0], lo + BLOOD_FIND, false)))
+  put(out, fileOffset(out, BLOOD_MAKE_SITE[0]), fromHex(BLOOD_MAKE_SITE[1]), word(branch(BLOOD_MAKE_SITE[0], lo + BLOOD_MAKE, false)))
+  return out
+}
+
 // health.s, in a text section of its own like the gun's, then its table: each player's costume shows its damage stage.
 const HEALTH_CODE =
   '9421ffc07c0802a690010044bee1001c480003297d7f5b783d20805980093c2c813f00007c00480041820164901f00003bc000002c1e00044080015457dc20367f9cfa143b9c00043b2000003b4000003b6000003c608055386321103d808043398c49007d8903a64e800421' +

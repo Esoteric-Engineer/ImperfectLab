@@ -163,6 +163,11 @@ Optional; left out when off. Iron Man's eye glow on two eye markers on the head 
 - `size` (default `1`): 0.25-3, times Iron Man's.
 - `position` (default `[0.033, 0.129, 0.046]`): meters from the head bone. X (0-0.3) is each eye's distance from the middle; Y (forward) and Z (up) are -0.3-0.3.
 
+### `blood`
+Optional; left out keeps the game's red. The color of the blood the character loses ([`LIMITATIONS.md`](LIMITATIONS.md#blood-color)).
+
+- `color`, `alt_color`: `#RRGGBB` or `#RRGGBBAA`, per costume. `alt_color` left out is `color`. Opacity `00` gives that costume no blood.
+
 ### `cloth`
 Optional; left out with no pieces. The game's `cloth` effect, which Elektra's hair and Paradox's tendrils use: strips that hang from the body and swing as it moves ([`LIMITATIONS.md`](LIMITATIONS.md#cloth)). `pieces` holds up to 6, each:
 - `preset`: `hair` (Elektra's), `tendrils` (Paradox's), `cape` or `tail`. `hair` and `cape` hang as Elektra's hair does, `tendrils` and `tail` float as Paradox's do. A left-out key below takes the preset's value.
@@ -232,6 +237,7 @@ Or, to take the shots out instead ([`LIMITATIONS.md`](LIMITATIONS.md#removed-pro
   the READY scale).
 - `ready_voice`: `null` (no sound effect when selected) or one of the game's select-screen sounds, `FE_SFX_<NAME>` (`FE_SFX_OHM`, `FE_SFX_DAREDEVIL`, ...).
 - `banner`: use `ui/banner.png` as the in-match name banner.
+- `background`: optional `#RRGGBB`, the character's background color on the select screen. Without one, the first two characters in a patch get the game's teal, the third gray and later ones dark green. The alternate costume keeps the game's `ALTERNATE` color.
 
 Picture slots, all optional:
 

@@ -5,7 +5,7 @@ import * as effects from '../../core/build/effects'
 import * as effectsets from '../../core/build/effectsets'
 import * as trails from '../../core/build/trails'
 import { auraSet, CLOTH_COLUMNS, CLOTH_DRAG, CLOTH_FLOATS, CLOTH_GRAVITY, CLOTH_LENGTH, CLOTH_MASS, CLOTH_MAX_PIECES, CLOTH_MAX_POINTS, CLOTH_POSITION, CLOTH_PRESETS, CLOTH_RADIUS, CLOTH_ROWS, CLOTH_TURBULENCE, CLOTH_WIDTH,
-  clothPanels, clothPreset, type ClothPiece, type ClothPoint, type ClothPreset, clothUpload, copyCharacter, EYE_POSITION, EYE_SIZE, EYE_X, EYE_YZ, FLAME_SIZE, GLINT_BASES, GLINT_HANDS, GLINT_POSITION, glintDefault, type GlintHand, type GlintSpot, gunBone, gunOf, swapBone, textureNamed, TRAIL_LENGTH } from '../../core/package/imperfect'
+  BLOODLESS, defaultBlood, clothPanels, clothPreset, type ClothPiece, type ClothPoint, type ClothPreset, clothUpload, copyCharacter, EYE_POSITION, EYE_SIZE, EYE_X, EYE_YZ, FLAME_SIZE, GLINT_BASES, GLINT_HANDS, GLINT_POSITION, glintDefault, type GlintHand, type GlintSpot, gunBone, gunOf, swapBone, textureNamed, TRAIL_LENGTH } from '../../core/package/imperfect'
 import { BoneSelect, PositionTable } from '../components/bones'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { engine, errorText } from '../engine'
@@ -83,8 +83,9 @@ export function AuraPage() {
   const fireBytes = trails.cost(f, { ...t, parts: [] })
   const trailBytes = trails.cost(f, t) - fireBytes
   const eyeBytes = trails.cost(f, t, e) - fireBytes - trailBytes
-  const extras = trails.label(f, t, e, c.cloth)
+  const extras = trails.label(f, t, e, c.cloth, c.blood)
   const shareBytes = budget.sharedBytes(c, budget.fromFigures(details?.effects))
+  const bloodBytes = c.blood ? budget.fromFigures(details?.effects).blood(c.blood) : 0
   const plans = (set ? details?.setTint?.[set.key] : details?.tint) ?? {}
   const hide = effects.hidden(c.aura.color, c.aura.alt_color)
   const tooBig = (level: string) => effects.tintLevel(plans, level, shareBytes, hide) !== level
@@ -300,6 +301,20 @@ export function AuraPage() {
           <PlacementView first="front" method="eyesPreview" what="the eyes" />
         </div>
         {eyeBytes > 0 && <Note>The eyes add {eyeBytes} bytes to the game's effect memory.</Note>}
+      </ToggleCard>
+      <ToggleCard title="Blood Color" checked={c.blood !== null} onChange={(on) => { c.blood = on ? defaultBlood() : null; edited() }}
+        note="The color that the character bleeds.">
+        <div className="form">
+          <label>Costume 1 blood</label>
+          <ColorButton color={c.blood?.color ?? ''} alpha onChange={(v) => { c.blood!.color = v; edited() }} />
+          <label>Costume 2 blood</label>
+          <ColorButton color={c.blood?.alt_color ?? ''} alpha onChange={(v) => { c.blood!.alt_color = v; edited() }} />
+        </div>
+        <Note>
+          A fully transparent color (0%) gives that costume no blood.
+        </Note>
+        {BLOODLESS.includes(c.base) && <Note>{base?.label ?? 'This base'} is a metal base, so attacks only draw sparks (no blood). Blood is only shown in finishers.</Note>}
+        {bloodBytes > 0 && <Note>The blood adds {bloodBytes} bytes to the game's effect memory.</Note>}
       </ToggleCard>
       <ClothCard />
     </div>

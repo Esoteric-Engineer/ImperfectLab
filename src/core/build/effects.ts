@@ -465,6 +465,12 @@ export class Effects {
     return this.copied(blocks.filter((b) => !drawn.has(low(b))), prefix, names, (_type, body) => body, spawned)
   }
 
+  // A copy of one effect whose references follow names (lowercase old to new).
+  relinked(name: string, prefix: string, names: Map<string, string>): string {
+    const key = name.toLowerCase()
+    return this.copied([this.by.get(key)!], prefix, new Map(names), (_type, body) => body).get(key)!
+  }
+
   // Copies blocks under fresh names, their references following names.
   private copied(blocks: nfxtool.Block[], prefix: string, names: Map<string, string>, how: (type: number, body: string[]) => string[], spawned: Map<string, string> = new Map()): Map<string, string> {
     const taken = new Set([...names.values()].map((n) => n.toLowerCase()))

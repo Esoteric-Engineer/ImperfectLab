@@ -1170,6 +1170,10 @@ table.credits input {
   user-select: none;
 }
 
+.background-preview {
+  min-width: min(706px, 100%);
+}
+
 .artgen-pictures {
   display: flex;
   flex-wrap: wrap;

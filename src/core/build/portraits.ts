@@ -150,7 +150,7 @@ export class SelectLayout {
   }
 
   compose(i: number, picture: RgbaImage, scale: number, anchor: [number, number], glow: Rgba | null = null, fade = FADE): RgbaImage {
-    const [s, X0, Y0, W, H] = this.screenBox(this.records[i])
+    const [s, X0, Y0, W, H] = this.screenBox(this.records[i]), [, left, top] = canvasOf(this.records[i])
     // scale the picture by `scale`
     const perPx = scale / this.sR
     const w = Math.max(1, roundHalfEven(picture.width * perPx * s)), h = Math.max(1, roundHalfEven(picture.height * perPx * s))
@@ -172,6 +172,13 @@ export class SelectLayout {
       for (let y = 0; y < Math.min(n, H); y++) ramp.fill(Math.floor((255 * y) / n), y * W, (y + 1) * W)
       canvas.putAlpha(multiply(canvas.alpha(), ramp))
     }
+    // REST's pieces leave out its top right corner
+    const drawn = new Uint8Array(W * H)
+    for (const p of this.records[i]) {
+      const [x0, y0, x1, y1] = [p.x0 - left, p.y0 - top, p.x1 - left, p.y1 - top].map((v) => roundHalfEven(v * s))
+      for (let y = y0; y < y1; y++) drawn.fill(255, y * W + x0, y * W + x1)
+    }
+    canvas.putAlpha(multiply(canvas.alpha(), drawn))
     return canvas
   }
 

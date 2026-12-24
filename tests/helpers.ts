@@ -11,6 +11,7 @@ import { RgbaImage } from '../src/core/image/rgba'
 import { Model } from '../src/core/model/glb'
 import * as mapping from '../src/core/model/mapping'
 import { Skeleton } from '../src/core/model/skeleton'
+import type { Apt } from '../src/core/mnroi/apt'
 import type { Json } from '../src/core/mnroi/gltf'
 import * as imperfect from '../src/core/package/imperfect'
 
@@ -206,4 +207,43 @@ export function character(base: string, internal = 'Synth'): imperfect.Character
   c.mapping = auto.mapping
   c.overrides = auto.overrides
   return c
+}
+
+// Converts a menu movie's offsets as the game's loader does (fn_80283C80, fn_802A4AC4); returns those converted twice.
+export function convertedTwice(apt: Apt): string[] {
+  const seen = new Set<number>(), twice: string[] = []
+  const at = (o: number, what: string) => {
+    if (apt.u32(o) && seen.has(o)) twice.push(`${what} at 0x${o.toString(16)}`)
+    seen.add(o)
+    return apt.u32(o)
+  }
+  const blocks = new Set<number>()
+  const actions = (o: number, what: string) => {
+    const block = at(o, what)
+    if (block && blocks.has(block)) twice.push(`${what}: action block 0x${block.toString(16)}`)
+    blocks.add(block)
+  }
+  const each = (n: number, f: (i: number) => void) => { for (let i = 0; i < n; i++) f(i) }
+  const table = apt.u32(apt.aptOff + 24)
+  each(apt.u32(apt.aptOff + 20), (c) => {
+    const ch = at(table + 4 * c, `character ${c}`)
+    if (!ch || ![5, 9].includes(apt.u32(ch))) return
+    const frames = at(ch + 12, `character ${c}'s frames`)
+    each(apt.u32(ch + 8), (f) => {
+      const what = `character ${c} frame ${f}`, items = at(frames + 8 * f + 4, what)
+      each(apt.u32(frames + 8 * f), (i) => {
+        const it = at(items + 4 * i, `${what} item ${i}`), kind = apt.u32(it)
+        if (kind === 1) actions(it + 4, what)
+        if (kind === 8) actions(it + 8, what)
+        if (kind === 2) at(it + 4, `${what} label`)
+        if (kind !== 3) return
+        at(it + 52, `${what} name`)
+        const clip = at(it + 60, `${what} clip actions`)
+        if (!clip) return
+        const list = at(clip + 4, `${what} clip actions`)
+        each(apt.u32(clip), (k) => actions(list + 12 * k + 8, `${what} clip action ${k}`))
+      })
+    })
+  })
+  return twice
 }

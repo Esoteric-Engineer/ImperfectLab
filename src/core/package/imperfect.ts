@@ -445,6 +445,11 @@ export interface MoveLines {
   color: string | null
   alt_color: string | null
 }
+// The color of the blood the character loses, per costume; 0% opacity is none.
+export interface Blood {
+  color: string
+  alt_color: string
+}
 // A move played from a clip of an animation file in the project (manifest `move_anims`).
 export interface MoveAnim {
   file: string
@@ -565,7 +570,8 @@ export interface Character {
   props: HeldProp[]
   grenade: Grenade | null
   shot: PropShot | null
-  ui: { select: Partial<Record<Pose, Placement>>; fade: number; strip_scale: number | null; ready_voice: string | null; banner: boolean }
+  blood: Blood | null
+  ui: { select: Partial<Record<Pose, Placement>>; fade: number; strip_scale: number | null; ready_voice: string | null; banner: boolean; background: string | null }
   files: Map<string, Uint8Array>
 }
 
@@ -580,6 +586,10 @@ export function defaultFlames(): Flames {
 export function defaultTrails(): Trails {
   return { parts: [], color: '#FFFFFF60', alt_color: '#FFFFFF60', length: 0.2 }
 }
+
+// Metal bases (SOUNDTYPE 1), whose blade hits draw sparks
+export const BLOODLESS = ['defcon', 'ironman', 'magneto', 'roekel']
+export const defaultBlood = (): Blood => ({ color: '#30A010', alt_color: '#30A010' })
 
 // Iron Man's eye glow (irnManFX) and its markers' place
 export const EYE_POSITION: [number, number, number] = [0.033, 0.129, 0.046]
@@ -644,7 +654,8 @@ export function newCharacter(): Character {
     props: [],
     grenade: null,
     shot: null,
-    ui: { select: {}, fade: 36, strip_scale: null, ready_voice: null, banner: true },
+    blood: null,
+    ui: { select: {}, fade: 36, strip_scale: null, ready_voice: null, banner: true, background: null },
     files: new Map(),
   }
 }
@@ -710,7 +721,8 @@ export function manifest(c: Character): Json {
       ...(c.projectile.from === 'bone' ? { bone: c.projectile.bone, position: c.projectile.position } : {}),
     } : c.projectile.remove ? { remove: true, ...(c.projectile.melee ? { melee: true } : {}) } : undefined,
     stats: { display: c.stats, gameplay: c.gameplay },
-    ui: c.ui,
+    blood: c.blood ?? undefined,
+    ui: { ...c.ui, background: c.ui.background ?? undefined },
     base_moves: c.baseMoves,
     moves: c.moves,
     move_effects: Object.keys(c.moveEffects).length ? c.moveEffects : undefined,
@@ -1374,7 +1386,7 @@ function upgrade(m: Record<string, unknown>): Record<string, unknown> {
 }
 
 export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Character {
-  const m = keys(m0, ['format', 'version', 'game', 'generator', 'character', 'base', 'credits', 'model', 'aura', 'flames', 'trails', 'eyes', 'cloth', 'projectile', 'stats', 'ui', 'base_moves', 'moves', 'move_effects', 'move_lines', 'move_reach', 'move_idle', 'move_anims', 'move_anim_files', 'cutscenes', 'sounds', 'z_button', 'props', 'added_projectiles', 'gun', 'files'], 'the manifest')
+  const m = keys(m0, ['format', 'version', 'game', 'generator', 'character', 'base', 'credits', 'model', 'aura', 'flames', 'trails', 'eyes', 'cloth', 'blood', 'projectile', 'stats', 'ui', 'base_moves', 'moves', 'move_effects', 'move_lines', 'move_reach', 'move_idle', 'move_anims', 'move_anim_files', 'cutscenes', 'sounds', 'z_button', 'props', 'added_projectiles', 'gun', 'files'], 'the manifest')
   if (m.format !== FORMAT) throw new LabError('not a .imperfect file')
   upgrade(m)
   if (m.game !== GAME) throw new LabError(`this file is for ${m.game}, not ${GAME}`)
@@ -1495,6 +1507,12 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     }
   }
   c.cloth = m.cloth === undefined ? defaultCloth() : readCloth(m.cloth, files)
+  c.blood = null
+  if (m.blood !== null && m.blood !== undefined) {
+    const bl = keys(m.blood, ['color', 'alt_color'], 'blood')
+    const one = color(bl.color, 'blood.color')
+    c.blood = { color: one, alt_color: color(bl.alt_color ?? one, 'blood.alt_color') }
+  }
   const dp = defaultProjectile()
   if (m.projectile === undefined) c.projectile = dp
   else if ((m.projectile as Record<string, unknown> | null)?.remove !== undefined) {
@@ -1555,7 +1573,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     c.gameplay.wall_run_up = false
   }
   if (gp.glide !== null && gp.glide !== undefined && typed<boolean>(gp.glide, 'boolean', 'glide')) c.gameplay.glide = true
-  const ui = keys(m.ui ?? {}, ['select', 'fade', 'strip_scale', 'ready_voice', 'banner'], 'ui')
+  const ui = keys(m.ui ?? {}, ['select', 'fade', 'strip_scale', 'ready_voice', 'banner', 'background'], 'ui')
   const sel = keys(ui.select ?? {}, [...POSES], 'ui.select')
   c.ui = {
     select: {},
@@ -1563,6 +1581,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     strip_scale: num(ui.strip_scale, 'ui.strip_scale', 0.01, 50.0),
     ready_voice: str(ui.ready_voice, 'ui.ready_voice', 40, /^FE_SFX_[A-Z0-9_]+$/, true),
     banner: Boolean(ui.banner ?? true),
+    background: ui.background === null || ui.background === undefined ? null : color(ui.background, 'ui.background').slice(0, 7),
   }
   for (const [pose, p0] of Object.entries(sel)) {
     const p = keys(p0, ['scale', 'anchor', 'glow'], 'ui.select.' + pose)

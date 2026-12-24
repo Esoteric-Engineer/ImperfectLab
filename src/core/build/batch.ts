@@ -9,6 +9,7 @@ import { Model } from '../model/glb'
 import * as mapping from '../model/mapping'
 import { Skeleton } from '../model/skeleton'
 import { airThrows, auraSet, glides, glintOf, noWallRunUp, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
+import * as blood from './blood'
 import * as cloth from './cloth'
 import * as effects from './effects'
 import * as effectsets from './effectsets'
@@ -59,6 +60,7 @@ export function batchTints(source: GameSource, chars: Batch, target: BuildTarget
     if (g?.flash) flash.values(fx, `x${i}`, g.flash, tuning.SLOTS)
     if (c.grenade && grenade.EXPLOSIONS[c.grenade.explosion]?.template === null) grenade.fragEffect(fx, `x${i}`)
     if (c.shot) projectileswap.copies(source, bases[i], fx, propShotDonor(c), `x${i}`, templates.namer(bases[i].t, `x${i}s`), () => null)
+    if (c.blood) blood.build(fx, c.blood, `x${i}`)
     if (c.moveLines.color === null && c.moveLines.alt_color === null) return
     const prefixes: [string, string] = [`x${i}f`, `x${i}a`]
     if (Object.values(c.moveEffects).includes('theirs')) moves.planEffects(source, bases[i], c.moveEffects, fx, c.moveLines, prefixes, [], moves.movedEffects(source, bases[i], c.moves))
@@ -142,6 +144,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   r.propsChars = results.flatMap((x) => (x.props ? [x.props] : []))
   r.grenades = results.flatMap((x) => (x.grenade ? [x.grenade] : []))
   r.shots = results.flatMap((x) => (x.shot ? [x.shot] : []))
+  r.bloods = results.flatMap((x) => (x.blood ? [x.blood] : []))
   r.lasers = results.flatMap((x) => (x.laser ? [x.laser] : []))
   r.shields = results.flatMap((x) => (x.shield ? [x.shield] : []))
   r.notes = [...notes, ...results.flatMap((x, i) => x.notes.map((n) => `${batch[i].displayName}: ${n}`))]
@@ -174,6 +177,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   if (r.grenades.length) r.dol = D.grenade(r.dol, r.grenades)
   if (r.shots.length) r.dol = D.shot(r.dol, r.shots)
   if (r.lasers.length) r.dol = D.laser(r.dol, r.lasers)
+  if (r.bloods.length) r.dol = D.blood(r.dol, r.bloods)
   const dives = wallDives(batch)
   if (batch.some(noWallRunUp) || dives.length) r.dol = D.walls(r.dol, batch.some(noWallRunUp), dives)
   if (batch.some(impersonates)) r.dol = D.impersonate(r.dol, impersonationData())

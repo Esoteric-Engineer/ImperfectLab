@@ -12,7 +12,7 @@ import { blobReader, decodeImage } from '../web'
 declare const self: DedicatedWorkerGlobalScope
 
 const service = new Service()
-const FRESH = new Set(['preview', 'holsterPreview', 'eyesPreview', 'clothPreview', 'projectilePreview', 'laserPreview', 'glintPreview', 'materialPreview', 'movePreview', 'materialThumbs', 'materialPngs', 'compose', 'layout', 'bases', 'stripOutlines', 'cutscenePcm', 'cutsceneAnimation', 'moveAnimations', 'encodeCutsceneAudio', 'decodeCutsceneAudio', 'soundPcm', 'encodeSound', 'menuArt'])
+const FRESH = new Set(['preview', 'holsterPreview', 'eyesPreview', 'clothPreview', 'projectilePreview', 'laserPreview', 'glintPreview', 'materialPreview', 'movePreview', 'materialThumbs', 'materialPngs', 'compose', 'layout', 'selectPanel', 'bases', 'stripOutlines', 'cutscenePcm', 'cutsceneAnimation', 'moveAnimations', 'encodeCutsceneAudio', 'decodeCutsceneAudio', 'soundPcm', 'encodeSound', 'menuArt'])
 
 service.decoder = decodeImage
 
@@ -99,6 +99,7 @@ const handlers: Record<string, (progress: (stage: string, done?: number, total?:
   layout: () => service.layoutInfo(),
   setPictures: (_p, pictures: Record<string, Uint8Array>) => service.setPictures(pictures),
   compose: (_p, args, index: number) => service.compose(args, index),
+  selectPanel: (_p, c) => service.selectPanel(c),
   stripOutlines: () => service.stripOutlines(),
   check: (p, c) => service.check(c, p),
   patch: (p, c, target: PatchTarget, verified: boolean) => intoSink(target, (sink) => service.patch(c, sink, verified, p)),
