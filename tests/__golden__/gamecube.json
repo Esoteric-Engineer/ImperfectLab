@@ -1,6 +1,6 @@
 {
  "tintFlamesTrailsEyes": {
-  "dol": "7f9379887343ad5467c6d37c33f5eefbf8700b1ddbf9a6d696ff467a3baffcad",
+  "dol": "bbeec9f6f02939224f06683f3f1d08ae9221b488fc35bee1f7d78a389c43a90f",
   "cache": null,
   "sets": [
    "Apt/clash/main.big 15df6484137289dee8eb8e9ff50cdc76fc994a9375b5f29bc2675146ca090f15",
@@ -44,7 +44,7 @@
   "shield": null
  },
  "doomSet": {
-  "dol": "0ce749e1d4858a3aa072859ed282f302ab052cb78e40bd673c50ab9bc70b5db2",
+  "dol": "fab744c18d37837adaadc04714a500d2145f4febc51e8ef3426e99daf5b343a5",
   "cache": 303104,
   "sets": [
    "Apt/clash/main.big ab648cea96a15d72b7d3013195093540a4a8eab2c88314c621d54b1f0f7332ae",
@@ -91,7 +91,7 @@
   "shield": null
  },
  "fadeStages": {
-  "dol": "2eb8e041b7e79c887b39122ccf5660dd34a90169bab252db93a7178fcc002733",
+  "dol": "bc7090222a78e1d7971c2f561c380b71d1e687c1ca1de8439d2d2521913e6622",
   "cache": null,
   "sets": [
    "Apt/clash/main.big ed8189e57860fe83342f520536bc5474f213251255857e74bcb7632551444aac",
@@ -128,7 +128,7 @@
   "shield": null
  },
  "laserCostume": {
-  "dol": "565858240827f85176eb465026b40904656afd29841b681d12ba7babae936691",
+  "dol": "b9726d33b85d2a93b92e044a1433e5fb020cd21fc3ad777f29078fa8068e4893",
   "cache": null,
   "sets": [
    "Apt/clash/main.big 7ba1b62caae35a275207b45e98ec96f0fc4ae4490853e4f9e31d595c72e48d07",
@@ -168,7 +168,7 @@
   "shield": null
  },
  "airThrowReturn": {
-  "dol": "8a3e6f8ec72af863ab4226b790eadbb8883ebf535c95b8a12405a07acdb5bd16",
+  "dol": "869f41c913ce621d76e80308ed89677f21d5fe03e8c887bcb1229f550e7095bb",
   "cache": null,
   "sets": [
    "Apt/clash/main.big 50d0562a64004f61c1a353536e8fb850e742d5869243a33e15558ae603634377",
@@ -212,7 +212,7 @@
   "shield": null
  },
  "soundsGameplay": {
-  "dol": "e199d21e76f5db9e8f5aa1a579671942b16705b6ef51b4ec8d4f40ae065e17d5",
+  "dol": "82acdf574be56c5bd728c7d7b8a54b412af192b95588c0f396854643604527c0",
   "cache": null,
   "sets": [
    "Apt/clash/main.big 0f3b7dd2b842469d930afcfd68dc6013b12d687a36f02b33819b43bc903fda3c",
@@ -251,7 +251,7 @@
   "shield": null
  },
  "projectileSwap": {
-  "dol": "eeedf66c662222911efa4aa1945c130804776762f69287fb096bc1223b159a65",
+  "dol": "92229f6bf4664d643c5b9fb99622652b32c23b1b1f77a9dbe422177c51b2eb8b",
   "cache": null,
   "sets": [
    "Apt/clash/main.big a12e1af0e929b8f99f732640da14c334533dcc662cce0584d302e0c1b1606e15",
@@ -297,7 +297,7 @@
   "shield": null
  },
  "impersonateMoves": {
-  "dol": "8c9970263cc8094b044592046f8977d389994e0aa092649a81715ebab7ba295e",
+  "dol": "8ee84d1acab2cb8fc55b728dc8661ce296814a34a475d60deae22b576412a3e6",
   "cache": null,
   "sets": [
    "Apt/clash/main.big 11f9d13ad604c5921f8e1fb377845369196d3678dec560e07d8d629ba67101cb",
@@ -332,7 +332,7 @@
   "shield": null
  },
  "single": {
-  "dol": "7f9379887343ad5467c6d37c33f5eefbf8700b1ddbf9a6d696ff467a3baffcad",
+  "dol": "bbeec9f6f02939224f06683f3f1d08ae9221b488fc35bee1f7d78a389c43a90f",
   "cache": null,
   "sets": [
    "Apt/clash/main.big 15df6484137289dee8eb8e9ff50cdc76fc994a9375b5f29bc2675146ca090f15",
@@ -376,7 +376,7 @@
   "shield": null
  },
  "batch": {
-  "dol": "396f0a9206a3d3d4bce15de3faa7b59654d21256efb8867b9db690a907d6d908",
+  "dol": "eaff9ed704b09e8e155388dc46411ee126feb0cbc00801b07be4ad9cabea7772",
   "cache": null,
   "sets": [
    "Apt/clash/main.big db3f6ba750da30c7d91778fa5d3d75d10638cbb42a057cbd6a03b87445fd5929",

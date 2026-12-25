@@ -8,6 +8,13 @@ The decomp's [`docs/characters.md`](https://github.com/Esoteric-Engineer/mnroi/b
 A match loads the two characters' models into whatever memory is left after boot. When it runs out, the game crashes on the versus loading screen and Dolphin reports `Invalid write to 0x0000000c, PC = 0x8023f35c`.
 Large custom models and the aura tint (below) both use that memory.
 
+## Detailed models in a match
+
+Each frame the game poses both fighters into one 512 KB buffer (524,288 bytes). A model's vertices and its shadow's take 16 bytes for each vertex and each render vertex (a vertex with its own normal and UV).
+
+- **Going over makes the game wait.** The buffer starts again from the beginning, and the unpatched game does so while the GPU is still drawing from it, which shows as lines between the fighters. Patched discs wait for the GPU first, which can cost some speed in those matches.
+- **Which matches go over.** Stock fighters take 95,248 (Iron Man) to 219,504 bytes (Daredevil), so no stock match does. A custom fighter above 262,144 goes over against itself, and one above 304,784 also does against Daredevil.
+
 ## Aura tint
 
 - **The power-mode glow keeps the base's color.** It belongs to the base's cast name, and its data has no reader yet.

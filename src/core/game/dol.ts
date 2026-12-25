@@ -45,6 +45,9 @@ const BUNDLE_FIT: [number, string, string] = [0x80198304,
   '9421fff07c0802a690010014800d90982c00ff9d4082003838600002480a7a153c8000576084a5803863ff007c03200040800008' +
   '7c641b783d20804a3869cc3838a0000148014cc5906d9098800100147c0803a6382100104e800020']
 
+// fn_802244BC restarts its full 512 KB skinned vertex buffer after GXDrawDone and GXInvalidateVtxCache instead of a warning, or the GPU draws the overwritten vertices as lines between the fighters.
+const SKIN_WAIT: [number, string, string] = [0x802245c0, '3d20804a386923404cc631824bf585b1', '4bf6df054bf68b316000000060000000']
+
 // gDebugEnable (fn_801041B0) returns "1" (lbl_80490464) instead of "0" (lbl_80490460).
 const DEBUG_ENABLE: [number, string, string] = [0x801041d0, '38890460', '38890464']
 // lbl_8048A314 fills debug player slots 0 and 1 (fn_80091174).
@@ -198,6 +201,13 @@ export function mirrorSkip(dol: Uint8Array): Uint8Array {
 export function bundleFit(dol: Uint8Array): Uint8Array {
   const out = dol.slice()
   const [va, old, next] = BUNDLE_FIT
+  put(out, fileOffset(out, va), fromHex(old), fromHex(next))
+  return out
+}
+
+export function skinWait(dol: Uint8Array): Uint8Array {
+  const out = dol.slice()
+  const [va, old, next] = SKIN_WAIT
   put(out, fileOffset(out, va), fromHex(old), fromHex(next))
   return out
 }

@@ -109,6 +109,19 @@ describe.skipIf(!ISO)('main.dol', () => {
     expect(() => D.bundleFit(out)).toThrow(LabError)
   })
 
+  it('waits for the GPU when the skinned vertex buffer restarts', () => {
+    const dol = gameSource().dol
+    const out = D.skinWait(dol)
+    const at = D.fileOffset(dol, 0x802245c0)
+    const changed = [...out].flatMap((b, i) => (b !== dol[i] ? [i] : []))
+    expect(changed.length).toBeGreaterThan(0)
+    expect(changed.every((i) => i >= at && i < at + 0x10)).toBe(true)
+    // bl GXDrawDone, bl GXInvalidateVtxCache
+    const target = (i: number) => (0x802245c0 + 4 * i + ((u32be(out, at + 4 * i) << 6) >> 6) - 1) >>> 0
+    expect([target(0), target(1)]).toEqual([0x801924c4, 0x8018d0f4])
+    expect(() => D.skinWait(out)).toThrow(LabError)
+  })
+
   it('points gDebugEnable at "1" for the secret debug mode', () => {
     const dol = gameSource().dol
     const out = D.debugEnable(dol)
@@ -737,7 +750,7 @@ describe.skipIf(!ISO)('game', () => {
     c.zButton = { stealth: { undetected: true, untouchable: false, visible: 0.5 }, costume: null, stats: null, size: null, bullet: null, gun: null, laser: null, impersonate: null, requires: { energy: { seconds: 5, regen: false } } }
     const r = new Builder(src(), c).build()
     expect(r.adds.has('Bundles/synth.ngm')).toBe(true)
-    expect(equal(r.dol!, D.zActions(D.bundleFit(D.patch(src().dol, 'Synth', 'SYNTH', c.stats.normal, c.stats.alt)), [{ internal: 'Synth', seconds: 5, regen: false, undetected: true, untouchable: false, visible: 0.5, costume: false, damage: [null, null, null, null, null], taken: null, lift: null, run: null, sprint: null, size: null, slow: null, gun: false }]))).toBe(true)
+    expect(equal(r.dol!, D.zActions(D.skinWait(D.bundleFit(D.patch(src().dol, 'Synth', 'SYNTH', c.stats.normal, c.stats.alt))), [{ internal: 'Synth', seconds: 5, regen: false, undetected: true, untouchable: false, visible: 0.5, costume: false, damage: [null, null, null, null, null], taken: null, lift: null, run: null, sprint: null, size: null, slow: null, gun: false }]))).toBe(true)
     expect(report(c, r)).toContain('Stealth Mode')
     expect(r.adds.has('Bundles/synth_alt.tpl')).toBe(true)
     const t = new R.Templates(r.sets.get('Misc/Global.not')!)
@@ -767,7 +780,7 @@ describe.skipIf(!ISO)('game', () => {
     expect(nsa.get('synth_altzo')!.get('texture')).toBe('Synth_alt')
     expect(latin1(r.adds.get('Bundles/synth.ngt')!)).toContain('Synth_z\r\n')
     expect(latin1(r.adds.get('Bundles/synth_alt.ngt')!)).not.toContain('Synth_altz')
-    const want = D.zActions(D.bundleFit(D.patch(src().dol, 'Synth', 'SYNTH', c.stats.normal, c.stats.alt)),
+    const want = D.zActions(D.skinWait(D.bundleFit(D.patch(src().dol, 'Synth', 'SYNTH', c.stats.normal, c.stats.alt))),
       [{ internal: 'Synth', seconds: 0, regen: false, undetected: false, untouchable: false, visible: 1, costume: true, damage: [null, null, 40, null, null], taken: null, lift: 'light', run: null, sprint: null, size: 1.5, slow: 0.4, gun: false }])
     expect(equal(r.dol!, want)).toBe(true)
     expect(report(c, r)).toContain('Costume Change, Stat Change, Change Size, Bullet Time')
@@ -788,7 +801,7 @@ describe.skipIf(!ISO)('game', () => {
     const auto = mapping.autoMap(new Model(c.glb), Skeleton.ofBase(new R.BaseCharacter(src(), c.base)))
     c.mapping = auto.mapping
     c.overrides = auto.overrides
-    const patched = () => D.bundleFit(D.patch(src().dol, 'Synth', 'SYNTH', c.stats.normal, c.stats.alt))
+    const patched = () => D.skinWait(D.bundleFit(D.patch(src().dol, 'Synth', 'SYNTH', c.stats.normal, c.stats.alt)))
     const parts = (r: ReturnType<Builder['build']>, name: string) => ngmtool.read(r.adds.get(name)!)[1][0].parts
 
     let r = new Builder(src(), c).build()
