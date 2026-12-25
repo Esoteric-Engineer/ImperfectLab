@@ -65,6 +65,6 @@ describe.skipIf(!ISO)('main.dol features on the disc', () => {
     const c = character('wolverine', 'Plainza')
     expect(dolFeatures(c)).toEqual([])
     const r = buildBatch(gameSource(), [c])
-    expect(equal(r.dol!, D.bundleFit(D.patch(gameSource().dol, c.internalName, c.displayName, c.stats.normal, c.stats.alt)))).toBe(true)
+    expect(equal(r.dol!, D.skinWait(D.bundleFit(D.patch(gameSource().dol, c.internalName, c.displayName, c.stats.normal, c.stats.alt))))).toBe(true)
   })
 })
