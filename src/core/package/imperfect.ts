@@ -68,7 +68,7 @@ export const GAMEPLAY: Record<string, [number, number, boolean]> = {
   damage_taken: [0.1, 3.0, false], health: [10, 1000, true], health_regen: [0, 100, false], run_speed: [1.0, 30.0, false], glide_sink: [GLIDE_SINK[0], GLIDE_SINK[1], false],
   glide_speed: [GLIDE_SPEED[0], GLIDE_SPEED[1], false],
   sprint_speed: [1.0, 40.0, false], rage_per_super: [0.0, 100.0, false], rage_duration: [1000, 120000, true],
-  super_throw_range: [1.0, 20.0, false], wall_dive_range: [1.0, 40.0, false],
+  super_throw_range: [1.0, 20.0, false], wall_dive_range: [1.0, 40.0, false], pickup_range: [1.0, 30.0, false],
   attack_damage_1: [1, 1000, false], attack_damage_2: [1, 1000, false], attack_damage_3: [1, 1000, false],
   attack_damage_4: [1, 1000, false], attack_damage_5: [1, 1000, false], attack_damage_throw: [1, 1000, false],
   ...Object.fromEntries(COSTS.map((c): [string, [number, number, boolean]] => [c.key, [FALLBACK.includes(c.key) ? 0.1 : 0, 100, false]])),
@@ -94,6 +94,7 @@ export const FLYERS = ['johnnyohm', 'storm', 'heatwave', 'humantorch', 'ironman'
 export const STUN_BASES = ['megalith']
 // bases with the ranged pickup (ability 0x2000)
 export const PICKUP_BASES = ['spiderman', 'venom', 'magneto', 'biohazard']
+export const rangeGrabs = (c: Character): boolean => Boolean(c.baseMoves.range_grab) || (PICKUP_BASES.includes(c.base) && c.gameplay.range_grab !== false)
 export const THROW_REACH: [number, number] = [8, 35]
 export const HOLSTER_POSITION: [number, number] = [-0.6, 0.6]
 export const HOLSTER_ROTATION: [number, number] = [-180, 180]
@@ -239,7 +240,7 @@ export interface Credit {
   url: string
 }
 
-export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'health_regen' | 'run_speed' | 'sprint_speed' | 'rage_per_super' | 'rage_duration' | 'super_throw_range' | 'wall_dive_range' | 'glide_sink' | 'glide_speed' | DamageKey | 'attack_damage_throw' | EnergyKey | RechargeKey, number>> & {
+export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'health_regen' | 'run_speed' | 'sprint_speed' | 'rage_per_super' | 'rage_duration' | 'super_throw_range' | 'wall_dive_range' | 'pickup_range' | 'glide_sink' | 'glide_speed' | DamageKey | 'attack_damage_throw' | EnergyKey | RechargeKey, number>> & {
   lift?: string
   wire_swing?: boolean
   flight?: boolean
@@ -946,6 +947,7 @@ export function problems(c: Character): Problem[] {
       if (!PICKUP_BASES.includes(c.base)) out.push(['error', `${BASES[c.base][0]} has no range grab to turn off: set it back on the Moves page`])
       else if (PULLS.some((id) => c.moves[id] || c.moveAnims[id] || c.moveReach[id])) out.push(['warning', 'ranged pickup animations are picked but the range grab is off, so they never play'])
     }
+    if (c.gameplay.pickup_range !== undefined && !rangeGrabs(c)) out.push(['warning', "the grab range is set but the character has no range grab, so it does nothing"])
     const stuns = STUN_BASES.includes(c.base), stun = c.gameplay.low_energy_stun
     if (stun === stuns) out.push(['error', `${BASES[c.base][0]} ${stuns ? 'already has' : 'has no'} low-energy stun: set it back on the Moves page`])
     else if (stun) {
@@ -1751,7 +1753,8 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     const out: MoveReach = {}
     const jump = JUMPS.includes(id)
     const [lo, hi] = jump ? JUMP_DISTANCE : DISTANCE
-    const distance = num(r.distance, `move_reach.${id}.distance`, lo, hi)
+    // older files set how far a pickup's hand went
+    const distance = PULLS.includes(id) ? null : num(r.distance, `move_reach.${id}.distance`, lo, hi)
     if (distance !== null) out.distance = distance
     if (r.hold !== null && r.hold !== undefined) {
       if (!jump) throw new LabError(`manifest: move_reach.${id}.hold is for the jumps only`)

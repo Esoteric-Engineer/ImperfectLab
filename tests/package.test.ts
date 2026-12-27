@@ -703,7 +703,7 @@ describe('round trip', () => {
     const d = imperfect.load(imperfect.save(c))
     expect(d.gameplay.range_grab).toBe(false)
     expect(imperfect.problems(d).filter(([l]) => l === 'error')).toEqual([])
-    d.moveReach = { WirePull: { distance: 4 } }
+    d.moveReach = { WirePull: {} }
     expect(imperfect.problems(d).some(([l, m]) => l === 'warning' && m.includes('never play'))).toBe(true)
     d.base = 'wolverine'
     d.moveReach = {}
@@ -819,6 +819,14 @@ describe('round trip', () => {
     c.base = 'daredevil'
     c.baseMoves = { throw_reach: 30 }
     expect(imperfect.problems(c).some(([l, msg]) => l === 'error' && msg.includes('stretch'))).toBe(true)
+  })
+
+  it('drops the distance older files give a ranged pickup', () => {
+    const m = imperfect.manifest(character()) as Json
+    const older = imperfect.fromManifest({ ...m, base: 'spiderman', move_reach: { WirePull: { distance: 10 }, WirePullFly: { distance: 99, limbs: ['right_arm'] } } }, new Map())
+    expect(older.moveReach).toEqual({ WirePull: {}, WirePullFly: { limbs: ['right_arm'] } })
+    expect(older.gameplay.pickup_range).toBeUndefined()
+    expect(imperfect.manifest(older).move_reach).toEqual({ WirePull: {}, WirePullFly: { limbs: ['right_arm'] } })
   })
 
   it('saves and loads stretched jumps', () => {

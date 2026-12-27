@@ -623,14 +623,30 @@ export function paintLines(fx: Effects, tun: tuning.Tuning, fids: number[], line
   return out
 }
 
+export function pullArm(src: GameSource, base: R.BaseCharacter, stretches: Record<string, MoveReach>, moves: Record<string, string>): { limb: reach.Limb; ids: string[] } | null {
+  const ids = reach.PULLS.filter((id) => stretches[id])
+  let limb: reach.Limb | null = null
+  for (const id of ids) {
+    const move = MOVE_IDS.get(id)!, rec = moveRecord(source(src, base, moves[id] ?? base.key), id)
+    if (!rec) throw new LabError(`${base.label} has no ${move.label.toLowerCase()} to stretch`)
+    const p = reach.plan(rec.events, rec.length)
+    if (p?.kind !== 'wire') throw new LabError(`${move.label} (${rec.name}) shoots no wire to stretch a limb with`)
+    limb ??= reachFor(move, reach.forMove(id, p), stretches[id], null).limbs[0]
+  }
+  return limb && { limb, ids }
+}
+
+function moveRecord(s: Source, id: string): ngbtool.Record | undefined {
+  const anim = MOVE_IDS.get(id)!.states.map((st) => s.motions.get(st.toLowerCase())?.anim.toLowerCase()).find(Boolean)
+  return [...s.bundles.values()].flat().find((r) => r.name.toLowerCase() === anim)
+}
+
 // The arm that carries the long hit volume: the first stretched super attack far's or super rise attack's.
 export function farLimb(src: GameSource, base: R.BaseCharacter, stretches: Record<string, MoveReach>, moves: Record<string, string>): reach.Limb | null {
   for (const id of reach.RETURNS) {
     const want = stretches[id]
     if (!want) continue
-    const s = source(src, base, moves[id] ?? base.key)
-    const anim = MOVE_IDS.get(id)!.states.map((st) => s.motions.get(st.toLowerCase())?.anim.toLowerCase()).find(Boolean)
-    const rec = [...s.bundles.values()].flat().find((r) => r.name.toLowerCase() === anim)
+    const rec = moveRecord(source(src, base, moves[id] ?? base.key), id)
     const p = rec ? reach.plan(rec.events, rec.length) : null
     const arm = p?.kind === 'hit' ? (want.limbs ?? reach.limbsOf(p)).find((l) => l.endsWith('_arm') && p.windows.some((w) => w.limb === l)) : undefined
     if (arm) return arm
@@ -638,15 +654,16 @@ export function farLimb(src: GameSource, base: R.BaseCharacter, stretches: Recor
   return null
 }
 
-function reachFor(move: Move, p: reach.Plan, want: MoveReach, far: reach.Limb | null, pull: number): reach.Reach {
+function reachFor(move: Move, p: reach.Plan, want: MoveReach, far: reach.Limb | null): reach.Reach {
   const limbs = want.limbs ?? reach.limbsOf(p)
   const unused = limbs.filter((l) => !p.windows.some((w) => w.limb === l))
   if (unused.length) throw new LabError(`${move.label} doesn't use the ${unused.map((l) => reach.LIMB_LABELS[l]).join(' or ')}, so it can't stretch`)
-  if (p.kind === 'wire' && want.distance !== undefined) throw new LabError(`${move.label} stretches out to the wire's end, so it takes no distance`)
-  if (p.kind !== 'wire' && want.distance === undefined) throw new LabError(`${move.label} needs a distance to stretch`)
+  const own = p.kind === 'wire' ? "the wire's end" : p.kind === 'pull' ? 'the object' : null
+  if (own && want.distance !== undefined) throw new LabError(`${move.label} stretches out to ${own}, so it takes no distance`)
+  if (!own && want.distance === undefined) throw new LabError(`${move.label} needs a distance to stretch`)
   if (want.hold !== undefined && p.kind !== 'jump') throw new LabError(`${move.label} can't hold its stretch: only a jump can`)
   const returns = p.kind === 'hit' && reach.RETURNS.includes(move.id)
-  return { distance: want.distance ?? 0, limbs, returns, far: returns ? far : null, pull, hold: want.hold }
+  return { distance: want.distance ?? 0, limbs, returns, far: returns ? far : null, hold: want.hold }
 }
 
 // The gun's shots, under motion ids no base uses (game/gun.s plays them in place of the attacks while Z holds the gun).
@@ -1051,12 +1068,12 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       notes.push(`moves: ${move.label} plays the idle animation`)
     }
   }
-  if (Object.keys(stretches).length) {
+  const baked = Object.entries(stretches).filter(([id]) => !reach.PULLS.includes(id))
+  if (baked.length) {
     const bones = reach.bonesOf(new Skeleton(models[0], base.body))
     const far = farLimb(src, base, stretches, moves)
     const tun = new tuning.Tuning(src, base)
     const lines = fx ? linesOf(fx, tun, plan?.slots.fields()) : () => []
-    const pull = tun.num(reach.PULL_SPEED_FIELD)
     const now = resolved(src, own, holds(bundles))
     const standIns = new Map<string, reach.Victim['model'] | null>()
     const standIn = (body: string) => {
@@ -1074,7 +1091,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       }
       return standIns.get(body)!
     }
-    for (const [id, want] of Object.entries(stretches)) {
+    for (const [id, want] of baked) {
       const move = MOVE_IDS.get(id)
       if (!move) throw new LabError(`there is no move ${id}`)
       const states = move.states.filter((st) => !VICTIM.test(st))
@@ -1095,10 +1112,9 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
         const out = found.map(([slot, rec]) => {
           const found = reach.JUMPS.includes(id) ? reach.jumpPlan(rec.length) : reach.plan(rec.events, rec.length, lines)
           if (!found) throw new LabError(`${move.label} (${rec.name}) switches on no hit, wire or line to stretch a limb with`)
-          const p = reach.forMove(id, found)
-          const r = reachFor(move, p, want, far, pull)
-          used ??= [p, r]
-          return reach.stretch(rec, models[0], bones, p, r, p.kind === 'line' ? victimOf(slot) : null)
+          const r = reachFor(move, found, want, far)
+          used ??= [found, r]
+          return reach.stretch(rec, models[0], bones, found, r, found.kind === 'line' ? victimOf(slot) : null)
         })
         const named = ownName(out[0])
         found.forEach(([slot], i) => {
@@ -1112,8 +1128,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
         displaced.add(anim)
       }
       const [p, r] = used!
-      const to = reach.PULLS.includes(id) ? 'out to the object' : 'out to the opponent'
-      const how = p.kind === 'wire' ? "out to the wire's end" : p.kind === 'jump' ? `${formatG(r.distance)} m longer` : `${formatG(r.distance)} m ${p.kind === 'line' ? to : 'ahead'}`
+      const how = p.kind === 'wire' ? "out to the wire's end" : p.kind === 'jump' ? `${formatG(r.distance)} m longer` : `${formatG(r.distance)} m ${p.kind === 'line' ? 'out to the opponent' : 'ahead'}`
       notes.push(`reach: ${move.label} stretches the ${r.limbs.map((l) => reach.LIMB_LABELS[l]).join(' and ')} ${how}${r.returns ? ', coming back from where it hits' : ''}${r.hold ? ', held while airborne' : ''}`)
     }
   }

@@ -14,9 +14,9 @@ const UNMAPPED = 0xff
 // Nodes without a role that every class has under the same name.
 const SHARED = ['Root', 'Jaw', 'Jaw 2', 'Jaw 3', 'Hips', 'Ground marker', 'Root marker', 'Center marker']
 
-// glide speeds are flight's, so they go with the moves
+// glide speeds and the pickup range go with their moves
 export function statFields(): number[] {
-  const stats = Object.entries(FIELDS).filter(([k]) => !(k in GLIDE_FIELDS)).map(([, fid]) => fid)
+  const stats = Object.entries(FIELDS).filter(([k]) => !(k in GLIDE_FIELDS) && k !== 'pickup_range').map(([, fid]) => fid)
   return [...new Set([...stats, ...RESISTANCE, ...HEALTH_REGEN, energy.CHARGE, THROW_FIELD])].sort((a, b) => a - b)
 }
 

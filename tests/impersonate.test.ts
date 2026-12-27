@@ -19,7 +19,7 @@ const nodeName = (body: string, i: number) => loadTable(body).nodes[String(i)]?.
 describe('impersonation tables', () => {
   it("takes every Stats page field and the cached regen ones as stats, and nothing a move fires", () => {
     const stats = statFields()
-    for (const [k, f] of Object.entries(FIELDS)) expect(stats.includes(f), k).toBe(!(k in GLIDE_FIELDS))
+    for (const [k, f] of Object.entries(FIELDS)) expect(stats.includes(f), k).toBe(!(k in GLIDE_FIELDS) && k !== 'pickup_range')
     for (const f of [134, 138, 43, 44, energy.CHARGE, 217]) expect(stats).toContain(f)
     for (const f of [90, 91, 92, 93, 168]) expect(stats).not.toContain(f)
     expect(stats.every((f) => f < 256)).toBe(true)

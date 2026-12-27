@@ -1,6 +1,5 @@
-// Same-size edits to main.dol that turn the filler roster record 19 into a playable character, and grow the effect cache for a tint.
-// More characters (up to 9, the select grid's third row) need records past the 20th, which the tables have no room for: patchMany moves them into a new data section.
-// The roster tables (Game/unlockables.c in the decomp) hold 0x4C-byte records.
+// Patches main.dol (GVLE69): same-size edits to the game's code, and added code and tables in new sections where the arena started.
+// One new character replaces filler roster record 19 (patch); more need records past the 20th, so patchMany moves the tables (Game/unlockables.c in the decomp).
 import { sha1 } from '@noble/hashes/legacy.js'
 import { concat, cstring, encodeLatin1, equal, fromHex, i32be, i8, putF32be, putF32le, putU16be, putU32be, putU32le, toHex, u32be } from '../bytes'
 import { LabError } from '../errors'
@@ -19,50 +18,50 @@ const LIMITS: [number, string, string][] = [
   [0x101788, '2c000012', '2c000013'],
   [0x101790, '38000012', '38000013'],
 ]
-// The same limits for n characters (18 + n), and fn_8044F070's search of the order table, which only needs raising once it has a 21st entry.
 const byte = (v: number) => v.toString(16).padStart(2, '0')
+// LIMITS for n new characters, and fn_8044F070's search of the order table, which needs raising from its 21st entry on.
 const manyLimits = (n: number): [number, string, string][] => [
   ...LIMITS.map(([off, old, next]): [number, string, string] => [off, old, next.slice(0, 6) + byte(0x12 + n)]),
   [0x44c09c, '2c0a0013', '2c0a00' + byte(Math.max(0x13, 0x12 + n))],
 ]
-// The select grid is 9 wide and 3 rows deep: 27 characters, 9 of them new.
+// The select grid holds 27 characters, 18 of them the game's.
 export const MAX_NEW = 9
 const FILLER: Record<number, string> = { [NORMAL_TABLE]: 'plr_thing', [ALT_TABLE]: 'plr_altThing' }
 // fn_803A38DC allocates 300,000 bytes and its allocator fn_803A3460 checks the same limit.
 const EFFECT_CACHE_SIZE: [number, string][] = [[0x3a048c, '3d200004612993e0'], [0x3a092c, '3c600004606393e0']]
 
-// fn_8019DB24 (an animation's time setter) rewritten in place, setting the time forward to an event 0x7E's frame mirrors it about that frame (build/basemoves.ts).
+// fn_8019DB24 (sets an animation's time): moving forward to an event 0x7E's frame mirrors the time about that frame (build/basemoves.ts).
 const MIRROR_SKIP: [number, string, string] = [0x8019db24,
   '9421ffe87c0802a6bfc100109001001c7c3f0b787c7e1b78d03f0008c01f0008d01e0004801e001c2c0000004082000848000028801e0024' +
   '7c0903785520103a807e0020388000007c0503784bfd48a9480000084800000481610000800b00047c0803a6bbcbfff87d615b784e800020',
   '8083001c2884000041860048c0030004fc0100004081003c80a4003c80c4004034a5ffff4180002ca0e600042807007e40820010c0460000' +
   'fc0208004182000c38c6000c4bffffdcec410028ec21102ad02300044d86002080a3002454a5103a80630020388000004bfd488c60000000']
 
-// fn_80198304 (creates the match's MC:BUN heap) rewritten in place: it asks for min(5,744,000, the VM heap's largest free block - 0x100) instead of a fixed 5,744,000, which crashes on the loading screen once the VM heap is fragmented.
+// fn_80198304 (creates the match's MC:BUN heap) caps its fixed 5,744,000 bytes at the VM heap's largest free block - 0x100, or a fragmented VM heap crashes the loading screen.
 const BUNDLE_FIT: [number, string, string] = [0x80198304,
   '9421fff07c0802a693e1000c900100147c3f0b78800d90983920ff9d7c004800408200243d20804a3869cc383c8000576084a580' +
   '38a0000148014cd17c601b78900d909881610000800b00047c0803a683ebfffc7d615b784e800020',
   '9421fff07c0802a690010014800d90982c00ff9d4082003838600002480a7a153c8000576084a5803863ff007c03200040800008' +
   '7c641b783d20804a3869cc3838a0000148014cc5906d9098800100147c0803a6382100104e800020']
 
-// fn_802244BC restarts its full 512 KB skinned vertex buffer after GXDrawDone and GXInvalidateVtxCache instead of a warning, or the GPU draws the overwritten vertices as lines between the fighters.
+// fn_802244BC waits for the GPU before it restarts its full 512 KB skinned vertex buffer, or overwritten vertices draw as lines between the fighters.
 const SKIN_WAIT: [number, string, string] = [0x802245c0, '3d20804a386923404cc631824bf585b1', '4bf6df054bf68b316000000060000000']
 
-// gDebugEnable (fn_801041B0) returns "1" (lbl_80490464) instead of "0" (lbl_80490460).
+// gDebugEnable (fn_801041B0) returns "1" instead of "0".
 const DEBUG_ENABLE: [number, string, string] = [0x801041d0, '38890460', '38890464']
 // lbl_8048A314 fills debug player slots 0 and 1 (fn_80091174).
 const DEBUG_PLAYER: [number, string, string] = [0x8048a314, '706c725f776f6c766572696e6500', '706c725f7370696465726d616e00']
 // fn_800A4DF8 (scene load) skips both uses of a missing model (fn_801A1A84), not only the first, which read from 0.
 const SCENE_NO_MODEL: [number, string, string] = [0x800a6800, '41820014', '41820038']
 
-// fn_8009D71C (caches the energy regeneration rates) rewritten in place: the rate while holding R (+0x3D0) also adds tuning field 245, which only ImperfectLab sets.
+// fn_8009D71C (caches the energy regeneration rates): the rate while holding R (+0x3D0) also adds tuning field 245, which only ImperfectLab sets.
 const CHARGE_RATE: [number, string, string] = [0x8009d71c,
   '9421fff07c0802a6bfc10008900100147c3f0b787c7e1b787fc3f3783880002d48014149fc000890d01e03cc7fc3f3783880002b48014135fc000890d01e03c47fc3f378' +
   '3880002c48014121fc000890d01e03c8806d91e83880003938a00000483965a5fc000890c1be03ccec000372d01e03d081610000800b00047c0803a6bbcbfff87d615b784e800020',
   '9421fff07c0802a6bfc10008900100147c7e1b783880002d48014151d03e03cc7fc3f3783880002b48014141d03e03c47fc3f3783880002c48014131d03e03c8806d91e8' +
   '3880003938a00000483965b9c1be03ccec010372d01e03d07fc3f378388000f548014105c01e03d0ec00082ad01e03d0800100147c0803a6bbc10008382100104e80002060000000']
 
-// fn_800E1788's event 0x1B (sets the hit's damage, +0x3F8, from tuning field 22 + param) rewritten in place: param 5 reads tuning field 217, which only ImperfectLab sets.
+// fn_800E1788's event 0x1B (sets the hit's damage, +0x3F8, from tuning field 22 + param): param 5 reads tuning field 217, which only ImperfectLab sets.
 const THROW_DAMAGE: [number, string, string] = [0x800e2338,
   '801f00102c0000024182007c28000002418100182c000000418200242c000001418200404800003c2c0000034182007c2c00000441820098480000287e639b78' +
   '4bfea2697c701b787e038378388000164bfcf4fdfc000890d01303f8480000947e639b784bfea2457c6f1b787de37b78388000174bfcf4d9fc000890d01303f8' +
@@ -71,14 +70,14 @@ const THROW_DAMAGE: [number, string, string] = [0x800e2338,
   '7e639b784bfea2a5809f00102804000440810018280400053880001740820010388000d948000008388400164bfcf521d03303f8480000bc' +
   '60000000'.repeat(46)]
 
-// fn_80114420 (loads each player's SFX bank) rewritten in place from sfxbanks.s: own banks for new characters, one bank per type ID.
+// fn_80114420 (loads each player's SFX bank) rewritten from sfxbanks.s: own banks for new characters, one bank per type ID.
 const SFX_BANKS: [number, number, string] = [0x80114420, 0x3b4, '7298b504a7cb5aa56a512407733250e5f641ca5b']
 const SFX_BANKS_CODE =
   '9421ffc07c0802a6bf21002490010044800d815c2c0000004182013c800d88302c000000408201303c608055386326ac3c8080493884771c4805e1fd7c7f1b783c608055386321104831e3dd2c030000408200203c608055386321104831e3f52c0300004082000c2c1f0000408200e8' +
   '3bc000003ba000003c60805538632110483204617c1e1800408000cc3c608055386321107fc4f3784831d3057c7c1b784831ba6d4bf867297c7b1b78281b001f41810018380000017c00d8307fa900394082008c7fbd03783f4080113b5a45e8881a00002c00000041820048387c0004' +
   '7f44d3784805e1517c791b784800007d387c00047f44d3784805e13d4800006d2c030000418200142c1900004182000c480000594bffffbc7f44d37848000024281b0012418100283d2080113929459c5760103a7c89002e2c04000041820010806d88a838a00001483432153bde0001' +
   '4bffff28800100447c0803a6bb210024382100404e800020881a00003b5a00012c0000004082fff44e800020'
-// The game's bank names in .rodata, by type ID.
+// [type ID, address in .rodata, name]
 const SFX_BANK_NAMES: [number, number, string][] = [
   [1, 0x8049790c, 'SFX_Wolv1'], [2, 0x80497900, 'SFX_Iron2'], [3, 0x80497924, 'SFX_Spidey'], [4, 0x80497930, 'SFX_Venom'],
   [5, 0x804979a0, 'SFX_Magneto'], [6, 0x80497978, 'SFX_Elektra'], [7, 0x804979b8, 'SFX_Storm'], [8, 0x804979c4, 'SFX_Torch'],
@@ -120,8 +119,7 @@ const TABLE_REFS: [number, number, number][] = [
   [0x42ece4, 0x42ece8, 0x804ca51c], [0x42ecf8, 0x42ecfc, 0x804cab0c], [0x42ed0c, 0x42ed18, 0x804cb0fc], [0x44c0a8, 0x44c0b8, 0x804cb0fc],
 ]
 // The moved tables go where the arena started, and the arena starts after them.
-// OSInit sets its start to __ArenaLo, or to _stack_addr rounded up when booted with a BI2 debug flag below 2.
-// Only these two pairs change, the stack itself stays.
+// OSInit starts it at __ArenaLo, or at _stack_addr rounded up with a BI2 debug flag below 2; the stack itself stays.
 export const ARENA_LO = 0x806809c0
 const ARENA_REFS: [number, number, number][] = [[0x177bc4, 0x177bc8, ARENA_LO], [0x177bfc, 0x177c00, 0x806809a0]]
 const sectionSize = (records: number) => (2 * RECORD * records + 4 * records + 0x1f) & ~0x1f
@@ -174,7 +172,7 @@ function put(out: Uint8Array, off: number, old: Uint8Array, next: Uint8Array) {
   out.set(next, off)
 }
 
-// The size both lis/ori pairs load, or null when they differ.
+// Null when the two lis/ori pairs differ.
 export function readEffectCache(dol: Uint8Array): number | null {
   const sizes = EFFECT_CACHE_SIZE.map(([off]) => (((u32be(dol, off) & 0xffff) << 16) | (u32be(dol, off + 4) & 0xffff)) >>> 0)
   return sizes.every((s) => s === sizes[0]) ? sizes[0] : null
@@ -240,7 +238,7 @@ export function throwDamage(dol: Uint8Array): Uint8Array {
 }
 
 // fn_800FB488's button bindings: a count, then 0x50-byte records (room for 32) of up to four {min, max, type, button} steps, a timeout and the action they set.
-// Z (button 5) gets a copy of Block's record (step type 3, set while held) for the unused action 19.
+// Z gets a copy of Block's record (step type 3, set while held) for the unused action 19.
 const BINDINGS_COUNT = 0x804cc80c
 const BINDINGS = 0x804cc810
 const BINDING = 0x50
@@ -308,8 +306,7 @@ const Z_OWN_SLOT = 0x80132928
 const Z_OWN_LOGIC = 0x8013293c
 const Z_OWN_POSE = 0x8013294c
 const Z_STEP = 0x801329fc
-// fn_800B1884 (a tuning float: attack damage, run and sprint speed) and fn_80086C80 (damage taken) rewritten in place from zactions.s;
-// they also hold its slots and constants.
+// fn_800B1884 (a tuning float: attack damage, run and sprint speed) and fn_80086C80 (damage taken) rewritten from zactions.s, with its slots and constants.
 const Z_TUNING: [number, string, string] = [0x800b1884,
   '9421ffe87c0802a6bfa1000c9001001c7c3f0b787c7d1b787c9e2378801d016c2c000000408200103d208049c029ba6848000020807d016c7fc4f37880bd01704838245dfc000890fc2000904800000481610000800b00047c0803a6bbabfff47d615b784e800020',
   '3804ffea2800008741810008480860448003016c2c0000004182001080a301707c030378483824783d208008c0296cc44e80002000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000060000000']
@@ -437,7 +434,7 @@ export function zActions(dol: Uint8Array, chars: ZCharacter[]): Uint8Array {
   return out
 }
 
-// gun.s, in a text section of its own where the arena started (the arena then starts after it), then its table.
+// gun.s, then its table
 const GUN_CODE =
   '9421ffb07c0802a690010054bec10020dbe1004883bf00087fdcf3783d80801a398cd5e07d8903a64e80042148000f65389dff887c9d237848000f1d7d3b4b79418202087d785b78813c000088090009895b00037c005040418001f0835c0064881b0000540030327f3a02147fa4eb78' +
   '38a000803d808013398c77cc7d8903a64e8004217c1703782c170000408200107f03c37848000e5d7c771b7848001a2d3bebffc4881b000470000002418200243d2080548009337c812933807c004840408100103ae00001c01f0010d018000c3d20805980693c2c8018001090780010' +
@@ -504,14 +501,16 @@ const GUN_CODE =
 export const GUN_POSE = 0, GUN_PLAY = 0x35c, GUN_PRESSED = 0x5cc, GUN_EVENT = 0x7d4, GUN_STOP = 0x8f8, GUN_PICK = 0x994, GUN_MOTION = 0x9d0,
   GUN_RAGE = 0xa2c, GUN_LAUNCH = 0xad8, GUN_NOLOCK = 0xddc, GUN_DATA = 0x1b1c
 const GUN_PLAYERS = 4
-// The slots per player, the burst flag, the count, then the entries, as gun.s's header lays them out.
+// Laid out in gun.s's header.
 const GUN_SLOT = 36
 export const GUN_COUNT = 8 + GUN_SLOT * GUN_PLAYERS, GUN_ENTRIES = GUN_COUNT + 4
 // main.dol's entries add the burst after the fields they share with gunTableLE's
 export const GUN_ENTRY_SIZE = 0x1b0, GUN_ENTRY_SIZE_LE = 0x120
 export const GUN_PELLETS = 16
-// fn_801A479C's bl fn_8019D5E0, and the first instructions of fn_80097CE8, fn_800CC0BC, fn_8009B04C, fn_800CDF84, fn_8009AEC8 and fn_80086A2C.
-const GUN_POSE_SITE: [number, string] = [0x801a4a08, '4bff8bd9']
+// fn_801A479C's bl fn_8019D5E0
+const POSE_SITE = 0x801a4a08
+// where gun_pose calls the pose function it replaced
+export const GUN_POSE_CALL = 0x1c
 const GUN_PLAY_SITE: [number, string] = [0x80097ce8, '9421ffb8']
 const GUN_PRESSED_SITE: [number, string] = [0x800cc0bc, '9421ffe0']
 const GUN_MOTION_SITE: [number, string] = [0x8009b04c, '9421fff0']
@@ -521,12 +520,11 @@ const GUN_RAGE_SITE: [number, string] = [0x80086a2c, '9421fff0']
 // fn_800F0C70's first instruction, and its lwz r0, 24(r31) once the target is picked: only with a burst gun.
 const GUN_LAUNCH_SITE: [number, string] = [0x800f0c70, '9421fe90']
 const GUN_NOLOCK_SITE: [number, string] = [0x800f0fd4, '801f0018']
-// fn_800E1788's event 0x4E (the projectile pick) asks gun_pick instead.
+// fn_800E1788's event 0x4E, the projectile pick
 const GUN_PICK_SITE: [number, string] = [0x800e1efc, '813f00103809ffff2c0000004180001c813f00103809ffff2c00000340810008380000034800000838000000']
 // Event 0x4E with this value picks tuning field 176 (90 + 86), which no character sets, for the bullet.
 export const GUN_PICK_VALUE = 87
 export const GUN_FIELD = 176
-// The shots standing, in the air, running and walking.
 export const GUN_MOTIONS = { ground: 'action1', air: 'action2', run: 'action3', walk: 'action4' }
 export const GUN_RELOAD = 'action5'
 
@@ -601,9 +599,7 @@ function gunEntries(out: Uint8Array, at: number, guns: GunCharacter[], putF32: (
   })
 }
 
-// Needs zActions first: the gun is drawn while the character's Z slot is live (gun.s calls its stealth_test).
-// body in a new text section where the arena started, which then starts after it.
-// A free text section, or with none free, the last added one grown, when it ends at both the file's end and the arena.
+// Puts body where the arena started, in a free text section or, with none free, by growing the last added one.
 function textSection(dol: Uint8Array, body: Uint8Array): [Uint8Array, number] {
   const size = (body.length + 0x1f) & ~0x1f
   const lo = arenaLo(dol)
@@ -625,11 +621,12 @@ function textSection(dol: Uint8Array, body: Uint8Array): [Uint8Array, number] {
   return [out, lo]
 }
 
+// Needs zActions first: gun.s calls its stealth_test.
 export function gun(dol: Uint8Array, guns: GunCharacter[]): Uint8Array {
   if (guns.length > GUN_PLAYERS) throw new LabError(`main.dol has room for ${GUN_PLAYERS} characters' guns, not ${guns.length}`)
   const [out, lo] = textSection(dol, concat([fromHex(GUN_CODE), gunTable(guns)]))
-  const [pose, poseOld] = GUN_POSE_SITE
-  put(out, fileOffset(out, pose), fromHex(poseOld), word(branch(pose, lo + GUN_POSE, true)))
+  const call = fileOffset(out, lo + GUN_POSE + GUN_POSE_CALL)
+  retarget(out, call, call + 4, 0x8019d5e0, chainPose(out, lo + GUN_POSE))
   for (const [[site, old], to] of [[GUN_PLAY_SITE, GUN_PLAY], [GUN_PRESSED_SITE, GUN_PRESSED], [GUN_MOTION_SITE, GUN_MOTION], [GUN_EVENT_SITE, GUN_EVENT],
     [GUN_STOP_SITE, GUN_STOP], [GUN_RAGE_SITE, GUN_RAGE]] as const) {
     put(out, fileOffset(out, site), fromHex(old), word(branch(site, lo + to, false)))
@@ -647,7 +644,74 @@ export function gun(dol: Uint8Array, guns: GunCharacter[]): Uint8Array {
 const pickCall = (pick: number, fn: number) =>
   concat([fromHex('7e639b78809f0010'), word(branch(pick + 8, fn, true)), fromHex('7c601b784800001c'), fromHex('60000000'.repeat(6))])
 
-// props.s, in a text section of its own like the gun's, then its table.
+// Calls fn in place of the pose call at the site; returns what the site called.
+function chainPose(out: Uint8Array, fn: number): number {
+  const at = fileOffset(out, POSE_SITE), old = u32be(out, at)
+  if ((old & 0xfc000003) >>> 0 !== 0x48000001) throw new LabError(`main.dol has no pose call at 0x${POSE_SITE.toString(16)}`)
+  put(out, at, word(old), word(branch(POSE_SITE, fn, true)))
+  return (POSE_SITE + (((old & 0x3fffffc) << 6) >> 6)) >>> 0
+}
+
+// pull.s, then its table
+const PULL_CODE =
+  '9421fe807c0802a690010184be810120db810150dba10158dbc10160dbe1016883bf00083bbdff887fdcf37848000671818b00047d8903a64e8004214800053d4800065d3bebffd83b4b0008380000047c0903a6801a00007c00e800418200103b5a001c' +
+  '4200fff0480004ec837a00042c1b0000418204e0881b00427015000c813c000088090009895b00407c005040408104c43d20805982c93c2c833d03dc2c190000418202f0881900082c000022408202e4813d01bc2c090000418202d8830900b02c180000' +
+  '418202cc815800482c0a0000418202c080180044392000012c00011541820010392000022c000116408202a4881b0042552b103a7c0b58387c004839418202907d755b78800a003c812a00402c0000004182027c7c0903a639600000a0090004c0090000' +
+  '2c0b0000408200182c00002340820048ff800090396000014800003c2c000005418200202c0000244082002c2c0b000140820024ffa000903960000248000018ffc000902c0b000140820018ffa00090480000103929000c4200ffa04800020cc3f80030' +
+  'fc1fe040418002007f23cb783d80800d398ce0fc7d8903a64e8004217c771b79418201e4fc1ff0403800000041800034801a000c2c0000004082002c801702e07c1600513800000141810018c01f0014ec00f02afc1f0040418101ac38000000901a000c' +
+  '7f83e3783880001588bb004138c1001038e000003d80801a398c51047d8903a64e8004212c0300004182024cc03700a8c0010010ec210028c05700acc0010014ec420028c07700b0c0010018ec630028ec810072ec8220baec8320fac0bf0000c01f0010' +
+  'fc040040408100b8fcc02034c19f0004c1bf0008ed6601b2ed6b0132ed6b6b3cecc602f2ed6601b2ed6b0132ed6b6b3cecc602f2ed6601b2ed6b0132ed6b6b3cecc602f2c0ff000cece7382a392000037d2903a639370050c1090010c0090000ed080028' +
+  'fc08384040800008fce04090392900044200ffe4fc07284040800008fce02890c01f0004ece70032c11f000ceca741bcc01f0000fc05004041810008fca00090fc1fe84040800014ed3fe028ed5de028ed295024eca50272ec210172ec420172ec630172' +
+  'd03a0010d05a0014d07a001892da00087fa3eb78388000a83d80800b398ccd207d8903a64e8004217c641b794182011c7fa3eb7838a000003d808039398c3a607d8903a64e8004212c030000418200fc816300c8a80b00e87c630214389700a838a00000' +
+  '818b00ec7d8903a64e800421480000d8813a000892da00087d29b05038000000901a000c280903e840810008392003e8c03a0010c05a0014c07a0018ec810072ec8220baec8320fac0bf0000c01f0010fc04004040810078fcc02034c19f0004c1bf0008' +
+  'ed6601b2ed6b0132ed6b6b3cecc602f2ed6601b2ed6b0132ed6b6b3cecc602f2ed6601b2ed6b0132ed6b6b3cecc602f23c0043309001001091210014c8e10010c81f0020fce70028fce03818c01f0018ece70032c11f000cece741bcfc07284040810008' +
+  'fca03890ec210172ec420172ec630172d03a0010d05a0014d07a0018c03a0010c05a0014c07a0018c01f0000fc01000040820014fc0200004082000cfc030000418200c8813c0000880900097c0903a681290080815c0064817c00a888db00403980ffff' +
+  '2c15000041820008899b004338e100203900000038a000017c0830004182002038a000007c08600041820014888900207c840775418000087ca720ae7ca741ae2c0500004182004cc00a0030ec00082ad00a0030c00a0034ec00102ad00a0034c00a0038' +
+  'ec00182ad00a0038c00b0000ec00082ad00b0000c00b0004ec00102ad00b0004c00b0008ec00182ad00b000839290030394a0040396b0010390800014200ff74cb810150cba10158cbc10160cbe10168ba810120800101847c0803a6382101804e800020' +
+  '9421ffd07c0802a690010034bf210014480001157d7f5b783d20805980093c2c813f00007c004800418200e8901f00003bc000002c1e0004408000d81f9e001c7f9cfa143b2000003b4000003c608055386321103d808043398c49007d8903a64e800421' +
+  '7c1e1800408000983c608055386321107fc4f3783d808043398c17bc7d8903a64e8004217c7d1b783d808043398cff2c7d8903a64e8004217c791b78837f00783b5f007c2c1b000040810050387d00047f44d3783d808017398c26547d8903a64e800421' +
+  '2c03000041820034387d0004389a00203d808017398c26547d8903a64e8004212c030000418200143b5a00443b7bffff4bffffb03b400000933c0008935c000c3bde00014bffff28bb210014800100347c0803a6382100304e8000207c0802a6429f0005' +
+  '7d6802a67c0803a6396b003c4e80002060000000000000003f0000003fc000003f80000038d1b717400000003d1374bc000000004330000000000000'
+export const PULL_POSE = 0, PULL_DATA = 0x6e0
+const PULL_PLAYERS = 4
+export const PULL_NEXT = 4, PULL_COUNT = 8 + 28 * PULL_PLAYERS, PULL_ENTRIES = PULL_COUNT + 4
+export const PULL_ENTRY_SIZE = 0x44
+
+export interface PullCharacter {
+  internal: string
+  bone: number // the forearm
+  hand: number // attachment index: 1 right, 2 left
+  ground: boolean
+  fly: boolean
+  stay: PullStay | null
+}
+
+// A bone under the forearm that these pickups leave where it is.
+export interface PullStay {
+  bone: number
+  ground: boolean
+  fly: boolean
+}
+
+function pullTable(chars: PullCharacter[]): Uint8Array {
+  const out = new Uint8Array(PULL_ENTRIES + PULL_ENTRY_SIZE * chars.length)
+  putU32be(out, PULL_COUNT, chars.length)
+  chars.forEach((c, i) => {
+    const o = PULL_ENTRIES + PULL_ENTRY_SIZE * i
+    entityNames(c.internal).forEach((name, j) => out.set(field(name), o + 0x20 * j))
+    out.set([c.bone, c.hand, (c.ground ? 1 : 0) | (c.fly ? 2 : 0) | (c.stay?.ground ? 4 : 0) | (c.stay?.fly ? 8 : 0), c.stay?.bone ?? 0xff], o + 0x40)
+  })
+  return out
+}
+
+// Goes before the gun's and the props', which follow the hand.
+export function pull(dol: Uint8Array, chars: PullCharacter[]): Uint8Array {
+  const [out, lo] = textSection(dol, concat([fromHex(PULL_CODE), pullTable(chars)]))
+  putU32be(out, fileOffset(out, lo + PULL_DATA + PULL_NEXT), chainPose(out, lo + PULL_POSE))
+  return out
+}
+
+// props.s, then its table
 const PROPS_CODE =
   '9421ffb07c0802a690010054be81001083bf00087fdcf378480003e5818b00047d8903a64e800421480002b1389dff884800026d7d3b4b7941820140813c000088090009895b00407c0050404180012c835c0064387dff88480002317c781b783ae00000' +
   '881b00417c1700004080010c56f630323ad600447ed6da143a8000003aa000ff393b0144895b00422c0a000040810034a00900007c00c0004082001c880900027c00b800408200103a8000018aa900034800001039290004394affff4bffffcc88760000' +
@@ -709,19 +773,14 @@ function propsTable(chars: PropsCharacter[]): Uint8Array {
   return out
 }
 
-// Chains after the gun's hook, if any.
+// Chains after the pull's and the gun's hooks, if any.
 export function props(dol: Uint8Array, chars: PropsCharacter[]): Uint8Array {
   const [out, lo] = textSection(dol, concat([fromHex(PROPS_CODE), propsTable(chars)]))
-  const [pose] = GUN_POSE_SITE
-  const at = fileOffset(out, pose), old = u32be(out, at)
-  if ((old & 0xfc000003) >>> 0 !== 0x48000001) throw new LabError(`main.dol has no pose call at 0x${pose.toString(16)}`)
-  const next = (pose + (((old & 0x3fffffc) << 6) >> 6)) >>> 0
-  putU32be(out, fileOffset(out, lo + PROPS_DATA + PROPS_NEXT), next)
-  put(out, at, word(old), word(branch(pose, lo + PROPS_POSE, true)))
+  putU32be(out, fileOffset(out, lo + PROPS_DATA + PROPS_NEXT), chainPose(out, lo + PROPS_POSE))
   return out
 }
 
-// grenade.s, in a text section of its own like the props', then its table.
+// grenade.s, then its table
 const GRENADE_CODE =
   '9421ffc07c0802a690010044bf01001083bf00087fdcf378480005d5818b00047d8903a64e8004214800048d389dff88480004497d3b4b7941820118835b00042c1a00004182010c813c000088090009895a00617c005040418000f8387dff8848000405' +
   '7c781b783800000090010008c00100082c18000041820010813d0144812900b0c00900303d20805983293c2cc03b0010d01b0010801b00087c00c0004082000cfc0008404080000c931b0008933b000c801b000c7f20c850393a0068895a00622c0a0000' +
@@ -784,11 +843,7 @@ function grenadeTable(chars: GrenadeCharacter[]): Uint8Array {
 export function grenade(dol: Uint8Array, chars: GrenadeCharacter[]): Uint8Array {
   const [out, lo] = textSection(dol, concat([fromHex(GRENADE_CODE), grenadeTable(chars)]))
   const data = lo + GRENADE_DATA
-  const [pose] = GUN_POSE_SITE
-  const at = fileOffset(out, pose), old = u32be(out, at)
-  if ((old & 0xfc000003) >>> 0 !== 0x48000001) throw new LabError(`main.dol has no pose call at 0x${pose.toString(16)}`)
-  putU32be(out, fileOffset(out, data + GRENADE_NEXT_POSE), (pose + (((old & 0x3fffffc) << 6) >> 6)) >>> 0)
-  put(out, at, word(old), word(branch(pose, lo + GRENADE_POSE, true)))
+  putU32be(out, fileOffset(out, data + GRENADE_NEXT_POSE), chainPose(out, lo + GRENADE_POSE))
   const [tick, tickOld] = GRENADE_TICK_SITE
   put(out, fileOffset(out, tick), fromHex(tickOld), word(branch(tick, lo + GRENADE_TICK, true)))
   for (const [site, was] of GRENADE_HIT_SITES) put(out, fileOffset(out, site), fromHex(was), word(branch(site, lo + GRENADE_HIT, true)))
@@ -971,7 +1026,7 @@ export function cel(dol: Uint8Array): Uint8Array {
   return out
 }
 
-// health.s, in a text section of its own like the gun's, then its table: each player's costume shows its damage stage.
+// health.s, then its table: each player's costume shows its damage stage.
 const HEALTH_CODE =
   '9421ffc07c0802a690010044bee1001c480003297d7f5b783d20805980093c2c813f00007c00480041820164901f00003bc000002c1e00044080015457dc20367f9cfa143b9c00043b2000003b4000003b6000003c608055386321103d808043398c49007d8903a64e800421' +
   '7c1e1800408000a03c608055386321107fc4f3783d808043398c17bc7d8903a64e8004217c7d1b783d808043398cff2c7d8903a64e8004217c791b7941820068837901bc831f00443b5f00482c18000040810050387d0004389a00103d808017398c26547d8903a64e800421' +
@@ -983,7 +1038,7 @@ const HEALTH_CODE =
   '2c0300004182000c3b1800014bffffc47c18b2145400103a7d3a002e80090014901900143bbd00043b9cffff4bffff8cbac10008800100347c0803a6382100304e8000207c0802a6429f00057d6802a67c0803a6396b00104e800020'
 export const HEALTH_POSE = 0, HEALTH_DATA = 0x350
 const HEALTH_PLAYERS = 4
-// The clock, then {actor, model instance, entry, block shown} per player, then the count and the entries.
+// Laid out in health.s's header.
 export const HEALTH_COUNT = 4 + 16 * HEALTH_PLAYERS, HEALTH_ENTRIES = HEALTH_COUNT + 4
 export const HEALTH_ENTRY_SIZE = 0x50
 export const HEALTH_STAGES = 3
@@ -1071,7 +1126,7 @@ const LASER_CODE =
 export const LASER_TICK = 0, LASER_MOVE = 0x58, LASER_LENGTH = 0x104, LASER_DATA = 0x0c60
 const LASER_PLAYERS = 4
 const LASER_SLOT = 0x40
-// Per player {actor, entry, state, length, time to the next tick, direction, origin}, then the count and the entries.
+// Laid out in laser.s's header.
 export const LASER_COUNT = 4 + LASER_SLOT * LASER_PLAYERS, LASER_ENTRIES = LASER_COUNT + 4
 export const LASER_ENTRY_SIZE = 0xa0
 export const LASER_FLAG = 1024
@@ -1079,12 +1134,11 @@ export const LASER_FLAG = 1024
 const LASER_TICK_SITE: [number, string] = [0x80074954, '9421ffd0']
 const LASER_MOVE_SITE: [number, string] = [0x800cc1d4, '9421ffd8']
 const LASER_LENGTH_SITE: [number, string] = [0x8050f168 + 0xc4, '803f85c8']
-// Turn is rad/s. Damage flags are fn_8002FD50's, a plain punch's: 0x50 (fn_800DA884) is needed for a hit reaction, 0x10000000
-// is what fn_800E6D54 adds to a melee hit.
 export const LASER_TICK_SECONDS = 0.2
 export const LASER_RADIUS = 0.25
-export const LASER_TURN = 4.5
+export const LASER_TURN = 4.5 // rad/s
 const LASER_DAMAGE_TYPE = 0
+// fn_8002FD50's flags for a plain punch: 0x50 (fn_800DA884) is needed for a hit reaction, fn_800E6D54 adds 0x10000000 to a melee hit.
 const LASER_DAMAGE_FLAGS = 0x10000050
 // HitReactLight, as event 0x1A value 0 sets a punch's (fn_800E1788).
 const LASER_REACTION = 0x69
@@ -1144,7 +1198,7 @@ export function laser(dol: Uint8Array, chars: LaserCharacter[]): Uint8Array {
   return out
 }
 
-// airthrow.s, in a text section of its own, then its table
+// airthrow.s, then its table
 const AIR_THROW_CODE =
   '9421ffd07c0802a690010034bf61001c7ffefb7883be00582c1d0000408200907e0383783d80800d398cc5e07d8903a64e8004217c7c1b7941820074480001c52c03000041820068801e00142c00003b408200547f83e378480002a17c7b1b79418200443ba00001937e003c' +
   '7e0383787f64db7838a000013d80800d398c98bc7d8903a64e8004217f83e378389b00a83d808006398ca8287d8903a64e8004214800000c7f83e37848000335818100347d8803a67fa0eb78bb61001c382100304e8000202c05007f418200189421fec03d808005618c8c98' +
@@ -1255,7 +1309,6 @@ function shieldTable(chars: ShieldCharacter[]): Uint8Array {
   return table
 }
 
-// Little-endian: u32 count, then the entries
 export function shieldTableLE(chars: ShieldCharacter[]): Uint8Array {
   const table = new Uint8Array(4 + SHIELD_ENTRY_SIZE * chars.length)
   putU32le(table, 0, chars.length)
@@ -1397,7 +1450,7 @@ export const IMP_STATBITS = IMP_RECORDS, IMP_BASES = IMP_STATBITS + 32, IMP_MAPS
 export const IMP_THROWBITS = IMP_MAPS + 9 * IMP_MAPLEN, IMP_AMAPS = IMP_THROWBITS + 48, IMP_AMAPLEN = 88
 const IMP_CONTEXTS = IMP_AMAPS + 9 * IMP_AMAPLEN, IMP_SIZE = IMP_CONTEXTS + 2 * 0x18 + 4
 const MOTION_STATES = 0x174
-// Hook sites and the instructions they replace; impersonate.s's routine headers say what each one is.
+// impersonate.s's routine headers say what each site is.
 const IMP_TUNING_SITE: [number, string] = [0x800b1884, '3804ffea']
 const IMP_INT_SITE: [number, string] = [0x800b18ec, '9421ffe8']
 const IMP_NAME_SITE: [number, string] = [0x800acd20, '9421ffe8']
@@ -1521,7 +1574,6 @@ function address(dol: Uint8Array, lis: number, addi: number): number {
   return ((u32be(dol, lis) << 16) + ((u32be(dol, addi) << 16) >> 16)) >>> 0
 }
 
-// The file offset that loads at a virtual address.
 export function fileOffset(dol: Uint8Array, va: number): number {
   for (let i = 0; i < 18; i++) {
     const off = u32be(dol, 4 * i), at = u32be(dol, 0x48 + 4 * i), size = u32be(dol, 0x90 + 4 * i)
@@ -1530,7 +1582,7 @@ export function fileOffset(dol: Uint8Array, va: number): number {
   throw new LabError(`main.dol loads nothing at 0x${va.toString(16).toUpperCase()}`)
 }
 
-// Where the roster tables are, by what fn_80431CCC reads: [normal, alternate, order] as file offsets.
+// The roster tables' file offsets, from what fn_80431CCC loads: [normal, alternate, order].
 export function tables(dol: Uint8Array): [number, number, number] {
   return TABLE_REFS.slice(0, 3).map(([lis, addi]) => fileOffset(dol, address(dol, lis, addi))) as [number, number, number]
 }

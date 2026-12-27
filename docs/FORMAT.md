@@ -215,6 +215,7 @@ Or, to take the shots out instead ([`LIMITATIONS.md`](LIMITATIONS.md#removed-pro
   - `wall_run`: `true` lets a base that can't run on walls run on them, the same way. Not allowed on a base that already runs on walls.
   - `wall_run_up`: `false` keeps a character that runs on walls from running up them. `true` is refused.
   - `wall_dive_range`: 1-40, in meters across, how far the super wall attack (`SuperWallAttackStart`) homes in on an opponent below. For a character that climbs or runs on walls.
+  - `pickup_range`: 1-30, how far away, in meters, a prop can be for the ranged pickup (10 by default, 15 on Magneto). For a character with the range grab.
   - `glide`: `true` turns flight into a glide (hold L in the air), on any base (a base that doesn't fly takes its flight animations from `moves`). Not with `flight: false`.
   - `glide_sink`: 1.5-10, the glide's sink in meters per second.
   - `glide_speed`: 3-25, the forward speed in flight, in meters per second.
@@ -300,7 +301,8 @@ Optional, left out when no move stretches. Move id (the base's own move or one i
 - a **hit** (a fist's or a foot's hit volume): `distance` meters further than the move reaches, at most 1 m a frame, the move slowed to fit. On `SuperAttackFar` and `SuperRiseAttack` the arm also gets the long hit volume (attachments 43 and 44) and the baton throw's return, and `SuperAttackFar`'s `distance` is its target range too.
 - the **wire** (`WireSwing`, `WireExtend`): out to the wire's end, held until the wire lets go. No `distance`.
 - a **jump** (`Jump`, `RunJump`, `SuperJump`, `SuperRunJump`): the legs' feet `distance` meters further along the shin, growing from nothing at takeoff to full in the middle of the animation and back by its end, or with `hold` held at full for most of it. The jump itself is unchanged.
-- a **line** from the forearm (a long grab, such as Spider-Man's web or Daredevil's cable): out to the opponent, who the grab puts `distance` meters away, and held on the line's end on them until it lets go. A ranged pickup (`WirePull`, `WirePullFly`) goes out to the object at `distance` and back with it, and `distance` is also how far away a prop can be (the tuning's pickup range, 10 m by default).
+- a **line** from the forearm (a long grab, such as Spider-Man's web or Daredevil's cable): out to the opponent, who the grab puts `distance` meters away, and held on the line's end on them until it lets go.
+- a **ranged pickup** (`WirePull`, `WirePullFly`): out to the object wherever it is, and back with it. No `distance`: a reader drops the one in older files, and a writer leaves it out.
 
 Keys: `distance` (1-35, needed for a hit or a line; 0.25-3 for a jump), `limbs` (optional): any of `right_arm left_arm right_leg left_leg`, by default every limb the move uses; one it doesn't use is refused, and `hold` (optional, jumps only): `true` to hold the stretch instead of easing it in and out.
 Not allowed on `SuperAttackFar` with `base_moves.throw_reach`. See [`LIMITATIONS.md`](LIMITATIONS.md).

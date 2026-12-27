@@ -755,7 +755,7 @@ function LineColors({ cat }: { cat: Catalog | null }) {
   const lined = Object.entries(c.moveEffects).some(([id, how]) => how === 'theirs' && fits?.[id]?.line)
   const stretched = cat !== null && Object.keys(c.moveReach).some((id) => {
     const kind = MOVE_IDS.has(id) ? stretchOf(cat, MOVE_IDS.get(id)!)?.kind : undefined
-    return kind === 'line' || kind === 'wire'
+    return kind === 'line' || kind === 'wire' || kind === 'pull'
   })
   if (!lined && !stretched && c.moveLines.color === null && c.moveLines.alt_color === null) return null
   const edited = () => store.touch('character')
@@ -788,16 +788,18 @@ function stretchOf(cat: Catalog, move: Move): reach.Summary | null {
   return found ? reach.forMove(move.id, found) : null
 }
 
-const defaultDistance = (move: Move, kind: reach.Kind) => (kind === 'jump' ? 0.75 : kind === 'line' ? (reach.PULLS.includes(move.id) ? 10 : 5) : move.id === 'SuperAttackFar' ? 12 : 1.5)
+const defaultDistance = (move: Move, kind: reach.Kind) => (kind === 'jump' ? 0.75 : kind === 'line' ? 5 : move.id === 'SuperAttackFar' ? 12 : 1.5)
 const limbNames = (limbs: reach.Limb[]) => limbs.map((l) => reach.LIMB_LABELS[l]).join(' and ')
 
+const fixedEnd = (kind: reach.Kind) => kind === 'wire' || kind === 'pull'
+
 function freshReach(move: Move, plan: reach.Summary) {
-  return plan.kind === 'wire' ? {} : { distance: defaultDistance(move, plan.kind) }
+  return fixedEnd(plan.kind) ? {} : { distance: defaultDistance(move, plan.kind) }
 }
 
 // A stretch set for another animation than the move has now.
 function stale(plan: reach.Summary, want: { distance?: number; limbs?: reach.Limb[]; hold?: boolean }) {
-  return (plan.kind === 'wire') !== (want.distance === undefined) || (want.limbs ?? []).some((l) => !plan.limbs.includes(l))
+  return fixedEnd(plan.kind) !== (want.distance === undefined) || (want.limbs ?? []).some((l) => !plan.limbs.includes(l))
 }
 
 function Stretching({ cat }: { cat: Catalog }) {
@@ -812,7 +814,6 @@ function Stretching({ cat }: { cat: Catalog }) {
           <li>A hit reaches further ahead than the move does, at about a meter a frame so it can't pass through the opponent</li>
           <li>A wire move goes out to where the wire would reach</li>
           <li>A grab steps the character to its distance from the opponent</li>
-          <li>A pickup keeps time with the wire, and its distance is also how far away a prop can be</li>
           <li>A jump lengthens the legs along the shin without changing how high or far it goes</li>
         </ul>
       </details>
@@ -838,7 +839,7 @@ function StretchRow({ move, plan }: { move: Move; plan: reach.Summary | null }) 
   const c = store.character
   const want = c.moveReach[move.id]
   const edited = () => store.touch('character')
-  const far = (kind: reach.Kind) => (kind === 'line' ? (reach.PULLS.includes(move.id) ? 'out to the object' : 'out to the opponent') : kind === 'jump' ? 'longer' : 'further')
+  const far = (kind: reach.Kind) => (kind === 'line' ? 'out to the opponent' : kind === 'jump' ? 'longer' : 'further')
   const range = plan?.kind === 'jump' ? reach.JUMP_DISTANCE : reach.DISTANCE
   const lock = move.id === 'SuperAttackFar' && c.baseMoves.throw_reach !== undefined ? 'The baton throw reach changes this move: untick it above to stretch the move'
     : reach.RETURNS.includes(move.id) && longThrows(c) ? `${sentence(throwReachName(c))} needs the club's long hit segment: untick it above to stretch the move`
@@ -866,6 +867,7 @@ function StretchRow({ move, plan }: { move: Move; plan: reach.Summary | null }) 
         {!plan ? <span className="muted">The move's animation can't stretch now: untick it.</span>
           : want && stale(plan, want) ? <span className="muted">Set for the move's other animation. <button onClick={() => { c.moveReach[move.id] = freshReach(move, plan); edited() }}>Reset</button></span>
           : plan.kind === 'wire' ? "Out to the wire's end"
+          : plan.kind === 'pull' ? 'Out to the object and back with it'
           : <span><NumberInput disabled={!want} min={range[0]} max={range[1]} step={plan.kind === 'jump' ? 0.05 : 0.5} value={want?.distance ?? defaultDistance(move, plan.kind)} onChange={(v) => {
             want.distance = Math.round(v * 100) / 100
             edited()
@@ -1259,12 +1261,36 @@ function setRangeGrab(cat: Catalog, on: boolean) {
     return
   }
   delete c.baseMoves.range_grab
+  delete c.gameplay.pickup_range
   for (const id of RANGE_GRAB) {
     delete c.moves[id]
     delete c.moveEffects[id]
     delete c.moveReach[id]
     delete c.moveAnims[id]
   }
+}
+
+const PICKUP = GAMEPLAY.pickup_range
+
+function PickupRange() {
+  const c = store.character
+  const gp = c.gameplay
+  const own = gp.pickup_range !== undefined
+  const base = Number(store.baseDetails()?.gameplay.pickup_range ?? 10)
+  const edited = () => store.touch('character')
+  return (
+    <div className="row">
+      <label className="check"><input type="checkbox" checked={own} onChange={(e) => {
+        if (e.target.checked) gp.pickup_range = base
+        else delete gp.pickup_range
+        edited()
+      }} /> Own range</label>
+      <span><NumberInput disabled={!own} min={PICKUP[0]} max={PICKUP[1]} step={0.5} value={gp.pickup_range ?? base} onChange={(v) => {
+        gp.pickup_range = Math.round(v * 10) / 10
+        edited()
+      }} /> m</span>
+    </div>
+  )
 }
 
 // Grabbing props from a distance, as Spider-Man does: given to Daredevil, or turned off on a base that has it.
@@ -1276,7 +1302,9 @@ function RangeGrab({ cat }: { cat: Catalog }) {
         if (v) delete c.gameplay.range_grab
         else c.gameplay.range_grab = false
         store.touch('character')
-      }} note={`${label(c.base)} pulls props in from a distance. Turned off, ${label(c.base)} picks props up only up close, as other characters do, on the ground and in flight. The CPU playing the character loses it too.`} />
+      }} note={`${label(c.base)} pulls props in from a distance. Turned off, ${label(c.base)} picks props up only up close, as other characters do, on the ground and in flight. The CPU playing the character loses it too.`}>
+        <PickupRange />
+      </ToggleCard>
     )
   }
   const on = Boolean(c.baseMoves.range_grab)
@@ -1286,8 +1314,9 @@ function RangeGrab({ cat }: { cat: Catalog }) {
       store.touch('character')
     }} note={<>
       Lets {label(c.base)} pick up props from a distance. The animation is copied into this character like a swapped move.<br />
-      Lift strength on the Stats page affects which objects can be picked up. Reach defaults to 10m, but can also be adjusted by setting a stretch for the move.
+      Lift strength on the Stats page affects which objects can be picked up.
     </>}>
+      <PickupRange />
       <table className="gameplay grid fixed">
         <thead><tr><th className="c-move">Action</th><th>Taken from</th><th className="c-fx">Effects</th></tr></thead>
         <tbody>{RANGE_GRAB.map((id) => <AddedRow key={id} cat={cat} move={MOVE_IDS.get(id)!} required />)}</tbody>

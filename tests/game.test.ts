@@ -28,7 +28,7 @@ import * as shaders from '../src/core/build/shaders'
 import * as shield from '../src/core/build/shield'
 import * as shotmod from '../src/core/build/shot'
 import { batchTints, buildBatch, checkBatch, ordinal } from '../src/core/build/batch'
-import { Builder, report, tuningFields } from '../src/core/build/patch'
+import { Builder, pullStay, report, tuningFields } from '../src/core/build/patch'
 import * as templates from '../src/core/build/templates'
 import * as trails from '../src/core/build/trails'
 import * as tuning from '../src/core/build/tuning'
@@ -516,7 +516,7 @@ describe.skipIf(!ISO)('game', () => {
     const sum = [0, 0, 0]
     for (let i = 0; i < im.data.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += im.data[i + c]
     const mean = sum.map((v) => v / (im.width * im.height))
-    // the teal skyline, not the grey layer beside it in the same bank
+    // the teal skyline, not the gray layer beside it in the same bank
     for (const [got, want] of mean.map((v, c) => [v, [34, 116, 136][c]])) expect(Math.abs(got - want)).toBeLessThan(3)
   })
 
@@ -2369,7 +2369,7 @@ describe.skipIf(!ISO)('stretching limbs', () => {
 
   it('builds a stretched punch, far attack, grab and swing', () => {
     const c = spiderman()
-    c.moveReach = { SuperAttackFar: { distance: 12 }, SuperThrow: { distance: 6 }, WireSwing: {}, Attack1: { distance: 1.5 }, WirePull: { distance: 4 } }
+    c.moveReach = { SuperAttackFar: { distance: 12 }, SuperThrow: { distance: 6 }, WireSwing: {}, Attack1: { distance: 1.5 }, WirePull: {} }
     const r = new Builder(src(), c).build()
     const m = model()
     const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions()
@@ -2385,8 +2385,6 @@ describe.skipIf(!ISO)('stretching limbs', () => {
       const [, built] = ngmtool.read(r.adds.get(`Bundles/synth${costume}.ngm`)!)
       expect(built[0].attachments.filter(([, k]) => k === 43 || k === 44).map(([n, k]) => [n, k])).toEqual([[26, 43], [26, 44]])
     }
-    const pull = main.get(set.get('wirepull')!.anim.toLowerCase())!
-    expect(at(m, pull, pull.events.find(([, t]) => t === 0x05)![0])[1]).toBeCloseTo(4, 1)
     const punch = main.get(set.get('attack1')!.anim.toLowerCase())!
     const hit = (type: number) => punch.events.find(([, t]) => t === type)![0]
     const peak = (hit(0x39) + hit(0x3a)) / 2
@@ -2413,32 +2411,97 @@ describe.skipIf(!ISO)('stretching limbs', () => {
     }
     expect(set.get('superthrowvictim')).toEqual(own.get('superthrowvictim'))
     for (const st of ['superthrow', 'superthrowfemale', 'superthrowbrute']) expect(set.get(st)!.opts.join(' ')).toBe(own.get(st)!.opts.join(' ').replace('dist -1.00', 'dist 6.00'))
-    expect(set.get('wirepull')!.opts).toEqual(own.get('wirepull')!.opts)
+    expect(set.get('wirepull')).toEqual(own.get('wirepull'))
     const t = new R.Templates(r.sets.get('Misc/Global.not')!)
     for (const n of ['plr_Synth', 'plr_altSynth']) expect(R.u32(t.prop(n, R.P_ABILITIES))! & reach.RETURN_ABILITY).toBe(reach.RETURN_ABILITY)
     expect(tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, tuning.AIM_RANGE)).toEqual(new Array(tuning.SLOTS).fill(12))
     expect(() => D.mirrorSkip(r.dol!)).toThrow(LabError)
     expect(r.notes).toContain('reach: Super attack far (R + attack at range) stretches the right arm 12 m ahead, coming back from where it hits')
     expect(r.notes).toContain("reach: Wire swing stretches the right arm out to the wire's end")
-    expect(r.notes).toContain('reach: Wire pull stretches the right arm 4 m out to the object')
-    expect(tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, tuning.PICKUP_RANGE)).toEqual(new Array(tuning.SLOTS).fill(4))
+    expect(r.notes).toContain('reach: Wire pull stretches the right arm out to the object and back with it')
+    expect(r.pull).toEqual({ internal: 'Synth', bone: 26, hand: 1, ground: true, fly: false, stay: null })
   })
 
-  it('gives Daredevil a range grab that stretches', () => {
+  it('sends the hand to the object without animations or a tuning file of its own', () => {
+    const c = tinted('magneto')
+    c.aura = { ...c.aura, mode: 'base' }
+    c.moveReach = { WirePull: {}, WirePullFly: {} }
+    const r = new Builder(src(), c).build()
+    expect([...r.adds.keys()].filter((k) => /\.(ngb|nms|nvb)$/i.test(k))).toEqual([])
+    const base = new R.BaseCharacter(src(), 'magneto')
+    const bone = new Skeleton(ngmtool.read(base.bundleFiles()[0])[1][0], base.body).node('R.forearm_twist')
+    expect(r.pull).toEqual({ internal: 'Synth', bone, hand: 1, ground: true, fly: true, stay: null })
+    c.moveReach = { WirePull: { distance: 5 } }
+    expect(() => new Builder(src(), c).build()).toThrow(/takes no distance/)
+    c.moveReach = { WirePull: { limbs: ['left_arm'] } }
+    expect(() => new Builder(src(), c).build()).toThrow(/doesn't use the left arm/)
+    c.moveReach = {}
+    expect(new Builder(src(), c).build().pull).toBeNull()
+  })
+
+  it("poses the pull before the gun and the props", () => {
+    const pulls: D.PullCharacter[] = [
+      { internal: 'Synth', bone: 26, hand: 1, ground: true, fly: false, stay: { bone: 39, ground: true, fly: false } },
+      { internal: 'Other', bone: 46, hand: 2, ground: true, fly: true, stay: null }]
+    const target = (dol: Uint8Array, va: number) => (va + (((u32be(dol, D.fileOffset(dol, va)) & 0x3fffffc) << 6) >> 6)) >>> 0
+    // the address a lis and addi make
+    const loaded = (dol: Uint8Array, va: number) => {
+      const at = D.fileOffset(dol, va)
+      return (((u32be(dol, at) & 0xffff) << 16) + (((u32be(dol, at + 4) & 0xffff) << 16) >> 16)) >>> 0
+    }
+    const guns: Parameters<typeof D.gun>[1] = [{ internal: 'Other', bone: 81, hand: 27, anchor: 58, nodes: 82, automatic: false, energy: 0, bind: [0, 0, 1], k: new Array(12).fill(0), swap: null,
+      upper: 23, fore: 25, arm: [[0, 0, 0], [0, 0, 0], [0, 0, 0]], draw: D.GUN_DRAW, moves: [[], [], []] }]
+    const dol = src().dol, pose = target(dol, 0x801a4a08), lo = D.arenaLo(dol)
+    const out = D.pull(dol, pulls)
+    const data = D.fileOffset(out, lo + D.PULL_DATA)
+    expect(target(out, 0x801a4a08)).toBe(lo + D.PULL_POSE)
+    expect(u32be(out, data + D.PULL_NEXT)).toBe(pose)
+    expect(u32be(out, data + D.PULL_COUNT)).toBe(2)
+    const e = data + D.PULL_ENTRIES
+    expect(latin1(out, e, e + 0x40)).toBe('plr_synth' + '\0'.repeat(23) + 'plr_altSynth' + '\0'.repeat(20))
+    expect([...out.subarray(e + 0x40, e + 0x44)]).toEqual([26, 1, 1 | 4, 39])
+    expect([...out.subarray(e + D.PULL_ENTRY_SIZE + 0x40, e + D.PULL_ENTRY_SIZE + 0x44)]).toEqual([46, 2, 3, 0xff])
+    const gunLo = D.arenaLo(out), gunned = D.gun(out, guns)
+    expect(target(gunned, 0x801a4a08)).toBe(gunLo + D.GUN_POSE)
+    expect(loaded(gunned, gunLo + D.GUN_POSE + D.GUN_POSE_CALL)).toBe(lo + D.PULL_POSE)
+    expect(loaded(D.gun(dol, guns), lo + D.GUN_POSE + D.GUN_POSE_CALL)).toBe(pose)
+    for (const [before, first] of [[out, lo + D.PULL_POSE], [gunned, gunLo + D.GUN_POSE]] as const) {
+      const propped = D.props(before, [{ internal: 'Synth', nodes: 66, props: [], lines: [], grips: [] }])
+      expect(u32be(propped, D.fileOffset(propped, D.arenaLo(before) + D.PROPS_DATA + D.PROPS_NEXT))).toBe(first)
+    }
+  })
+
+  it("leaves a club that isn't in the hand out of the pickup", () => {
+    const c = tinted('daredevil')
+    const stay = (limb: reach.Limb, moves: imperfect.BaseMoves, ids = ['WirePull']) => {
+      c.baseMoves = { range_grab: true, throw_cable: false, ...moves }
+      return pullStay(c, limb, ids)
+    }
+    const holster = imperfect.defaultHolster(), left: imperfect.BaseMoves = { grip: { hand: 'left', position: [0, 0, 0], rotation: [0, 0, 0] } }
+    const back = { bone: basemoves.CLUB, ground: true, fly: false }
+    expect(stay('right_arm', {})).toBeNull()
+    expect(stay('right_arm', { holster })).toEqual(back)
+    expect(stay('left_arm', { holster })).toBeNull()
+    expect(stay('right_arm', { holster: { ...holster, drawn: { WirePull: true } } })).toBeNull()
+    expect(stay('right_arm', { holster: { ...holster, drawn: { WirePull: true } } }, ['WirePull', 'WirePullFly'])).toEqual({ bone: basemoves.CLUB, ground: false, fly: true })
+    expect(stay('right_arm', left)).toEqual(back)
+    expect(stay('left_arm', left)).toBeNull()
+    expect(stay('left_arm', { ...left, holster })).toEqual({ bone: basemoves.LEFT_CLUB, ground: true, fly: false })
+  })
+
+  it('gives Daredevil a range grab that stretches, from further away', () => {
     const c = tinted('daredevil')
     c.aura = { ...c.aura, mode: 'base' }
     c.baseMoves = { range_grab: true }
     c.moves = { WirePull: 'spiderman' }
-    c.moveReach = { WirePull: { distance: 12 } }
+    c.moveReach = { WirePull: {} }
+    c.gameplay = { pickup_range: 12 }
     expect(imperfect.problems(c).filter(([l]) => l === 'error')).toEqual([])
     const r = new Builder(src(), c).build()
     const t = new R.Templates(r.sets.get('Misc/Global.not')!)
     for (const n of ['plr_Synth', 'plr_altSynth']) expect(R.u32(t.prop(n, R.P_ABILITIES))! & 0x2000).toBe(0x2000)
     expect(R.u32(t.prop('plr_Daredevil', R.P_ABILITIES))! & 0x2000).toBe(0)
-    const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions()
-    const main = records(r.adds.get('Bundles/synth.ngb')!)
-    const pull = main.get(set.get('wirepull')!.anim.toLowerCase())!
-    expect(at(model(), pull, pull.events.find(([, t]) => t === 0x05)![0])[1]).toBeCloseTo(12, 1)
+    expect(r.pull).toMatchObject({ internal: 'Synth', hand: 1, ground: true, fly: false })
     expect(tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, tuning.PICKUP_RANGE)).toEqual(new Array(tuning.SLOTS).fill(12))
     expect(r.notes).toContain('pickup: props can be grabbed from 12 m away')
   })
@@ -2467,8 +2530,11 @@ describe.skipIf(!ISO)('stretching limbs', () => {
     const r = build()
     for (const n of ['plr_Synth', 'plr_altSynth']) expect(abilities(r, n)).toBe((spidey & ~0x2000) >>> 0)
     expect(abilities(r, 'plr_SpiderMan')).toBe(spidey)
-    c.moveReach = { WirePull: { distance: 4 } }
+    c.moveReach = { WirePull: {} }
+    c.gameplay.pickup_range = 20
+    expect(imperfect.problems(c).some(([l, m]) => l === 'warning' && m.includes('grab range'))).toBe(true)
     expect(build().adds.has('Misc/PLAYER_Synth.nvb')).toBe(false)
+    expect(build().pull).toBeNull()
   })
 
   it('turns off a flyer\'s flight and keeps it by default', () => {

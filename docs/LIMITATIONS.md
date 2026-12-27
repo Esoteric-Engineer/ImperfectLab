@@ -142,7 +142,7 @@ The `projectile` swap (manifest [`projectile`](FORMAT.md#projectile)):
 
 Every character with changed stats, a tint, a changed blade sheen or changed cutscenes gets its own tuning file. Each one listed in `Misc/nvblist.txt` takes 12,354 bytes when the game boots, and the list itself has room for about 53 more bytes (a line costs its two names plus 2, so `PLAYER <internal name>` costs the name's length plus 8).
 
-So a patch of several characters fits only a few that need tuning: two with 10-letter internal names, five with 2-letter ones. The check on the **Multi-Character Patch** page adds the lines up before building. Characters with the base's or a swapped aura, the base's blade sheen, the base's gameplay and cutscenes, no long baton throw, no stretched super attack far or pickup and no recolored stretched lines need no line, so nine of those fit.
+So a patch of several characters fits only a few that need tuning: two with 10-letter internal names, five with 2-letter ones. The check on the **Multi-Character Patch** page adds the lines up before building. Characters with the base's or a swapped aura, the base's blade sheen, the base's gameplay and cutscenes, no long baton throw, no stretched super attack far, no changed pickup range and no recolored stretched lines need no line, so nine of those fit.
 
 ## Baton throw
 
@@ -367,6 +367,8 @@ A Daredevil-based character's `range_grab` (`base_moves`, [`FORMAT.md`](FORMAT.m
 - **Light props only** unless `stats.gameplay.lift` is raised: Daredevil has no medium or heavy lift.
 - **The animation is added like a swapped move:** the same memory cost, and a Venom `WirePull` is approximate on Daredevil's skeleton. `WirePullFly` only plays in flight, so it isn't offered.
 
+**A `pickup_range` beyond the throw's reach does nothing.** The prop flies in on an arc at the base's throw speed, so on a Daredevil base one further than about 33 m (light), 24 m (medium) or 16 m (heavy) stays where it is.
+
 Turning a base's ranged pickup off (`stats.gameplay.range_grab: false`, Spider-Man, Venom, Magneto and Bio-Hazard) clears ability bit 0x2000.
 
 ## Stretching limbs
@@ -379,7 +381,8 @@ Moves that stretch a limb out and back (`move_reach`, [`FORMAT.md`](FORMAT.md)):
 - **The arm doesn't come back from where it hits.**
 - **A stretched grab moves the thrower to `distance` from the opponent**, so a grab started nearer or farther shifts the thrower back or forward.
 - **A long grab doesn't pull the opponent in.** Their side of the throw plays where they stood, and the hand follows the line's end on them, posed on a stand-in of their body class. It trails briefly when they're launched. Daredevil's opponent animation ends before his cable lets go, so the hand waits where they were.
-- **A pickup doesn't know where the object is**: it takes it to be `distance` ahead. A nearer object is overshot, so recolor or hide the line (`move_lines`). Props are found within `distance` (the tuning's pickup range, 10 m by default), so a stretched pickup needs the character's own tuning file: a line in the tuning list (above). The same field also replaces `fn_80158038`'s reach (field 210) for a character with the ability.
+- **A pickup's stretch shows only in the game**, not in the move preview.
+- **Storage.** `pull.s` and its table move the start of the arena about 1.9 KB later (68 bytes more per extra character).
 - **A swing's wire ends 3 m ahead and 10 m up** from where the character stood, wherever the wire actually lands.
 - **A stretched jump only changes how the legs look**: how high and far it goes, its timing and the character's collision are the base's. The feet can pass through a ledge or thin floor at the peak, and the landing and falling animations are not stretched.
 - **Memory and space** are as for swapped moves: the character has its own copy of the base's animations.
