@@ -23,7 +23,7 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraOff, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, isOff, longThrows, type Material, noWallRunUp, POWER_AURA, problems, type Placement, type Pose, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraOff, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, isOff, longThrows, type Material, noWallRunUp, POWER_AURA, problems, rangeGrabs, type Placement, type Pose, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
 import * as auraparts from './auraparts'
 import * as blood from './blood'
 import * as cel from './cel'
@@ -79,6 +79,7 @@ export class Result {
   adds = new Map<string, Uint8Array>()
   notes: string[] = []
   gun: D.GunCharacter | null = null
+  pull: D.PullCharacter | null = null
   props: D.PropsCharacter | null = null
   grenade: D.GrenadeCharacter | null = null
   shot: D.ShotCharacter | null = null
@@ -86,6 +87,7 @@ export class Result {
   shield: D.ShieldCharacter | null = null
   blood: D.BloodCharacter | null = null
   guns: D.GunCharacter[] = []
+  pulls: D.PullCharacter[] = []
   propsChars: D.PropsCharacter[] = []
   grenades: D.GrenadeCharacter[] = []
   shots: D.ShotCharacter[] = []
@@ -199,6 +201,7 @@ export class Builder {
     if (c.zButton) this.r.dol = D.zActions(this.r.dol, zCharacters([c]))
     const health = healthCharacters([c])
     if (health.length) this.r.dol = D.health(this.r.dol, health)
+    if (this.r.pull) this.r.dol = D.pull(this.r.dol, [this.r.pull])
     if (this.r.gun) this.r.dol = D.gun(this.r.dol, [this.r.gun])
     if (this.r.props) this.r.dol = D.props(this.r.dol, [this.r.props])
     if (this.r.grenade) this.r.dol = D.grenade(this.r.dol, [this.r.grenade])
@@ -232,7 +235,15 @@ export class Builder {
     const sh = this.c.baseMoves.shield_throw
     if (sh) this.r.shield = shield.character(this.c.internalName, sh.return, this.shieldSparkle!, shieldBone(this.c), this.shieldBind!, this.c.size)
     if (this.c.props.length) this.r.props = this.propsEntry()
+    if (pulls(this.c)) this.r.pull = this.pullEntry()
     return this.r
+  }
+
+  pullEntry(): D.PullCharacter {
+    const c = this.c, { limb, ids } = moves.pullArm(this.src, this.base, c.moveReach, c.moves)!
+    const bone = reach.bonesOf(new Skeleton(ngmtool.read(this.base.bundleFiles()[0])[1][0], this.base.body))[limb]
+    this.note(`reach: ${ids.map((id) => moves.MOVE_IDS.get(id)!.label).join(' and ')} stretch${ids.length > 1 ? '' : 'es'} the ${reach.LIMB_LABELS[limb]} out to the object and back with it`)
+    return { internal: c.internalName, bone, hand: limb === 'left_arm' ? 2 : 1, ground: ids.includes('WirePull'), fly: ids.includes('WirePullFly'), stay: pullStay(c, limb, ids) }
   }
 
   // The props' entry in props.s's table; needs propCenters from the fitted model.
@@ -1080,7 +1091,7 @@ export class Builder {
 
 // Whether the character gets its own motion set and animation bundles (Builder.motions).
 export function ownMotions(c: Character): boolean {
-  return Boolean(effectsets.setOf(auraSet(c))?.events.length) || gunOf(c) !== null || c.baseMoves.throw_reach !== undefined || c.baseMoves.holster !== undefined || c.baseMoves.grip !== undefined || throwsDamage(c) || Object.keys(c.moves).length > 0 || Object.keys(c.moveAnims).length > 0 || Object.keys(c.moveReach).length > 0 || c.moveIdle.length > 0 || c.size !== 1 || boneShots(c) || c.projectile.remove || c.baseMoves.no_throw !== undefined || airThrows(c) || shieldThrows(c) || c.grenade !== null || c.shot !== null
+  return Boolean(effectsets.setOf(auraSet(c))?.events.length) || gunOf(c) !== null || c.baseMoves.throw_reach !== undefined || c.baseMoves.holster !== undefined || c.baseMoves.grip !== undefined || throwsDamage(c) || Object.keys(c.moves).length > 0 || Object.keys(c.moveAnims).length > 0 || Object.keys(c.moveReach).some((id) => !reach.PULLS.includes(id)) || c.moveIdle.length > 0 || c.size !== 1 || boneShots(c) || c.projectile.remove || c.baseMoves.no_throw !== undefined || airThrows(c) || shieldThrows(c) || c.grenade !== null || c.shot !== null
 }
 
 export const boneShots = (c: Character): boolean => c.projectile.on && c.projectile.from === 'bone'
@@ -1175,6 +1186,17 @@ export function gunPlanOf(c: Character, baseModel: ngmtool.Model, body: string, 
   return { place, holster: { position, rotation, center, prop }, swap, geometry, sound: g.sound ?? null, bullets: g.bullets, automatic: g.automatic, burst }
 }
 
+export const pulls = (c: Character): boolean => rangeGrabs(c) && reach.PULLS.some((id) => c.moveReach[id])
+
+// The club, when the pickup's arm isn't holding it.
+export function pullStay(c: Character, limb: reach.Limb, ids: string[]): D.PullStay | null {
+  const { holster: h, grip } = c.baseMoves
+  const left = grip?.hand === 'left', arm = limb === 'left_arm'
+  const stays = (id: string) => ids.includes(id) && ((left && !arm) || (Boolean(h) && left === arm && (gunOf(c) !== null || !h!.drawn?.[id])))
+  const ground = stays('WirePull'), fly = stays('WirePullFly')
+  return ground || fly ? { bone: arm ? basemoves.LEFT_CLUB : basemoves.CLUB, ground, fly } : null
+}
+
 // A stretched hit that comes back from where it lands needs RETURN_ABILITY and main.dol's mirrored skip.
 export const stretchReturns = (c: Character) => reach.RETURNS.some((id) => c.moveReach[id])
 export const mirrors = (c: Character) => longThrows(c) || stretchReturns(c)
@@ -1225,12 +1247,10 @@ export function wallDives(chars: Character[]): D.WallDiveCharacter[] {
 
 // The gameplay fields that go in the character's own tuning file.
 export function tuningFields(c: Character): Record<string, unknown> {
-  const out: Record<string, unknown> = Object.fromEntries(Object.entries(c.gameplay).filter(([k]) => (k in tuning.FIELDS && (glides(c) || !(k in tuning.GLIDE_FIELDS))) || k === 'damage_taken' || k === 'energy_charge' || k === damage.THROW_KEY))
+  const out: Record<string, unknown> = Object.fromEntries(Object.entries(c.gameplay).filter(([k]) => (k in tuning.FIELDS && (glides(c) || !(k in tuning.GLIDE_FIELDS)) && (k !== 'pickup_range' || rangeGrabs(c))) || k === 'damage_taken' || k === 'energy_charge' || k === damage.THROW_KEY))
   if (c.baseMoves.throw_reach !== undefined) out.throw_reach = c.baseMoves.throw_reach
   const far = c.moveReach.SuperAttackFar?.distance
   if (far !== undefined) out.throw_reach = far
-  const pickup = reach.PULLS.map((id) => c.moveReach[id]?.distance).find((d) => d !== undefined)
-  if (pickup !== undefined && c.gameplay.range_grab !== false) out.pickup_range = pickup
   return out
 }
 

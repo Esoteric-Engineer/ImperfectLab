@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { animChoice, clipList, parseChoice, stateClips, type Timing, type Travel, TURNS } from '../../core/build/moveanim'
 import type { Changes } from '../../core/build/moveexport'
-import { addOptions, animatable, animations, CATEGORIES, GLIDE, hasHits, shotAt, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, RECOVER, UNPLAYED, WALL_JUMPS } from '../../core/build/moves'
+import { addOptions, animatable, animations, CATEGORIES, GLIDE, hasHits, shotAt, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, RANGE_GRAB_FLY, RECOVER, UNPLAYED, WALL_JUMPS } from '../../core/build/moves'
 import * as basemoves from '../../core/build/basemoves'
 import * as projectileswap from '../../core/build/projectileswap'
 import { holdable, propBones } from '../../core/build/props'
@@ -10,7 +10,7 @@ import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
 import { formatG, megabytes } from '../../core/format'
 import { keys, label } from '../../core/game/roster'
-import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, projectSize, propTakenBones, removeUnusedAnimations, defaultHolster, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, MAX_TOTAL, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, SIZE_WARNING, STUN_BASES, THROW_REACH, throwReachName, unusedAnimations, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
+import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, projectSize, propTakenBones, removeUnusedAnimations, defaultHolster, fliesOrGlides, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, MAX_TOTAL, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, SIZE_WARNING, STUN_BASES, THROW_REACH, throwReachName, unusedAnimations, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
 import type { BoneLine, MeshData } from '../../core/preview'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { MovePreviewDialog } from '../components/MovePreviewDialog'
@@ -55,7 +55,7 @@ export function MovesPage() {
   }
   const mine = cat?.[c.base]
   const cross = mine ? Object.entries(c.moves).filter(([, from]) => cat![from] && cat![from].body !== mine.body).map(([id]) => id) : []
-  const added = new Set(cat && mine ? [...wallRows(cat).map((r) => r.id), ...(c.baseMoves.range_grab ? RANGE_GRAB : []), ...(c.gameplay.low_energy_stun ? LOW_ENERGY_STUN : []), ...recoverAdded(cat), ...(c.gameplay.glide ? glideAdded(cat) : []), ...(givesShot(c) ? rangedAdded(cat).map((m) => m.id) : [])] : [])
+  const added = new Set(cat && mine ? [...wallRows(cat).map((r) => r.id), ...(c.baseMoves.range_grab ? [...RANGE_GRAB, ...RANGE_GRAB_FLY] : []), ...(c.gameplay.low_energy_stun ? LOW_ENERGY_STUN : []), ...recoverAdded(cat), ...(c.gameplay.glide ? glideAdded(cat) : []), ...(givesShot(c) ? rangedAdded(cat).map((m) => m.id) : [])] : [])
   const swapped = Object.keys(c.moves).filter((id) => !added.has(id)).length + c.moveIdle.length + Object.keys(c.moveAnims).filter((id) => !added.has(id)).length
   const held = c.baseMoves.holster !== undefined
   const ownMoves = (BASE_MOVES[c.base] ?? []).length > 0
@@ -108,8 +108,8 @@ export function MovesPage() {
       {mine && NO_SHOTS.includes(c.base) && <ProjectileMoves cat={cat!} />}
       {mine && <GrabRange cat={cat!} />}
       {mine && <LowEnergyStun cat={cat!} />}
-      {mine && PICKUP_BASES.includes(c.base) && <RangeGrab cat={cat!} />}
-      {ownMoves && <BaseMoves cat={cat} />}
+      {mine && <RangeGrab cat={cat!} />}
+      {ownMoves && <BaseMoves />}
       {mine && <Props cat={cat!} />}
       {mine && <Stretching cat={cat!} />}
       <LineColors cat={cat} />
@@ -642,8 +642,10 @@ function AddedRow({ cat, move, required }: { cat: Catalog; move: Move; required:
       else {
         delete c.moves[move.id]
         delete c.moveEffects[move.id]
+        delete c.moveReach[move.id]
       }
     }
+    if (!picked && c.moves[move.id] && RANGE_GRAB_FLY.includes(move.id)) c.moveEffects[move.id] ??= 'none'
     store.touch('character')
   }
   const option = (o: (typeof opts)[number]) => (
@@ -755,7 +757,7 @@ function LineColors({ cat }: { cat: Catalog | null }) {
   const lined = Object.entries(c.moveEffects).some(([id, how]) => how === 'theirs' && fits?.[id]?.line)
   const stretched = cat !== null && Object.keys(c.moveReach).some((id) => {
     const kind = MOVE_IDS.has(id) ? stretchOf(cat, MOVE_IDS.get(id)!)?.kind : undefined
-    return kind === 'line' || kind === 'wire'
+    return kind === 'line' || kind === 'wire' || kind === 'pull'
   })
   if (!lined && !stretched && c.moveLines.color === null && c.moveLines.alt_color === null) return null
   const edited = () => store.touch('character')
@@ -788,16 +790,18 @@ function stretchOf(cat: Catalog, move: Move): reach.Summary | null {
   return found ? reach.forMove(move.id, found) : null
 }
 
-const defaultDistance = (move: Move, kind: reach.Kind) => (kind === 'jump' ? 0.75 : kind === 'line' ? (reach.PULLS.includes(move.id) ? 10 : 5) : move.id === 'SuperAttackFar' ? 12 : 1.5)
+const defaultDistance = (move: Move, kind: reach.Kind) => (kind === 'jump' ? 0.75 : kind === 'line' ? 5 : move.id === 'SuperAttackFar' ? 12 : 1.5)
 const limbNames = (limbs: reach.Limb[]) => limbs.map((l) => reach.LIMB_LABELS[l]).join(' and ')
 
+const fixedEnd = (kind: reach.Kind) => kind === 'wire' || kind === 'pull'
+
 function freshReach(move: Move, plan: reach.Summary) {
-  return plan.kind === 'wire' ? {} : { distance: defaultDistance(move, plan.kind) }
+  return fixedEnd(plan.kind) ? {} : { distance: defaultDistance(move, plan.kind) }
 }
 
 // A stretch set for another animation than the move has now.
 function stale(plan: reach.Summary, want: { distance?: number; limbs?: reach.Limb[]; hold?: boolean }) {
-  return (plan.kind === 'wire') !== (want.distance === undefined) || (want.limbs ?? []).some((l) => !plan.limbs.includes(l))
+  return fixedEnd(plan.kind) !== (want.distance === undefined) || (want.limbs ?? []).some((l) => !plan.limbs.includes(l))
 }
 
 function Stretching({ cat }: { cat: Catalog }) {
@@ -812,7 +816,6 @@ function Stretching({ cat }: { cat: Catalog }) {
           <li>A hit reaches further ahead than the move does, at about a meter a frame so it can't pass through the opponent</li>
           <li>A wire move goes out to where the wire would reach</li>
           <li>A grab steps the character to its distance from the opponent</li>
-          <li>A pickup keeps time with the wire, and its distance is also how far away a prop can be</li>
           <li>A jump lengthens the legs along the shin without changing how high or far it goes</li>
         </ul>
       </details>
@@ -838,7 +841,7 @@ function StretchRow({ move, plan }: { move: Move; plan: reach.Summary | null }) 
   const c = store.character
   const want = c.moveReach[move.id]
   const edited = () => store.touch('character')
-  const far = (kind: reach.Kind) => (kind === 'line' ? (reach.PULLS.includes(move.id) ? 'out to the object' : 'out to the opponent') : kind === 'jump' ? 'longer' : 'further')
+  const far = (kind: reach.Kind) => (kind === 'line' ? 'out to the opponent' : kind === 'jump' ? 'longer' : 'further')
   const range = plan?.kind === 'jump' ? reach.JUMP_DISTANCE : reach.DISTANCE
   const lock = move.id === 'SuperAttackFar' && c.baseMoves.throw_reach !== undefined ? 'The baton throw reach changes this move: untick it above to stretch the move'
     : reach.RETURNS.includes(move.id) && longThrows(c) ? `${sentence(throwReachName(c))} needs the club's long hit segment: untick it above to stretch the move`
@@ -866,6 +869,7 @@ function StretchRow({ move, plan }: { move: Move; plan: reach.Summary | null }) 
         {!plan ? <span className="muted">The move's animation can't stretch now: untick it.</span>
           : want && stale(plan, want) ? <span className="muted">Set for the move's other animation. <button onClick={() => { c.moveReach[move.id] = freshReach(move, plan); edited() }}>Reset</button></span>
           : plan.kind === 'wire' ? "Out to the wire's end"
+          : plan.kind === 'pull' ? 'Out to the object and back with it'
           : <span><NumberInput disabled={!want} min={range[0]} max={range[1]} step={plan.kind === 'jump' ? 0.05 : 0.5} value={want?.distance ?? defaultDistance(move, plan.kind)} onChange={(v) => {
             want.distance = Math.round(v * 100) / 100
             edited()
@@ -881,7 +885,7 @@ function StretchRow({ move, plan }: { move: Move; plan: reach.Summary | null }) 
 }
 
 // Options for one base's own moves; only Daredevil's so far.
-function BaseMoves({ cat }: { cat: Catalog | null }) {
+function BaseMoves() {
   const c = store.character
   const bv = store.baseDetails()
   const mv = c.baseMoves
@@ -889,7 +893,6 @@ function BaseMoves({ cat }: { cat: Catalog | null }) {
   const reach = mv.throw_reach !== undefined
   const cable = mv.throw_cable !== undefined
   const farSwapped = Boolean(c.moves.SuperAttackFar), longHit = longHitStretch(c)
-  const grab = BASE_MOVES[c.base].includes('range_grab')
   const held = mv.holster !== undefined
   const gripped = mv.grip !== undefined
   const off = mv.no_throw !== undefined
@@ -1030,7 +1033,6 @@ function BaseMoves({ cat }: { cat: Catalog | null }) {
       {held && <Holster />}
       {gripped && <GripPlace />}
       </OptionCard>
-      {grab && cat && <RangeGrab cat={cat} />}
     </>
   )
 }
@@ -1248,18 +1250,28 @@ function PropCard({ cat, index, prop, free, taken }: { cat: Catalog; index: numb
   )
 }
 
-const RANGE_GRAB_FROM = 'spiderman'
+const RANGE_GRAB_FROM: Record<string, string> = { male: 'spiderman', female: 'spiderman', brute: 'venom' }
+
+// Magneto's effect slot 3 is a beam or blood on other bases.
+function takeRangeGrabFly(cat: Catalog) {
+  const c = store.character
+  takeAll(cat, 'magneto', RANGE_GRAB_FLY)
+  for (const id of RANGE_GRAB_FLY) if (c.moves[id]) c.moveEffects[id] ??= 'none'
+}
 
 function setRangeGrab(cat: Catalog, on: boolean) {
   const c = store.character
   if (on) {
     c.baseMoves.range_grab = true
-    const from = cat[RANGE_GRAB_FROM] ? RANGE_GRAB_FROM : keys().find((k) => k !== c.base && animations(cat, k, MOVE_IDS.get('WirePull')!))
+    const pick = RANGE_GRAB_FROM[cat[c.base].body]
+    const from = cat[pick] ? pick : keys().find((k) => k !== c.base && animations(cat, k, MOVE_IDS.get('WirePull')!))
     if (from) takeAll(cat, from, RANGE_GRAB)
+    if (fliesOrGlides(c)) takeRangeGrabFly(cat)
     return
   }
   delete c.baseMoves.range_grab
-  for (const id of RANGE_GRAB) {
+  delete c.gameplay.pickup_range
+  for (const id of [...RANGE_GRAB, ...RANGE_GRAB_FLY]) {
     delete c.moves[id]
     delete c.moveEffects[id]
     delete c.moveReach[id]
@@ -1267,7 +1279,30 @@ function setRangeGrab(cat: Catalog, on: boolean) {
   }
 }
 
-// Grabbing props from a distance, as Spider-Man does: given to Daredevil, or turned off on a base that has it.
+const PICKUP = GAMEPLAY.pickup_range
+
+function PickupRange() {
+  const c = store.character
+  const gp = c.gameplay
+  const own = gp.pickup_range !== undefined
+  const base = Number(store.baseDetails()?.gameplay.pickup_range ?? 10)
+  const edited = () => store.touch('character')
+  return (
+    <div className="row">
+      <label className="check"><input type="checkbox" checked={own} onChange={(e) => {
+        if (e.target.checked) gp.pickup_range = base
+        else delete gp.pickup_range
+        edited()
+      }} /> Range (uses own if not set)</label>
+      <span><NumberInput disabled={!own} min={PICKUP[0]} max={PICKUP[1]} step={0.5} value={gp.pickup_range ?? base} onChange={(v) => {
+        gp.pickup_range = Math.round(v * 10) / 10
+        edited()
+      }} /> m</span>
+    </div>
+  )
+}
+
+// Given to a base, or turned off on one that has it.
 function RangeGrab({ cat }: { cat: Catalog }) {
   const c = store.character
   if (PICKUP_BASES.includes(c.base)) {
@@ -1276,21 +1311,24 @@ function RangeGrab({ cat }: { cat: Catalog }) {
         if (v) delete c.gameplay.range_grab
         else c.gameplay.range_grab = false
         store.touch('character')
-      }} note={`${label(c.base)} pulls props in from a distance. Turned off, ${label(c.base)} picks props up only up close, as other characters do, on the ground and in flight. The CPU playing the character loses it too.`} />
+      }} note={`${label(c.base)} pulls props in from a distance. Turned off, ${label(c.base)} picks props up only up close, as other characters do, on the ground and in flight. The CPU playing the character loses it too.`}>
+        <PickupRange />
+      </ToggleCard>
     )
   }
   const on = Boolean(c.baseMoves.range_grab)
+  const rows = [...RANGE_GRAB, ...RANGE_GRAB_FLY.filter((id) => c.moves[id] || fliesOrGlides(c))]
   return (
     <ToggleCard title="Range grab" checked={on} onChange={(v) => {
       setRangeGrab(cat, v)
       store.touch('character')
     }} note={<>
-      Lets {label(c.base)} pick up props from a distance. The animation is copied into this character like a swapped move.<br />
-      Lift strength on the Stats page affects which objects can be picked up. Reach defaults to 10m, but can also be adjusted by setting a stretch for the move.
+      Lets {label(c.base)} pick up props from a distance (limited by lift strength). {c.base !== 'daredevil' && <>No line is drawn to the object.</>}
     </>}>
+      <PickupRange />
       <table className="gameplay grid fixed">
         <thead><tr><th className="c-move">Action</th><th>Taken from</th><th className="c-fx">Effects</th></tr></thead>
-        <tbody>{RANGE_GRAB.map((id) => <AddedRow key={id} cat={cat} move={MOVE_IDS.get(id)!} required />)}</tbody>
+        <tbody>{rows.map((id) => <AddedRow key={id} cat={cat} move={MOVE_IDS.get(id)!} required={RANGE_GRAB.includes(id)} />)}</tbody>
       </table>
     </ToggleCard>
   )
@@ -1347,14 +1385,16 @@ function setGlide(cat: Catalog, on: boolean) {
     delete gp.glide
     delete gp.glide_sink
     delete gp.glide_speed
-    for (const id of ids) {
+    for (const id of [...ids, ...(c.baseMoves.range_grab && !fliesOrGlides(c) ? RANGE_GRAB_FLY : [])]) {
       delete c.moves[id]
       delete c.moveEffects[id]
+      delete c.moveReach[id]
       delete c.moveAnims[id]
     }
     return
   }
   gp.glide = true
+  if (c.baseMoves.range_grab && !c.moves[RANGE_GRAB_FLY[0]]) takeRangeGrabFly(cat)
   if (gp.flight === false) delete gp.flight
   if (gp.glide_sink === undefined && store.baseDetails()?.gameplay.glide_sink !== GLIDE_SINK_DEFAULT) gp.glide_sink = GLIDE_SINK_DEFAULT
   const froms = glideFroms(cat)

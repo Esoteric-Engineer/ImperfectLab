@@ -1,8 +1,8 @@
 import { dropAnimations, dropUnfitAudio } from '../../core/build/cutscenes'
-import { GLIDE, RANGE_GRAB, WALL_JUMPS } from '../../core/build/moves'
+import { GLIDE, RANGE_GRAB, RANGE_GRAB_FLY, WALL_JUMPS } from '../../core/build/moves'
 import * as R from '../../core/game/roster'
 import * as mapping from '../../core/model/mapping'
-import { type Credit, BASE_MOVES, type BaseMoves, CUTSCENE_KINDS, defaultStats, FLYERS, PICKUP_BASES, STUN_BASES, WALL } from '../../core/package/imperfect'
+import { addedState, type Credit, type BaseMoves, baseMovesOf, CUTSCENE_KINDS, defaultStats, fliesOrGlides, FLYERS, PICKUP_BASES, rangeGrabs, STUN_BASES, WALL } from '../../core/package/imperfect'
 import type { AutoMap } from '../../core/model/mapping'
 import { ColorButton, ImageView, Note } from '../components/common'
 import { engine } from '../engine'
@@ -27,9 +27,9 @@ export function CharacterPage() {
       c.base = key
       delete c.aura.off
       const grabbed = c.baseMoves.range_grab
-      for (const k of Object.keys(c.baseMoves) as (keyof BaseMoves)[]) if (!(BASE_MOVES[key] ?? []).includes(k)) delete c.baseMoves[k]
-      if (grabbed && !c.baseMoves.range_grab) {
-        for (const id of RANGE_GRAB) {
+      for (const k of Object.keys(c.baseMoves) as (keyof BaseMoves)[]) if (!baseMovesOf(key).includes(k)) delete c.baseMoves[k]
+      if (grabbed) {
+        for (const id of [...(c.baseMoves.range_grab ? [] : RANGE_GRAB), ...(c.baseMoves.range_grab && fliesOrGlides(c) ? [] : RANGE_GRAB_FLY)]) {
           delete c.moves[id]
           delete c.moveEffects[id]
           delete c.moveReach[id]
@@ -37,8 +37,10 @@ export function CharacterPage() {
         }
       }
       for (const [id, from] of Object.entries(c.moves)) if (from === key) delete c.moves[id]
+      for (const id of RANGE_GRAB_FLY) if (addedState(c, id) && !c.moves[id]) delete c.moveReach[id]
       if (!FLYERS.includes(key)) delete c.gameplay.flight
       if (!PICKUP_BASES.includes(key)) delete c.gameplay.range_grab
+      if (!rangeGrabs(c)) delete c.gameplay.pickup_range
       if (c.gameplay.low_energy_stun === STUN_BASES.includes(key)) delete c.gameplay.low_energy_stun
       const dropped = WALL.filter((w) => c.gameplay[w.key] && w.bases.includes(key))
       for (const w of dropped) delete c.gameplay[w.key]

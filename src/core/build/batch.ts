@@ -143,6 +143,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   })
 
   r.guns = results.flatMap((x) => (x.gun ? [x.gun] : []))
+  r.pulls = results.flatMap((x) => (x.pull ? [x.pull] : []))
   r.propsChars = results.flatMap((x) => (x.props ? [x.props] : []))
   r.grenades = results.flatMap((x) => (x.grenade ? [x.grenade] : []))
   r.shots = results.flatMap((x) => (x.shot ? [x.shot] : []))
@@ -174,6 +175,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   if (batch.some((c) => c.zButton)) r.dol = D.zActions(r.dol, zCharacters(batch))
   const health = healthCharacters(batch)
   if (health.length) r.dol = D.health(r.dol, health)
+  if (r.pulls.length) r.dol = D.pull(r.dol, r.pulls)
   if (r.guns.length) r.dol = D.gun(r.dol, r.guns)
   if (r.propsChars.length) r.dol = D.props(r.dol, r.propsChars)
   if (r.grenades.length) r.dol = D.grenade(r.dol, r.grenades)

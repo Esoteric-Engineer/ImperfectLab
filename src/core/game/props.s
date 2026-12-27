@@ -5,7 +5,7 @@
 #     --defsym fn_80434900=0x80434900 --defsym fn_804317BC=0x804317BC --defsym fn_8042FF2C=0x8042FF2C \
 #     --defsym strcmp=0x80172654 -o props.elf props.o
 #   powerpc-eabi-objcopy -O binary -j .text props.elf props.bin
-# `data`: {u32 clock ms of the last refresh, u32 the pose call this hook replaced (fn_8019D5E0 or gun.s's gun_pose),
+# `data`: {u32 clock ms of the last refresh, u32 the pose call this hook replaced (fn_8019D5E0, pull.s's pull_pose or gun.s's gun_pose),
 #   PLAYERS x {actor, entry or 0}, u32 count, count x entry}, written by dol.ts.
 # An entry: {char[32] entity name, char[32] alt entity name, u8 nodes a model needs, u8 props, u8 lines, pad,
 #   PROPS x {u8 bone, hand, holster anchor, pad, f32 bind position[3], f32 holster K[4][3]},

@@ -35,6 +35,7 @@ const CASES: [DolFeature, (c: imperfect.Character) => void][] = [
   ['gun_cutscenes', (c) => { c.zButton = z({ gun: { ...imperfect.defaultGun('right'), cutscenes: true } }) }],
   ['gun_flash', (c) => { c.zButton = z({ gun: { ...imperfect.defaultGun('right'), flash: { color: '#FF8000', alt_color: '#FF8000' } } }) }],
   ['props', (c) => { c.props = [imperfect.defaultHeldProp(41)] }],
+  ['range_pull', (c) => { c.base = 'magneto'; c.moveReach = { WirePullFly: {} } }],
   ['grenade', (c) => { c.grenade = imperfect.defaultGrenade(59) }],
 ]
 
@@ -49,6 +50,24 @@ describe('main.dol features', () => {
     c.materials = [{ ...imperfect.newMaterial(0, 'skin'), texture: 'skin.png', damage: { normal: ['hue:30', 'prev', 'prev'], alt: ['prev', 'prev', 'prev'] } }]
     set(c)
     expect(dolFeatures(c)).toContain(feature)
+  })
+
+  it('finds the pull of a base given the range grab', () => {
+    const c = imperfect.newCharacter()
+    c.base = 'thing'
+    c.moves = { WirePull: 'venom' }
+    c.moveReach = { WirePull: {} }
+    expect(dolFeatures(c)).not.toContain('range_pull')
+    c.baseMoves = { range_grab: true }
+    expect(dolFeatures(c)).toContain('range_pull')
+  })
+
+  it('finds no pull with the range grab off', () => {
+    const c = imperfect.newCharacter()
+    c.base = 'spiderman'
+    c.gameplay = { range_grab: false }
+    c.moveReach = { WirePull: {} }
+    expect(dolFeatures(c)).toEqual([])
   })
 
   it('finds no muzzle flash on a gun without one', () => {

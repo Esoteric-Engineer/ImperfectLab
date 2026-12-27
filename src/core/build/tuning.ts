@@ -13,14 +13,15 @@ export const SLOTS = nvbtool.SLOTS
 export const RESISTANCE = [134, 135, 136, 137, 138]
 export const GLIDE_FIELDS: Record<string, number> = { glide_sink: 40, glide_speed: 201 }
 export const HEALTH_REGEN = 43
+export const PICKUP_RANGE = 240
 export const FIELDS: Record<string, number> = {
   run_speed: 104, sprint_speed: 157, rage_per_super: 189, rage_duration: 192, super_throw_range: 28,
   attack_damage_1: 22, attack_damage_2: 23, attack_damage_3: 24, attack_damage_4: 25, attack_damage_5: 26,
   energy_regen: energy.REGEN, health_regen: HEALTH_REGEN, ...energy.FIELDS, ...GLIDE_FIELDS,
+  pickup_range: PICKUP_RANGE,
 }
 export const POWER_EFFECTS = [98, 99]
 export const AIM_RANGE = 2
-export const PICKUP_RANGE = 240
 export const LIST_BUFFER = GAMECUBE.listBuffer
 
 type Value = number | string
@@ -146,8 +147,6 @@ export class Tuning {
 
     const reach = gameplay.throw_reach as number | undefined
     if (reach !== null && reach !== undefined) this.set(nvb, AIM_RANGE, new Array(SLOTS).fill(reach))
-    const pickup = gameplay.pickup_range as number | undefined
-    if (pickup !== null && pickup !== undefined) this.set(nvb, PICKUP_RANGE, new Array(SLOTS).fill(pickup))
     for (const [fid, names] of strings ?? []) this.set(nvb, fid, names)
     return [`Misc/PLAYER_${internal}.nvb`, nvbtool.buildNvb(nvb), this.listed(internal, listBuffer)]
   }

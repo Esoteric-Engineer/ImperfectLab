@@ -91,6 +91,7 @@
 # poses the bones, then draws or holsters the gun: its progress runs from 0 (holstered) to 1 (in hand) over the entry's
 # draw time while Z holds it, and back; a flagged gun is in the hand through a cutscene. The arm reaches for the holster up
 # to halfway, where the gun moves to the hand and the swap bone, which otherwise follows the hand, moves to the holster.
+# dol.ts points the pose call at pull.s's pull_pose when there is one.
 gun_pose:
 	stwu r1, -0x50(r1)
 	mflr r0

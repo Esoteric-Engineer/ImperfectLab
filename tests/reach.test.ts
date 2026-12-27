@@ -48,12 +48,6 @@ describe('finding what a move does with its limbs', () => {
     expect(reach.plan([[2, 0x48, 5, 0], [1, 0x17, 3, 0]], 40, lines)).toBeNull()
   })
 
-  it('marks where a wire catches what it pulls', () => {
-    expect(reach.plan([[4, 0x23, 0, 0], [15.5, 0x05, 0, 0], [24.5, 0x24, 0, 0], [30, 0x05, 0, 0]], 50)).toEqual({
-      kind: 'wire', windows: [{ limb: 'right_arm', from: 4, to: 24.5, end: null, caught: 15.5 }],
-    })
-  })
-
   it('joins a limb\'s overlapping windows', () => {
     const p = reach.plan([[2, 0x39, 0, 0], [4, 0x39, 0, 0], [8, 0x3a, 0, 0]], 20)!
     expect(p.windows).toEqual([{ limb: 'right_arm', from: 2, to: 8, end: null }])
@@ -104,19 +98,6 @@ describe('stretching', () => {
     expect(out.length).toBe(40)
   })
 
-  it('reaches a pickup\'s object when the wire catches it, and comes back as fast as it is thrown', () => {
-    const rec = record(50, [[4, 0x23, 0, 0], [15.5, 0x05, 0, 0], [24.5, 0x24, 0, 0]])
-    const p = reach.forMove('WirePull', reach.plan(rec.events, rec.length)!)
-    const out = reach.stretch(rec, MODEL, BONES, p, { distance: 4, limbs: ['right_arm'], returns: false })
-    expect(dist(at(out, 4, 15.5), [0, 4, at(rec, 4, 4)[2]])).toBeLessThan(0.001)
-    expect(at(out, 4, 10)[1]).toBeLessThan(3.5)
-    expect(at(out, 4, 17)[1]).toBeGreaterThan(1)
-    for (const t of [4, 19, 24.5, 30]) expect(dist(at(out, 4, t), at(rec, 4, t))).toBeLessThan(0.001)
-    const slow = reach.stretch(rec, MODEL, BONES, p, { distance: 10, limbs: ['right_arm'], returns: false, pull: 20 })
-    expect(at(slow, 4, 24.5)[1]).toBeGreaterThan(1)
-    for (const t of [30.5, 40]) expect(dist(at(slow, 4, t), at(rec, 4, t))).toBeLessThan(0.001)
-  })
-
   it('holds a grab\'s hand on the victim until the line ends', () => {
     const victim: reach.Victim = {
       model: MODEL,
@@ -150,15 +131,13 @@ describe('stretching', () => {
     expect(ends).toEqual([[4, 43, 0, 1.77], [4, 44, 0, -1.11]])
   })
 
-  it('sends a pickup out to the object, as a grab', () => {
-    const p = reach.plan([[4, 0x23, 0, 0], [24, 0x24, 0, 0]], 50)!
+  it('leaves a pickup\'s clip as it is, for the game to send the hand to the object', () => {
+    const p = reach.plan([[4, 0x23, 0, 0], [15.5, 0x05, 0, 0], [24, 0x24, 0, 0]], 50)!
     expect(reach.forMove('WireSwing', p)).toBe(p)
-    expect(reach.forMove('WirePull', p)).toEqual({ kind: 'line', windows: [{ limb: 'right_arm', from: 4, to: 24, end: null }] })
-    expect(reach.forMove('WirePull', reach.summary(p))).toEqual({ kind: 'line', limbs: ['right_arm'] })
+    expect(reach.forMove('WirePull', p)).toEqual({ kind: 'pull', windows: [{ limb: 'right_arm', from: 4, to: 24, end: null }] })
+    expect(reach.forMove('WirePullFly', reach.summary(p))).toEqual({ kind: 'pull', limbs: ['right_arm'] })
     const rec = record(50, [[4, 0x23, 0, 0], [24, 0x24, 0, 0]])
-    const out = reach.stretch(rec, MODEL, BONES, reach.forMove('WirePull', p), { distance: 4, limbs: ['right_arm'], returns: false })
-    expect(at(out, 4, 7)[1]).toBeCloseTo(4, 2)
-    for (const t of [14, 30]) expect(dist(at(out, 4, t), at(rec, 4, t))).toBeLessThan(0.001)
+    expect(reach.stretch(rec, MODEL, BONES, reach.forMove('WirePull', p), { distance: 0, limbs: ['right_arm'], returns: false })).toBe(rec)
   })
 
   it('stretches only the limbs asked for', () => {

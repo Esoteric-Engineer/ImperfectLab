@@ -773,6 +773,7 @@ export class Service {
     }
     if ((c.baseMoves.holster || c.baseMoves.grip || imperfect.gunOf(c)) && !tris) notes.push('The holstered prop needs the custom model, so the move plays without it.')
     notes.push(...mf.notes.filter((n) => n.startsWith(`moves: ${move.label} `) || n.startsWith(`reach: ${move.label} `)).map((n) => n.slice(n.indexOf(': ') + 2)))
+    if (reach.PULLS.includes(move.id) && c.moveReach[move.id]) notes.push('The hand goes out to the object in the game, so the stretch is not shown here.')
     const variants = moves.played(src, mf, c.internalName, move).map((p) => ({ state: p.state, slot: p.slot, fps: moves.motionFps(p.opts), rec: p.rec }))
     const baseMesh = baseMeshes(src, base).map((m) => (c.size === 1 ? m : { ...m, positions: m.positions.map((v) => v * c.size) }))
     let hitBones: MovePreview['hitBones'] = {}

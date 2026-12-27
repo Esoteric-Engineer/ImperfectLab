@@ -18,7 +18,7 @@ export const JUMPS = ['Jump', 'RunJump', 'SuperJump', 'SuperRunJump']
 // With RETURN_ABILITY a hit in these skips ahead to event 0x53 (fn_800E7A4C).
 export const RETURNS = ['SuperAttackFar', 'SuperRiseAttack']
 export const RETURN_ABILITY = 0x20000000
-// A ranged pickup's wire ends at the object (fn_800D73F0), so the limb goes out to distance.
+// Stretched in the game by pull.s.
 export const PULLS = ['WirePull', 'WirePullFly']
 
 // hit volumes 2 to 5 switched on and off (fn_800E1788)
@@ -29,12 +29,6 @@ export const HIT_ON = [...VOLUMES.map(([on]) => on), FAR_ON]
 const FAR_KINDS = [43, 44]
 export const WIRE_ON = 0x23
 const WIRE_OFF = 0x24
-// a pickup's wire reaches the object, which it then pulls in until 0x24
-const CATCH = 0x05
-// Event 0x05 throws the object at this tuning field's speed in m/s (35, Iron Man 40).
-export const PULL_SPEED_FIELD = 113
-const PULL_SPEED = 35
-const FPS = 30
 export const WIRE_FIELD = 168
 export const EFFECT_ON = 0x48
 const EFFECT_OFF = 0x49
@@ -48,7 +42,7 @@ const FLY = 2.0
 // share of a held jump stretch's animation spent growing, and again shrinking
 const JUMP_RAMP = 0.2
 
-export type Kind = 'hit' | 'wire' | 'line' | 'jump'
+export type Kind = 'hit' | 'wire' | 'line' | 'jump' | 'pull'
 
 export interface Window {
   limb: Limb
@@ -56,7 +50,6 @@ export interface Window {
   to: number
   // the line's end on the victim: attachment (kind, index)
   end: [number, number] | null
-  caught?: number
 }
 
 export interface Plan {
@@ -85,8 +78,6 @@ export interface Reach {
   returns: boolean
   // the arm that carries volume 6 (farVolume)
   far?: Limb | null
-  // m/s a pickup's object flies back at
-  pull?: number
   // a jump's legs stay at full length through the middle of the animation
   hold?: boolean
 }
@@ -97,11 +88,7 @@ export const summary = (p: Plan): Summary => ({ kind: p.kind, limbs: limbsOf(p) 
 export const jumpSummary: Summary = { kind: 'jump', limbs: ['right_leg', 'left_leg'] }
 export const jumpPlan = (length: number): Plan => ({ kind: 'jump', windows: (['right_leg', 'left_leg'] as Limb[]).map((limb) => ({ limb, from: 0, to: length, end: null })) })
 
-// A pickup reaches out to the object as a grab does to the opponent.
-export function forMove<T extends Plan | Summary>(id: string, p: T): T {
-  if (p.kind !== 'wire' || !PULLS.includes(id)) return p
-  return 'windows' in p ? { ...p, kind: 'line', windows: p.windows.map((w) => ({ ...w, end: null })) } : { ...p, kind: 'line' }
-}
+export const forMove = <T extends Plan | Summary>(id: string, p: T): T => (p.kind === 'wire' && PULLS.includes(id) ? { ...p, kind: 'pull' } : p)
 
 export function bonesOf(sk: Skeleton): Record<Limb, number> {
   return Object.fromEntries(LIMBS.map((l) => {
@@ -126,9 +113,7 @@ export function plan(events: ngbtool.Event[], length: number, lines: (k: number)
   const evs = [...events].sort((a, b) => a[0] - b[0])
   const until = (from: number, done: (e: ngbtool.Event) => boolean) => evs.find((e) => e[0] >= from && done(e))?.[0] ?? length
   const wire = evs.filter(([, t]) => t === WIRE_ON).map(([f, , , v]): Window => {
-    const to = until(f, ([, t]) => t === WIRE_OFF)
-    const caught = evs.find(([g, t]) => t === CATCH && f < g && g < to)?.[0]
-    return { limb: v === 1 ? 'left_arm' : 'right_arm', from: f, to, end: null, ...(caught !== undefined && { caught }) }
+    return { limb: v === 1 ? 'left_arm' : 'right_arm', from: f, to: until(f, ([, t]) => t === WIRE_OFF), end: null }
   })
   if (wire.length) return { kind: 'wire', windows: merged(wire) }
   const hits = VOLUMES.flatMap(([on, off, limb]) => evs.filter(([, t]) => t === on).map(([f]): Window => ({ limb, from: f, to: until(f, ([, t]) => t === off), end: null })))
@@ -299,18 +284,13 @@ function jump(rec: ngbtool.Record, model: Model, bone: number, w: Window, r: Rea
   })
 }
 
-// Out to distance and back: with the wire and the thrown object for a pickup, held on the victim for a grab, else by the middle of the line's time.
+// Out to distance and back: held on the victim for a grab, else by the middle of the line's time.
 function line(rec: ngbtool.Record, model: Model, bone: number, w: Window, r: Reach, victim: Victim | null): ngbtool.Record {
   const distance = r.distance
   const on = victim && w.end ? victimAt(victim, w.end, distance) : null
   if (on) return grab(rec, model, bone, w, on)
   const start = ngbtool.pose(model, rec, w.from)[bone][1]
   const far: Vec3 = [0, distance, (w.end && attachment(model, w.end)?.[2]) ?? start[2]]
-  const c = w.caught
-  if (c !== undefined) {
-    const back = c + Math.max(1, (distance / (r.pull ?? PULL_SPEED)) * FPS)
-    return solve(rec, model, bone, w.from, back, [c], (t, own) => mix(own, far, Math.min(1, (t - w.from) / (c - w.from), (back - t) / (back - c))))
-  }
   const up = Math.max(1, Math.ceil(dist(start, far) / FLY))
   const back = Math.max(w.from + up + 1, (w.from + w.to) / 2)
   return solve(rec, model, bone, w.from, back, [w.from + up], (t, own) => mix(own, far, Math.min(1, (t - w.from) / up, (back - t) / (back - w.from - up))))
@@ -319,6 +299,7 @@ function line(rec: ngbtool.Record, model: Model, bone: number, w: Window, r: Rea
 // The record with each chosen limb stretched out and back in its windows; victim is the opponent's side of a grab.
 export function stretch(rec: ngbtool.Record, model: Model, bones: Record<Limb, number>, p: Plan, r: Reach, victim: Victim | null = null): ngbtool.Record {
   const ws = p.windows.filter((w) => r.limbs.includes(w.limb))
+  if (p.kind === 'pull') return rec
   if (p.kind === 'hit') return hits(rec, model, bones, ws, r)
   let out = rec
   for (const w of ws) {
