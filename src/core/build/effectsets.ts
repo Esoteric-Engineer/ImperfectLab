@@ -9,11 +9,12 @@ import type { Tri } from '../model/fit'
 import type { Skeleton } from '../model/skeleton'
 import { RgbaImage } from '../image/rgba'
 import { text, type Templates } from '../game/roster'
+import { isOff } from '../package/imperfect'
 import type { Effects } from './effects'
-import { OWN_EFFECTS } from './effectslots'
+import { OWN_EFFECTS, type Slots } from './effectslots'
 import * as projectiles from './projectiles'
 import * as templates from './templates'
-import type * as tuning from './tuning'
+import * as tuning from './tuning'
 
 export const ARC_KIND = 64, PALM_KIND = 65, JET_KIND = 66 // PSP's 24, 50 and 19, unused by any GC model/effect
 export const EYE_KIND = 20 // the game's eye markers
@@ -61,6 +62,7 @@ export interface EffectSet {
   power: string[] // roots the 'power' tint level copies;
   fields: [number, string][]
   fired: string[] // effects the animations start, for event slots
+  switches: [string, string][] // [name, label] of what aura.off can turn off
   events: [string, number, SetEvent[]][]
   castid: [string, string]
   markers: MarkerSpec[]
@@ -401,6 +403,7 @@ end
   power: ['doomMaskGlow', 'doomPowerOn'],
   fields: [[98, 'doomPowerOn'], [99, ''], [101, 'doomFlyFX'], [102, ''], [203, 'doomSuperBlock'], [204, '']],
   fired: ['doomBlock', 'doomHandChargeR'],
+  switches: [['doomPowerOn', 'Power mode'], ['doomFlyFX', 'Flight'], ['doomSuperBlock', 'Super block'], ['doomBlock', 'Arcs in block, ranged and super attacks'], ['doomHandChargeR', 'Super air ranged attack']],
   events: [
     ['BlockStart', 15, [block(300, true)]],
     ['Block', 57, [block(0, true)]],
@@ -459,6 +462,17 @@ function parsed(set: EffectSet): nfxtool.Block[] {
 export const roots = (set: EffectSet): string[] => [set.effect1, ...set.fields.map(([, n]) => n).filter(Boolean), ...set.fired]
 
 export const replaced = (set: EffectSet): Set<number> => new Set(set.fields.map(([fid]) => fid))
+
+export const chosen = (set: EffectSet, off: string[]): string[] => set.switches.map(([n]) => n).filter((n) => isOff(off, n))
+
+// The names in off that outlast a change of base.
+export const kept = (off: string[]): string[] => Object.values(SETS).flatMap((set) => chosen(set, off))
+
+// Slots the fired effects that are on; k is null when none is free.
+export function claim(set: EffectSet, slots: Slots, off: string[], names = (name: string): string[] => Array(tuning.SLOTS).fill(name)): [string, number | null][] {
+  const gone = chosen(set, off)
+  return set.fired.filter((n) => !gone.includes(n)).map((n) => [n, slots.claim(names(n))])
+}
 
 // Appends the set's blocks the effect file doesn't have yet (characters with the same set share them).
 export function add(fx: Effects, set: EffectSet) {

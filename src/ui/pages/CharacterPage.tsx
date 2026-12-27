@@ -1,8 +1,9 @@
 import { dropAnimations, dropUnfitAudio } from '../../core/build/cutscenes'
+import * as effectsets from '../../core/build/effectsets'
 import { GLIDE, RANGE_GRAB, RANGE_GRAB_FLY, WALL_JUMPS } from '../../core/build/moves'
 import * as R from '../../core/game/roster'
 import * as mapping from '../../core/model/mapping'
-import { addedState, type Credit, type BaseMoves, baseMovesOf, CUTSCENE_KINDS, defaultStats, fliesOrGlides, FLYERS, PICKUP_BASES, rangeGrabs, STUN_BASES, WALL } from '../../core/package/imperfect'
+import { addedState, auraOff, type Credit, type BaseMoves, baseMovesOf, CUTSCENE_KINDS, defaultStats, fliesOrGlides, FLYERS, PICKUP_BASES, rangeGrabs, STUN_BASES, WALL } from '../../core/package/imperfect'
 import type { AutoMap } from '../../core/model/mapping'
 import { ColorButton, ImageView, Note } from '../components/common'
 import { engine } from '../engine'
@@ -25,7 +26,9 @@ export function CharacterPage() {
       const shown = Object.fromEntries(CUTSCENE_KINDS.map((k) => [k, c.cutscenes[k] ?? c.base]))
       const was = c.base
       c.base = key
-      delete c.aura.off
+      const off = effectsets.kept(auraOff(c))
+      if (off.length) c.aura.off = off
+      else delete c.aura.off
       const grabbed = c.baseMoves.range_grab
       for (const k of Object.keys(c.baseMoves) as (keyof BaseMoves)[]) if (!baseMovesOf(key).includes(k)) delete c.baseMoves[k]
       if (grabbed) {

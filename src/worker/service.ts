@@ -242,9 +242,9 @@ export class Service {
   }
 
   moveEffects(base: string, c: cutscenes.EffectChoices): Record<string, moves.MoveEffectFit> {
-    const src = this.src(), b = this.base(base)
+    const src = this.src(), b = this.base(base), set = effectsets.setOf(c.set ?? 'base')
     const fx = new effects.Effects(src.entry('Misc/game.nfx'))
-    return moves.effectFit(src, b, c.moveEffects, c.moveLines, cutscenes.effectKs(src, b, c.cutscenes), () => fx.clone(), moves.movedEffects(src, b, c.moves), auraparts.silent(fx, new tuning.Tuning(src, b), b, c.off ?? []))
+    return moves.effectFit(src, b, c.moveEffects, c.moveLines, cutscenes.effectKs(src, b, c.cutscenes), () => fx.clone(), moves.movedEffects(src, b, c.moves), auraparts.silent(fx, new tuning.Tuning(src, b), b, c.off ?? [], set ? effectsets.replaced(set) : undefined))
   }
 
   cutscenePcm(base: string, kind: imperfect.CutsceneKind, key: string): [Int16Array[], number] {
@@ -325,28 +325,29 @@ export class Service {
       setTint,
       alwaysOn: b.effect1,
       auraParts: this.auraParts(b, nfx),
+      setParts: Object.fromEntries(Object.entries(effectsets.SETS).map(([k, set]) => [k, this.auraParts(b, nfx, effectsets.replaced(set))])),
       powerAura: auraparts.hasPowerAura(b),
       effects: effectFigures(src),
       sizes,
     }
   }
 
-  tintPlans(key: string, off: string[]): Record<string, effects.TintPlan> {
+  tintPlans(key: string, off: string[], set = 'base'): Record<string, effects.TintPlan> {
     const src = this.src()
     try {
-      return effects.tintPlans(src, this.base(key), null, new effects.Effects(src.entry('Misc/game.nfx')), off)
+      return effects.tintPlans(src, this.base(key), effectsets.setOf(set), new effects.Effects(src.entry('Misc/game.nfx')), off)
     } catch (e) {
       if (!(e instanceof LabError)) throw e
       return {}
     }
   }
 
-  private auraParts(b: R.BaseCharacter, nfx: effects.Effects | undefined): BaseDetails['auraParts'] {
+  private auraParts(b: R.BaseCharacter, nfx: effects.Effects | undefined, replaced?: Set<number>): BaseDetails['auraParts'] {
     if (!nfx) return []
     const src = this.src()
     try {
       const by = moves.effectMoves(src, b)
-      return auraparts.parts(nfx, new tuning.Tuning(src, b), b).map((p) => ({ name: p.name, label: auraparts.label(p, by) }))
+      return auraparts.parts(nfx, new tuning.Tuning(src, b), b, replaced).map((p) => ({ name: p.name, label: auraparts.label(p, by) }))
     } catch (e) {
       if (!(e instanceof LabError)) throw e
       return []

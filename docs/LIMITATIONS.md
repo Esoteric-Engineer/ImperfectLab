@@ -52,7 +52,7 @@ What each base's full tint needs:
 
 The **Effect parts** card on the **Aura** page (`aura.off`, [`FORMAT.md`](FORMAT.md#aura)):
 
-- **Only what is seen goes.** Damage, what a hit puts on the opponent, camera shake and rumble stay.
+- **Only what is seen goes.** Damage and the mark it leaves, what a hit puts on the opponent, camera shake and rumble stay.
 - **An effect is off everywhere the base's tuning field starts it,** moves and cutscenes included. A borrowed move or cutscene set to its own character's effects keeps it only if an effect slot is free for it. An effect drawn inside another one still shows there.
 - **Memory and space.** Most bases need 6 bytes of the effect cache. Effects with a hit or a shake inside take more: up to 3,462 bytes for all of Aftershock's. Anything but `power_aura` alone needs the character's own tuning file, so it takes a line in the [tuning list](#tuning).
 
@@ -63,6 +63,7 @@ Character effect swaps, including Doctor Doom PSP (`aura.set` `doom`, [`FORMAT.m
 ### All characters
 
 - **Arcs need a free effect slot.** Each arc is added to the character's tuning; when none is left the moves don't start it.
+- **The base's other effects stay.** A borrowed move or cutscene that keeps the base's effects can start one that means something else on its own character, such as Iron Man's chest beam in Magneto's victory, unless it's turned off under **Effect parts**.
 
 ### Doctor Doom PSP
 

@@ -583,16 +583,17 @@ export class Builder {
     const fx = this.nfx()
     const before = fx.used()
     const prefixes: [string, string] = [fx.copyPrefix(c.internalName, false), fx.copyPrefix(c.internalName, true)]
+    const replaced = set ? effectsets.replaced(set) : undefined
     if (theirs) {
       const used = hasCutscenes(c.cutscenes) ? cutscenes.effectKs(this.src, this.base, c.cutscenes) : []
-      this.moveFx = moves.planEffects(this.src, this.base, c.moveEffects, fx, c.moveLines, prefixes, used, moves.movedEffects(this.src, this.base, c.moves), auraparts.silent(fx, new tuning.Tuning(this.src, this.base), this.base, off))
+      this.moveFx = moves.planEffects(this.src, this.base, c.moveEffects, fx, c.moveLines, prefixes, used, moves.movedEffects(this.src, this.base, c.moves), auraparts.silent(fx, new tuning.Tuning(this.src, this.base), this.base, off, replaced))
     }
     const [effect1, tintPower, extra]: [[string, string] | null, Map<number, string[]> | null, nottool.Template[]] = set ? this.setEffects(fx, set, prefixes) : tinted ? this.tinted(fx) : [null, null, []]
     let power = tintPower
     if (off.length) {
       const tun = new tuning.Tuning(this.src, this.base)
-      const gone = auraparts.chosen(fx, tun, this.base, off)
-      power = new Map([...(power ?? []), ...auraparts.values(fx, tun, this.base, off, c.internalName)])
+      const gone = auraparts.chosen(fx, tun, this.base, off, replaced)
+      power = new Map([...(power ?? []), ...auraparts.values(fx, tun, this.base, off, c.internalName, replaced)])
       if (gone.length) this.note(`aura: ${gone.map((p) => p.name).join(', ')} turned off, in tuning field${gone.flatMap((p) => p.fields).length === 1 ? '' : 's'} ${gone.flatMap((p) => p.fields).join(', ')}`)
       if (this.powerAuraOff()) this.note(`aura: ${this.base.label}'s built-in power aura turned off`)
     }
@@ -701,21 +702,21 @@ export class Builder {
   }
 
   private powerAuraOff(): boolean {
-    return isOff(auraOff(this.c), POWER_AURA) && auraparts.hasPowerAura(this.base)
+    return auraSet(this.c) === 'base' && isOff(auraOff(this.c), POWER_AURA) && auraparts.hasPowerAura(this.base)
   }
 
   // An effect set in place of the base's, tinted per costume when the aura is a tint.
   private setEffects(fx: effects.Effects, set: effectsets.EffectSet, prefixes: [string, string]): [[string, string], Map<number, string[]>, nottool.Template[]] {
-    const c = this.c
+    const c = this.c, off = auraOff(c)
     const tun = new tuning.Tuning(this.src, this.base)
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)
     let level: string | null = null
     if (c.aura.mode === 'tint') {
       const more = this.sharedBytes()
-      level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, this.base, set, this.nfx()), 'all', more, hide, this.target.tintLimit) : c.aura.tint)
+      level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, this.base, set, this.nfx(), off), 'all', more, hide, this.target.tintLimit) : c.aura.tint)
       if (this.tint === null && level !== c.aura.tint) this.note(`aura tint: ${set.label} full tint needs more memory than a match can spare; ${effects.fallback(level, set, this.base.label)}`)
     }
-    const copies = effects.setCopies(fx, tun, this.base, set, level, [c.aura.color, c.aura.alt_color], prefixes)
+    const copies = effects.setCopies(fx, tun, this.base, set, level, [c.aura.color, c.aura.alt_color], prefixes, off)
     const [mn, ma] = copies.own, [rn, ra] = copies.rest
     const shown = (i: number) => copies.one || !hide[i]
     this.greyTint = [shown(0) && fx.drawsFire(copies.restRoots[0]), shown(1) && fx.drawsFire(copies.restRoots[copies.one ? 0 : 1])]
@@ -729,10 +730,9 @@ export class Builder {
     const slots = (name: string) => Array.from({ length: tuning.SLOTS }, (_, s) => pick(s === tuning.SLOTS - 1 ? ma : mn, name))
     if (set.fired.length) {
       const used = hasCutscenes(c.cutscenes) ? cutscenes.effectKs(this.src, this.base, c.cutscenes) : []
-      this.moveFx ??= moves.planEffects(this.src, this.base, c.moveEffects, fx, c.moveLines, prefixes, used, moves.movedEffects(this.src, this.base, c.moves))
+      this.moveFx ??= moves.planEffects(this.src, this.base, c.moveEffects, fx, c.moveLines, prefixes, used, moves.movedEffects(this.src, this.base, c.moves), auraparts.silent(fx, tun, this.base, off, effectsets.replaced(set)))
       const missed: string[] = []
-      for (const name of set.fired) {
-        const k = this.moveFx.slots.claim(slots(name))
+      for (const [name, k] of effectsets.claim(set, this.moveFx.slots, off, slots)) {
         if (k === null) missed.push(name)
         else this.setKs.set(name.toLowerCase(), k)
       }
@@ -740,7 +740,9 @@ export class Builder {
     }
     this.note(`aura: ${set.label} effects (${set.parts.join(', ')}); ${this.base.label}'s own power aura is off`)
     const [power, extra] = this.follow(tun, rn, ra, effectsets.replaced(set), copies.one)
-    for (const [fid, name] of set.fields) power.set(fid, slots(name))
+    for (const [fid, name] of set.fields) power.set(fid, copies.quiet.has(name.toLowerCase()) ? Array(tuning.SLOTS).fill(copies.quiet.get(name.toLowerCase())) : slots(name))
+    const gone = effectsets.chosen(set, off)
+    if (gone.length) this.note(`aura: ${set.label} ${gone.join(', ')} turned off`)
     return [[pick(mn, set.effect1), pick(ma, set.effect1)], power, extra]
   }
 
@@ -751,7 +753,7 @@ export class Builder {
     const level = this.tint ?? (c.aura.tint === 'all' ? effects.tintLevel(effects.tintPlans(this.src, base, null, this.nfx(), off), 'all', this.sharedBytes(), hide, this.target.tintLimit) : c.aura.tint)
     if (this.tint === null && level !== c.aura.tint) this.note(`aura tint: ${base.label}'s full tint needs more memory than a match can spare; its idle and power-up effects are tinted`)
     const [rootsN, rootsA] = effects.roots(fx, tun, base, level, null, off)
-    if (!rootsN.length && !rootsA.length && !off.length) throw new LabError(`${base.label} has no effects to tint; use the Base or Swap aura`)
+    if (!rootsN.length && !rootsA.length && !auraparts.anyOff(off, auraparts.parts(fx, tun, base), auraparts.hasPowerAura(base))) throw new LabError(`${base.label} has no effects to tint; use the Base or Swap aura`)
     this.greyTint = [!hide[0] && fx.drawsFire(rootsN), !hide[1] && fx.drawsFire(rootsA)]
     const mn = fx.tinted(rootsN, c.aura.color, fx.copyPrefix(c.internalName, false))
     const ma = fx.tinted(rootsA, c.aura.alt_color, fx.copyPrefix(c.internalName, true))
@@ -826,7 +828,7 @@ export class Builder {
           }
         }
       }
-      const cuts = cutscenes.plan(this.src, this.base, c, this.moveFx?.slots ?? cutscenes.moveSlots(this.src, this.base, { ...c, off: auraOff(c) }), stow, hold)
+      const cuts = cutscenes.plan(this.src, this.base, c, this.moveFx?.slots ?? cutscenes.moveSlots(this.src, this.base, { ...c, off: auraOff(c), set: auraSet(c) }), stow, hold)
       for (const [fid, names] of cuts.fields) strings.set(fid, names)
       for (const [k, v] of cuts.files) this.r.adds.set(k, v)
       for (const n of cuts.notes) this.note(n)

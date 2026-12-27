@@ -6,7 +6,7 @@ import type { Joint, JointModel } from '../core/model/glb'
 import type { DiscDetails, RememberedDisc } from '../io/discHandle'
 import { type BatchSlot, publishBatch, recallBatch } from '../io/sharedList'
 import { Skeleton } from '../core/model/skeleton'
-import { auraOff, type Character, copyCharacter, newCharacter, snapshotCharacter } from '../core/package/imperfect'
+import { auraOff, auraSet, type Character, copyCharacter, newCharacter, snapshotCharacter } from '../core/package/imperfect'
 import type { BaseDetails, BaseInfo, BatchCheckResult, ModelInfo } from '../worker/protocol'
 import { engine, errorText } from './engine'
 import { History } from './history'
@@ -349,15 +349,16 @@ class Store {
   }
 
   // Falls back to the plans with every effect while loading.
-  tintPlans(off: string[]): BaseDetails['tint'] | undefined {
-    const all = this.baseDetails()?.tint
+  tintPlans(): BaseDetails['tint'] | undefined {
+    const details = this.baseDetails(), off = auraOff(this.character), set = auraSet(this.character)
+    const all = set === 'base' ? details?.tint : details?.setTint[set]
     if (!all || !off.length) return all
-    const key = JSON.stringify([this.character.base, ...off])
+    const key = JSON.stringify([this.character.base, set, ...off])
     const d = this.tints.get(key)
     if (d === undefined) {
       this.tints.set(key, 'loading')
       const game = this.game
-      engine.call<BaseDetails['tint']>('tintPlans', [this.character.base, off]).then((v) => {
+      engine.call<BaseDetails['tint']>('tintPlans', [this.character.base, off, set]).then((v) => {
         if (this.game !== game) return
         this.tints.set(key, v)
         this.emit()
@@ -401,7 +402,7 @@ class Store {
   effectFit(): EffectFit | null {
     const c = this.character
     if (!this.game || !Object.keys(c.cutscenes).some((k) => k !== 'audio' && k !== 'effects' && k !== 'animation')) return null
-    const picked = { moves: c.moves, moveEffects: c.moveEffects, moveLines: c.moveLines, cutscenes: { ...c.cutscenes, audio: {}, animation: {} }, off: auraOff(c) }
+    const picked = { moves: c.moves, moveEffects: c.moveEffects, moveLines: c.moveLines, cutscenes: { ...c.cutscenes, audio: {}, animation: {} }, off: auraOff(c), set: auraSet(c) }
     const key = JSON.stringify([c.base, picked])
     const d = this.effectFits.get(key)
     if (d === undefined) {
@@ -419,7 +420,7 @@ class Store {
 
   private moveFitKey(): [string, EffectChoices] {
     const c = this.character
-    const picked = { moves: c.moves, moveEffects: c.moveEffects, moveLines: c.moveLines, cutscenes: { ...c.cutscenes, audio: {}, animation: {} }, off: auraOff(c) }
+    const picked = { moves: c.moves, moveEffects: c.moveEffects, moveLines: c.moveLines, cutscenes: { ...c.cutscenes, audio: {}, animation: {} }, off: auraOff(c), set: auraSet(c) }
     return [JSON.stringify([c.base, picked]), picked]
   }
 

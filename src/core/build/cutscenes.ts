@@ -9,9 +9,10 @@ import * as asftool from '../mnroi/asftool'
 import * as cuttool from '../mnroi/cuttool'
 import type * as ngbtool from '../mnroi/ngbtool'
 import * as ngmtool from '../mnroi/ngmtool'
-import { auraOff, type Character, CUTSCENE_KINDS, gunOf, type CutsceneKind, type Cutscenes } from '../package/imperfect'
+import { auraOff, auraSet, type Character, CUTSCENE_KINDS, gunOf, type CutsceneKind, type Cutscenes } from '../package/imperfect'
 import * as auraparts from './auraparts'
 import * as fxs from './effects'
+import * as effectsets from './effectsets'
 import { OWN_EFFECTS, Slots } from './effectslots'
 import * as moves from './moves'
 import { boneMap, remapBone } from './moves'
@@ -321,11 +322,13 @@ export function effectKs(src: GameSource, base: R.BaseCharacter, cutscenes: Cuts
   return taken(src, r, base, cutscenes).flatMap((k) => firedBy(r, k.names))
 }
 
-export type EffectChoices = Pick<Character, 'moves' | 'moveEffects' | 'moveLines' | 'cutscenes'> & { off?: string[] }
+export type EffectChoices = Pick<Character, 'moves' | 'moveEffects' | 'moveLines' | 'cutscenes'> & { off?: string[]; set?: string }
 
 export function moveSlots(src: GameSource, base: R.BaseCharacter, c: EffectChoices): Slots {
-  const fx = new fxs.Effects(src.entry('Misc/game.nfx'))
-  return moves.planEffects(src, base, c.moveEffects, fx, c.moveLines, ['xxf', 'xxa'], effectKs(src, base, c.cutscenes), moves.movedEffects(src, base, c.moves), auraparts.silent(fx, new tuning.Tuning(src, base), base, c.off ?? [])).slots
+  const fx = new fxs.Effects(src.entry('Misc/game.nfx')), set = effectsets.setOf(c.set ?? 'base'), off = c.off ?? []
+  const { slots } = moves.planEffects(src, base, c.moveEffects, fx, c.moveLines, ['xxf', 'xxa'], effectKs(src, base, c.cutscenes), moves.movedEffects(src, base, c.moves), auraparts.silent(fx, new tuning.Tuning(src, base), base, off, set ? effectsets.replaced(set) : undefined))
+  if (set) effectsets.claim(set, slots, off)
+  return slots
 }
 
 export type EffectFit = Partial<Record<CutsceneKind, { fit: number; total: number; chosen: boolean }>>
@@ -347,7 +350,7 @@ export function effectFit(src: GameSource, baseKey: string, c: EffectChoices): E
 }
 
 // `stow` reworks the character's animation in the intros (club on the back, or gun at the hip), `hold` in the others (club fixed in a hand).
-export function plan(src: GameSource, base: R.BaseCharacter, c: Character, given = moveSlots(src, base, { ...c, off: auraOff(c) }),
+export function plan(src: GameSource, base: R.BaseCharacter, c: Character, given = moveSlots(src, base, { ...c, off: auraOff(c), set: auraSet(c) }),
   stow: ((rec: ngbtool.Record) => ngbtool.Record) | null = null, hold: ((rec: ngbtool.Record) => ngbtool.Record) | null = null): Plan {
   const out: Plan = { fields: new Map(), files: new Map(), notes: [] }
   const r = new Reader(src)

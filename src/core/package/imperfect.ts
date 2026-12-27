@@ -877,8 +877,7 @@ export function shieldThrowClashes(c: Character): string[] {
 }
 
 export const auraSet = (c: Character): string => c.aura.set ?? 'base'
-// An effect set replaces all the base's effects.
-export const auraOff = (c: Character): string[] => (auraSet(c) === 'base' && c.aura.off) || []
+export const auraOff = (c: Character): string[] => c.aura.off ?? []
 // The game ignores case in effect names.
 export const isOff = (off: string[], name: string): boolean => off.some((n) => n.toLowerCase() === name.toLowerCase())
 export const switchOff = (off: string[], name: string, on: boolean): string[] => [...off.filter((n) => !isOff([n], name)), ...(on ? [] : [name])]
@@ -887,7 +886,6 @@ export function problems(c: Character): Problem[] {
   const out: Problem[] = []
   if (auraSet(c) !== 'base' && c.aura.mode === 'swap') out.push(['error', "the effect set has no costume 2 effects to swap in: pick Base or Tint on the Aura page"])
   if (auraSet(c) !== 'base' && GLINT_BASES.includes(c.base) && c.aura.glint) out.push(['note', "the effect set replaces the base's power-mode effects, so the blade sheen setting does nothing"])
-  if (auraSet(c) !== 'base' && c.aura.off?.length) out.push(['note', "the effect set replaces the base's effects, so the ones turned off on the Aura page do nothing"])
   if (!INTERNAL.test(c.internalName || '')) out.push(['error', 'the internal name must be 1-10 letters and digits, starting with a letter'])
   if (!DISPLAY.test(c.displayName || '')) out.push(['error', 'the display name must be 1-16 characters: A-Z, 0-9, space and . \' & ! -'])
   if (!Object.hasOwn(BASES, c.base)) out.push(['error', 'pick a base character'])
