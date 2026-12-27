@@ -308,6 +308,7 @@ export const UNPLAYED = new Set(('HugeReactFloor2 HugeReactWall2 HugeReactUpFloo
 // FlyUp plays for a frame as a glide starts (fn_800D2DA8)
 export const GLIDE = ['FlyDown', 'FlyUp', 'FlyIdle', 'AirAttack', 'AirAttackFar', 'SuperAirRangedAttack', 'IKFlyLeft', 'IKFlyRight', 'HugeReactAirRecover']
 export const RANGE_GRAB = ['WirePull']
+export const RANGE_GRAB_FLY = ['WirePullFly'] // plays over WirePull in flight (fn_800D5FEC)
 export const LOW_ENERGY_STUN = ['LowEnergyStun']
 
 // e.g. 'hits from the clip: left arm at 4-8 (was right arm at 6-13)'

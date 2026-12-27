@@ -362,10 +362,12 @@ Flight turned into a glide (`glide`, [`FORMAT.md`](FORMAT.md)), for any base:
 
 ## Range grab
 
-A Daredevil-based character's `range_grab` (`base_moves`, [`FORMAT.md`](FORMAT.md)):
+A character given a `range_grab` (`base_moves`, [`FORMAT.md`](FORMAT.md)):
 
-- **Light props only** unless `stats.gameplay.lift` is raised: Daredevil has no medium or heavy lift.
-- **The animation is added like a swapped move:** the same memory cost, and a Venom `WirePull` is approximate on Daredevil's skeleton. `WirePullFly` only plays in flight, so it isn't offered.
+- **Only props the base can lift,** unless `stats.gameplay.lift` is raised.
+- **No line to the object** except on a Daredevil base.
+- **The animation is added like a swapped move:** the same memory cost, and approximate on another body class (always on a female base).
+- **Magneto's flight animation (`WirePullFly`) has the wrong effects on other bases,** such as Iron Man's beam, unless `move_effects.WirePullFly` is `none`.
 
 **A `pickup_range` beyond the throw's reach does nothing.** The prop flies in on an arc at the base's throw speed, so on a Daredevil base one further than about 33 m (light), 24 m (medium) or 16 m (heavy) stays where it is.
 

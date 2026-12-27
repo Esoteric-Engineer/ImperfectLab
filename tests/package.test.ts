@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import * as moves from '../src/core/build/moves'
 import { LabError } from '../src/core/errors'
+import { BASES } from '../src/core/game/roster'
 import * as asftool from '../src/core/mnroi/asftool'
 import { Model } from '../src/core/model/glb'
 import * as imperfect from '../src/core/package/imperfect'
@@ -618,14 +619,38 @@ describe('round trip', () => {
     expect(errors()).toContain('the gun')
   })
 
-  it('saves and loads the range grab', () => {
+  it.each(Object.keys(BASES).filter((b) => !imperfect.PICKUP_BASES.includes(b)))('saves and loads the range grab on %s', (base) => {
     const c = character()
-    c.base = 'daredevil'
+    c.base = base
     c.baseMoves = { range_grab: true }
     c.moves = { WirePull: 'spiderman' }
     const d = imperfect.load(imperfect.save(c))
     expect(d.baseMoves).toEqual({ range_grab: true })
     expect(imperfect.problems(d).filter(([l]) => l === 'error')).toEqual([])
+  })
+
+  it.each(imperfect.PICKUP_BASES)('refuses a second range grab on %s', (base) => {
+    const c = character()
+    c.base = base
+    c.baseMoves = { range_grab: true }
+    expect(imperfect.problems(c).some(([l, m]) => l === 'error' && m.includes('already has the range grab'))).toBe(true)
+    rejected(withManifest({ 'model/model.glb': makeGlb() }, (m) => { m.base = base; m.base_moves = { range_grab: true } }), 'base without the range grab')
+  })
+
+  it('asks the range grab in flight for flight or gliding', () => {
+    const c = character()
+    c.baseMoves = { range_grab: true }
+    c.moves = { WirePull: 'spiderman', WirePullFly: 'magneto' }
+    const idle = () => imperfect.problems(c).some(([l, m]) => l === 'warning' && m.includes('neither flies nor glides'))
+    c.base = 'ironman'
+    expect(idle()).toBe(false)
+    c.gameplay = { flight: false }
+    expect(idle()).toBe(true)
+    c.base = 'thing'
+    c.gameplay = {}
+    expect(idle()).toBe(true)
+    c.gameplay = { glide: true }
+    expect(idle()).toBe(false)
   })
 
   it('turns off the baton throw', () => {
@@ -686,9 +711,9 @@ describe('round trip', () => {
     expect(says((x) => (x.moves.SuperAttackFar = 'wolverine'), 'warning', 'no club throw is left')).toBe(false)
   })
 
-  it('asks the range grab for its animation', () => {
+  it.each(['daredevil', 'thing'])('asks the range grab for its animation on %s', (base) => {
     const c = character()
-    c.base = 'daredevil'
+    c.base = base
     c.baseMoves = { range_grab: true }
     expect(imperfect.problems(c).some(([l, m]) => l === 'error' && m.includes('ranged pickup'))).toBe(true)
     c.baseMoves = {}
@@ -1379,7 +1404,7 @@ describe('hostile files', () => {
       (m) => ((m.base = 'daredevil'), (m.base_moves = { holster: { position: [0, 0, 0], rotation: [0, 0, 0], at: 'back' } })),
       (m) => ((m.base = 'daredevil'), (m.base_moves = { holster: { position: [0, 0, 0], rotation: [0, 0, 0], drawn: { Dance: true } } })),
       (m) => ((m.base = 'daredevil'), (m.base_moves = { holster: { position: [0, 0, 0], rotation: [0, 0, 0], drawn: { Block: 'yes' } } })),
-      (m) => (m.base_moves = { range_grab: true }),
+      (m) => ((m.base = 'spiderman'), (m.base_moves = { range_grab: true })),
       (m) => (m.moves = { NotAMove: 'thing' }),
       (m) => (m.moves = { SuperThrow: 'galactus' }),
       (m) => (m.moves = { SuperThrow: 3 }),

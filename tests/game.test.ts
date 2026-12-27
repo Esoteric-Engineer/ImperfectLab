@@ -2162,7 +2162,8 @@ describe.skipIf(!ISO)('moves', () => {
     expect(thing.energy_super_attack).toContain('SuperAttack1')
     expect(thing.energy_super_throw).toEqual(['SuperThrow'])
     expect(thing.energy_wire_extend).toEqual([])
-    expect(ids('spiderman').energy_wire_extend).toEqual(['WireExtend'])
+    expect(ids('spiderman').energy_wire_extend).toEqual(expect.arrayContaining(['WireExtend', 'WirePull']))
+    expect(ids('thing', { WirePull: 'venom' }).energy_wire_extend).toEqual(['WirePull'])
     expect(ids('ironman').energy_super_ranged).toEqual(['SuperRangedAttack'])
     expect(ids('spiderman').energy_super_attack).toContain('WallClimbRangedAttack')
     expect(ids('daredevil').energy_super_ranged).toEqual([])
@@ -2504,6 +2505,32 @@ describe.skipIf(!ISO)('stretching limbs', () => {
     expect(r.pull).toMatchObject({ internal: 'Synth', hand: 1, ground: true, fly: false })
     expect(tunedValues(r.adds.get('Misc/PLAYER_Synth.nvb')!, tuning.PICKUP_RANGE)).toEqual(new Array(tuning.SLOTS).fill(12))
     expect(r.notes).toContain('pickup: props can be grabbed from 12 m away')
+  })
+
+  it.each(R.keys().filter((k) => !imperfect.PICKUP_BASES.includes(k) && k !== 'daredevil'))('gives %s a range grab', (base) => {
+    const c = tinted(base)
+    c.aura = { ...c.aura, mode: 'base' }
+    const flies = imperfect.FLYERS.includes(base)
+    c.baseMoves = { range_grab: true }
+    c.moves = { WirePull: 'spiderman', ...(flies ? { WirePullFly: 'magneto' } : {}) }
+    c.moveEffects = flies ? { WirePullFly: 'none' } : {}
+    c.moveReach = Object.fromEntries(Object.keys(c.moves).map((id) => [id, {}]))
+    expect(imperfect.problems(c).filter(([l]) => l === 'error')).toEqual([])
+    const r = new Builder(src(), c).build()
+    const was = new R.Templates(src().entry('Misc/Global.not')), t = new R.Templates(r.sets.get('Misc/Global.not')!)
+    const own = new R.BaseCharacter(src(), base, was)
+    for (const n of ['plr_Synth', 'plr_altSynth']) expect(R.u32(t.prop(n, R.P_ABILITIES))).toBe((own.abilities | 0x2000) >>> 0)
+    expect(R.u32(t.prop(own.plr, R.P_ABILITIES))).toBe(own.abilities)
+    const model = ngmtool.read(own.bundleFiles()[0])[1][0]
+    expect(r.pull).toEqual({ internal: 'Synth', bone: reach.bonesOf(new Skeleton(model, own.body)).right_arm, hand: 1, ground: true, fly: flies, stay: null })
+    const recs = ngbtool.events(r.adds.get('Bundles/synth.ngb')!)
+    const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!)
+    for (const id of Object.keys(c.moves)) {
+      const anim = set.motions().get(id.toLowerCase())!.anim
+      const events = recs.find(([n]) => n.toLowerCase() === anim.toLowerCase())![2].map(([, e]) => e)
+      for (const e of [0x23, 0x24, 5]) expect(events).toContain(e)
+      expect(events).not.toContain(reach.EFFECT_ON)
+    }
   })
 
   it('leaves Daredevil without the range grab alone', () => {

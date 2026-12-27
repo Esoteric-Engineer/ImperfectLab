@@ -52,6 +52,16 @@ describe('main.dol features', () => {
     expect(dolFeatures(c)).toContain(feature)
   })
 
+  it('finds the pull of a base given the range grab', () => {
+    const c = imperfect.newCharacter()
+    c.base = 'thing'
+    c.moves = { WirePull: 'venom' }
+    c.moveReach = { WirePull: {} }
+    expect(dolFeatures(c)).not.toContain('range_pull')
+    c.baseMoves = { range_grab: true }
+    expect(dolFeatures(c)).toContain('range_pull')
+  })
+
   it('finds no pull with the range grab off', () => {
     const c = imperfect.newCharacter()
     c.base = 'spiderman'

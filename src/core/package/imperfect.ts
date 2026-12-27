@@ -12,7 +12,7 @@ import { CLUB_MOVES, defaultDrawn } from '../build/holster'
 import { type DamageKey, KEYS as DAMAGE_KEYS } from '../build/damage'
 import { COSTS, type EnergyKey, FALLBACK, RECHARGE, type RechargeKey } from '../build/energy'
 import { BULLETS as GUN_BULLETS, COOLDOWN as GUN_COOLDOWN, DAMAGE as GUN_DAMAGE, PELLETS as GUN_PELLETS, RELOAD_MAX as GUN_RELOAD_MAX, SPREAD as GUN_SPREAD, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, FLASH_FULL as GUN_FLASH_FULL, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
-import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RANGED, RECOVER, SHOT_STATES, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
+import { animatable, GLIDE, LOW_ENERGY_STUN, MOVE_IDS, RANGE_GRAB, RANGE_GRAB_FLY, RANGED, RECOVER, SHOT_STATES, UNPLAYED, WALL_CLIMB, WALL_JUMPS, WALL_RUN } from '../build/moves'
 import { animGlb, type ClipInfo, clipList } from '../build/moveanim'
 import { GRIPS_MAX as PROP_GRIPS_MAX, heldStates, MAX as PROPS_MAX, NO_MOTION, STATES_MAX as PROP_STATES_MAX } from '../build/props'
 import { DAMAGE as SHOT_DAMAGE, DEFAULT_COLOR as DEFAULT_SHOT_COLOR, DEFAULT_DAMAGE as DEFAULT_SHOT_DAMAGE, DEFAULT_MOVES as DEFAULT_SHOT_MOVES, MOVES_MAX as SHOT_MOVES_MAX } from '../build/shot'
@@ -74,7 +74,7 @@ export const GAMEPLAY: Record<string, [number, number, boolean]> = {
   ...Object.fromEntries(COSTS.map((c): [string, [number, number, boolean]] => [c.key, [FALLBACK.includes(c.key) ? 0.1 : 0, 100, false]])),
   ...Object.fromEntries(RECHARGE.map((r): [string, [number, number, boolean]] => [r.key, [0, 100, false]])),
 }
-export const BASE_MOVES: Record<string, (keyof BaseMoves)[]> = { daredevil: ['throw_reach', 'throw_cable', 'range_grab', 'holster', 'no_throw', 'air_throw', 'air_throw_reach', 'grip', 'shield_throw', 'throw_return'] }
+export const BASE_MOVES: Record<string, (keyof BaseMoves)[]> = { daredevil: ['throw_reach', 'throw_cable', 'holster', 'no_throw', 'air_throw', 'air_throw_reach', 'grip', 'shield_throw', 'throw_return'] }
 export const NO_THROW = ['in_hand', 'attack_far'] as const
 export type NoThrow = (typeof NO_THROW)[number]
 export type WallKey = 'wall_climb' | 'wall_run'
@@ -94,6 +94,7 @@ export const FLYERS = ['johnnyohm', 'storm', 'heatwave', 'humantorch', 'ironman'
 export const STUN_BASES = ['megalith']
 // bases with the ranged pickup (ability 0x2000)
 export const PICKUP_BASES = ['spiderman', 'venom', 'magneto', 'biohazard']
+export const baseMovesOf = (base: string): (keyof BaseMoves)[] => [...(BASE_MOVES[base] ?? []), ...(PICKUP_BASES.includes(base) ? [] : ['range_grab' as const])]
 export const rangeGrabs = (c: Character): boolean => Boolean(c.baseMoves.range_grab) || (PICKUP_BASES.includes(c.base) && c.gameplay.range_grab !== false)
 export const THROW_REACH: [number, number] = [8, 35]
 export const HOLSTER_POSITION: [number, number] = [-0.6, 0.6]
@@ -829,6 +830,7 @@ export const airThrows = (c: Character) => Boolean(c.baseMoves.air_throw)
 export const shieldThrows = (c: Character) => Boolean(c.baseMoves.shield_throw)
 export const throwReturns = (c: Character) => Boolean(c.baseMoves.throw_return)
 export const glides = (c: Character) => Boolean(c.gameplay.glide)
+export const fliesOrGlides = (c: Character) => glides(c) || (FLYERS.includes(c.base) && c.gameplay.flight !== false)
 export const onWalls = (c: Character, key: WallKey) => Boolean(c.gameplay[key]) || WALL.find((w) => w.key === key)!.bases.includes(c.base)
 export const noWallRunUp = (c: Character) => c.gameplay.wall_run_up === false && onWalls(c, 'wall_run')
 // null: the game's own homing
@@ -841,6 +843,7 @@ export function addedState(c: Character, id: string): boolean {
   if (wall) return !wall.bases.includes(c.base)
   if (LOW_ENERGY_STUN.includes(id)) return !STUN_BASES.includes(c.base)
   if (RANGE_GRAB.includes(id)) return !PICKUP_BASES.includes(c.base)
+  if (RANGE_GRAB_FLY.includes(id)) return c.base !== 'magneto'
   return WALL_JUMPS.includes(id) || RECOVER.includes(id)
 }
 // the moves whose thrown club the game brings back on a hit (motions 0x33 and 0x36)
@@ -911,8 +914,10 @@ export function problems(c: Character): Problem[] {
   if (c.files.size + 2 > MAX_MEMBERS) out.push(['error', `a .imperfect file holds at most ${MAX_MEMBERS - 2} pictures, sounds and cutscenes: remove some`])
   const size = projectSize(c)
   if (size >= SIZE_WARNING) out.push(['warning', `the project is ${megabytes(size)}, and a .imperfect file holds at most ${megabytes(MAX_TOTAL)}: ${size > MAX_TOTAL ? "it can't be saved until it is smaller" : 'remove what it no longer uses'}`])
-  const unsupported = Object.keys(c.baseMoves).filter((k) => !(BASE_MOVES[c.base] ?? []).includes(k as keyof BaseMoves))
-  if (unsupported.length) out.push(['error', `${unsupported.join(', ')} only apply to a ${movesBases(unsupported[0])} base: untick them on the Moves page`])
+  const unsupported = Object.keys(c.baseMoves).filter((k) => !baseMovesOf(c.base).includes(k as keyof BaseMoves))
+  if (unsupported.includes('range_grab')) out.push(['error', `${BASES[c.base]?.[0] ?? c.base} already has the range grab: set it back on the Moves page`])
+  const others = unsupported.filter((k) => k !== 'range_grab')
+  if (others.length) out.push(['error', `${others.join(', ')} only apply to a ${movesBases(others[0])} base: untick them on the Moves page`])
   if (c.gameplay.attack_damage_throw !== undefined && c.base !== 'daredevil') out.push(['error', 'the baton throw damage only applies to a Daredevil base: untick it on the Stats page'])
   for (const [id, from] of Object.entries(c.moves)) {
     const move = MOVE_IDS.get(id)
@@ -967,7 +972,8 @@ export function problems(c: Character): Problem[] {
   if (c.projectile.on && c.projectile.remove) out.push(['error', 'projectiles are both replaced and removed: untick one on the Projectiles page'])
   if (c.baseMoves.range_grab) {
     if (!c.moves.WirePull) out.push(['error', 'the range grab needs the ranged pickup: pick it on the Moves page'])
-  } else if ((BASE_MOVES[c.base] ?? []).includes('range_grab') && RANGE_GRAB.some((id) => c.moves[id])) out.push(['warning', 'ranged pickup animations are picked but the range grab is off, so they never play'])
+    if (RANGE_GRAB_FLY.some((id) => c.moves[id]) && !fliesOrGlides(c)) out.push(['warning', "a ranged pickup in flight is picked but the character neither flies nor glides, so it never plays"])
+  } else if (baseMovesOf(c.base).includes('range_grab') && [...RANGE_GRAB, ...RANGE_GRAB_FLY].some((id) => c.moves[id])) out.push(['warning', 'ranged pickup animations are picked but the range grab is off, so they never play'])
   if (c.baseMoves.holster) {
     if (c.baseMoves.throw_cable !== false) out.push(['error', 'the baton cable runs from the forearm to the club, which the holster puts on the back: set the baton cable to off on the Moves page'])
     for (const [id, inHand] of Object.entries(c.baseMoves.holster.drawn ?? {})) {
@@ -1724,7 +1730,8 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     c.baseMoves.shield_throw = { return: how as ShieldReturn }
   }
   for (const k of Object.keys(c.baseMoves)) {
-    if (!(BASE_MOVES[c.base] ?? []).includes(k as keyof BaseMoves)) throw new LabError(`manifest: base_moves.${k} only applies to a ${movesBases(k)} base`)
+    if (baseMovesOf(c.base).includes(k as keyof BaseMoves)) continue
+    throw new LabError(k === 'range_grab' ? `manifest: base_moves.range_grab is for a base without the range grab, and ${BASES[c.base][0]} has it` : `manifest: base_moves.${k} only applies to a ${movesBases(k)} base`)
   }
   const moves = typed<Record<string, unknown>>(m.moves ?? {}, 'object', 'moves')
   c.moves = {}

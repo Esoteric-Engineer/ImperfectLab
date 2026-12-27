@@ -209,7 +209,7 @@ Or, to take the shots out instead ([`LIMITATIONS.md`](LIMITATIONS.md#removed-pro
   - `lift`: `light`, `medium` or `heavy`.
   - `wire_swing`: a boolean.
   - `flight`: `false` disallows flight on a base that flies. `true` is refused.
-  - `range_grab`: `false` turns off the ranged pickup (pulling props in from a distance) on a base that has it: Spider-Man, Venom, Magneto and Bio-Hazard. `true` is refused: a Daredevil base gets one with `base_moves.range_grab`.
+  - `range_grab`: `false` turns off the ranged pickup (pulling props in from a distance) on a base that has it: Spider-Man, Venom, Magneto and Bio-Hazard. `true` is refused: the other bases get one with `base_moves.range_grab`.
   - `low_energy_stun`: `false` stops Megalith being stunned when his energy runs low. `true` gives the stun to another base (`moves` then names `LowEnergyStun`, taken from Megalith).
   - `wall_climb`: `true` lets a base that can't climb walls climb them (`moves` then names their animations). Not allowed on a base that already climbs.
   - `wall_run`: `true` lets a base that can't run on walls run on them, the same way. Not allowed on a base that already runs on walls.
@@ -259,12 +259,14 @@ Picture slots, all optional:
 | `banner` | the base's banner size | no banner |
 
 ### `base_moves`
-Options for moves only one base has. Each key belongs to particular bases, and a reader refuses a key the base does not have.
+Options for a base's own moves. Each key belongs to particular bases, and a reader refuses a key the base does not have.
+
+Every base without its own ranged pickup (all but Spider-Man, Venom, Magneto and Bio-Hazard):
+- `range_grab`: `true` adds the ranged pickup. `moves` then names `WirePull`, and optionally `WirePullFly` (played in flight).
 
 Daredevil (`daredevil`):
 - `throw_reach`: 8-35, how far the baton throw reaches, in meters.
 - `throw_cable`: a boolean, default `true`. `false` removes the cable drawn from the forearm to the club.
-- `range_grab`: `true` lets him grab props from a distance as Spider-Man does.
 - `no_throw`: turns the baton throw off. `in_hand` keeps move animations with the club in the hand, hitting up close. `attack_far` plays the Attack far animation instead, with its damage, except in moves changed on the Moves page (`moves`, `move_anims`, `move_idle`, `move_reach`). Can't be combined with `throw_reach`.
 - `air_throw`: `true` makes the `SuperJumpAttack` throw the club from the air at the nearest opponent. Can't be combined with `no_throw`, nor with `SuperJumpAttack` in `moves`, `move_anims`, `move_idle` or `move_reach`, nor with `holster.drawn.SuperJumpAttack: false`.
 - `air_throw_reach`: 8-35, how far the air throw reaches, in meters. Requires `air_throw`. Defaults to the baton throw's reach (`throw_reach`, or Daredevil's).
