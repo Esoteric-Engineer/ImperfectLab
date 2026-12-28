@@ -1026,6 +1026,19 @@ export function cel(dol: Uint8Array): Uint8Array {
   return out
 }
 
+// cloth.s, for alpha materials whose texture is named clothz*
+const CLOTH_CODE =
+  '819e00142c0c000041820020816c00386d6b636c280b6f7440820010a16c003c280b687a418200143d808047398ce8787d8903a64e8004207c0802a6900100049421fff093e100083d808047398ce1cc7d8903a64e8004213fe080593bff4e007fe3fb783d808046398c03fc' +
+  '7d8903a64e8004217fe3fb78388000003d808045398c895c7d8903a64e800421380000ff981f0004386000043880004038a0000038c0000738e000003d808019398cf6c47d8903a64e80042183e1000838210010800100047c0803a64e800020'
+// the bl fn_8046E878 of the alpha shader's setup (fn_8022AB50)
+export const CLOTH_SITE: [number, string] = [0x8022ac70, '48243c09']
+
+export function cloth(dol: Uint8Array): Uint8Array {
+  const [out, lo] = textSection(dol, fromHex(CLOTH_CODE))
+  put(out, fileOffset(out, CLOTH_SITE[0]), fromHex(CLOTH_SITE[1]), word(branch(CLOTH_SITE[0], lo, true)))
+  return out
+}
+
 // health.s, then its table: each player's costume shows its damage stage.
 const HEALTH_CODE =
   '9421ffc07c0802a690010044bee1001c480003297d7f5b783d20805980093c2c813f00007c00480041820164901f00003bc000002c1e00044080015457dc20367f9cfa143b9c00043b2000003b4000003b6000003c608055386321103d808043398c49007d8903a64e800421' +

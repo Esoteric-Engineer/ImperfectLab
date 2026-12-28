@@ -3,7 +3,7 @@ import { LabError } from '../errors'
 import * as gxtex from '../mnroi/gxtex'
 import * as nfxtool from '../mnroi/nfxtool'
 import type * as ngmtool from '../mnroi/ngmtool'
-import type { RgbaImage } from '../image/rgba'
+import { RgbaImage, tinted } from '../image/rgba'
 import { textureHeader, encodeImage } from '../model/bundle'
 import type { Skeleton } from '../model/skeleton'
 import { CLOTH_FLOATS, clothPanels, type Character, type Cloth, type ClothPiece, type ClothPoint } from '../package/imperfect'
@@ -33,7 +33,7 @@ export function firstIndexes(c: Cloth): number[] {
   let k = 0
   for (const p of c.pieces) {
     out.push(k)
-    k += p.points.length
+    k += p.points.length + (p.enhanced ? clothPanels(p).length : 0)
   }
   return out
 }
@@ -49,18 +49,58 @@ export function position(sk: Skeleton, point: ClothPoint): [number, number, numb
   return [0, 1, 2].map((i) => at[i] + point.offset[i]) as [number, number, number]
 }
 
+// The game flares a strip on its second side only, so an enhanced one is two halves from a shared middle marker.
+export function strips(p: ClothPiece): [number, number][] {
+  const edges = clothPanels(p)
+  return p.enhanced ? edges.flatMap(([a, b], i): [number, number][] => [[p.points.length + i, a], [p.points.length + i, b]]) : edges
+}
+
+export function strip(p: ClothPiece): Pick<ClothPiece, 'length' | 'width' | 'columns'> {
+  return p.enhanced ? { length: (p.length * p.rows) / (p.rows - 1), width: p.width / 2, columns: Math.max(3, p.columns) } : p
+}
+
+function sharedBone(sk: Skeleton, a: number, b: number): number {
+  const above = new Set<number>()
+  for (let n = a; n >= 0; n = sk.nodes[n].parent) above.add(n)
+  for (let n = b; n >= 0; n = sk.nodes[n].parent) if (above.has(n)) return n
+  return a
+}
+
+export function anchors(sk: Skeleton, p: ClothPiece): [number, [number, number, number]][] {
+  const out = p.points.map((q): [number, [number, number, number]] => [boneOf(sk, q), q.offset])
+  if (p.enhanced) {
+    for (const [a, b] of clothPanels(p)) {
+      const node = sharedBone(sk, out[a][0], out[b][0]), from = position(sk, p.points[a]), to = position(sk, p.points[b])
+      out.push([node, [0, 1, 2].map((i) => (from[i] + to[i]) / 2 - sk.nodes[node].pos[i]) as [number, number, number]])
+    }
+  }
+  return out
+}
+
 export function markers(render: ngmtool.Model, sk: Skeleton, c: Cloth, alt: boolean) {
   const first = firstIndexes(c)
   c.pieces.forEach((p, k) => {
     if (!shown(p, alt)) return
-    p.points.forEach((q, i) => render.attachments.push(flames.attachment(boneOf(sk, q), CLOTH_KIND, first[k] + i, q.offset)))
+    anchors(sk, p).forEach(([node, offset], i) => render.attachments.push(flames.attachment(node, CLOTH_KIND, first[k] + i, offset)))
   })
 }
 
-// Each piece's texture: the game's hair, or an upload named without an underscore so no material suffix matches it.
-export function textureNames(c: Cloth, internal: string): string[] {
-  const uploads = [...new Set(c.pieces.flatMap((p) => (p.texture ? [p.texture] : [])))]
-  return c.pieces.map((p) => (p.texture ? `${internal}cloth${uploads.indexOf(p.texture) + 1}` : STOCK_TEXTURE))
+const colorOf = (p: ClothPiece, alt: boolean) => (alt ? p.alt_color : p.color)
+const paintKey = (p: ClothPiece, alt: boolean) => `${p.texture ?? ''}|${hexRgb(colorOf(p, alt)).join()}|${p.rows}`
+
+export function textureNames(c: Cloth, internal: string, alt: boolean): string[] {
+  const uploads = [...new Set(c.pieces.flatMap((p) => (p.texture && !p.enhanced ? [p.texture] : [])))]
+  const painted = [...new Set([false, true].flatMap((side) => c.pieces.filter((p) => p.enhanced && shown(p, side)).map((p) => paintKey(p, side))))]
+  return c.pieces.map((p) => {
+    if (p.enhanced) return `clothz${internal}n${painted.indexOf(paintKey(p, alt)) + 1}`
+    return p.texture ? `${internal}cloth${uploads.indexOf(p.texture) + 1}` : STOCK_TEXTURE
+  })
+}
+
+export const writesDepth = (c: Pick<Character, 'cloth'>): boolean => c.cloth.pieces.some((p) => p.enhanced && (shown(p, false) || shown(p, true)))
+
+export function twoSided(c: Cloth, internal: string): string[] {
+  return [...new Set([false, true].flatMap((alt) => textureNames(c, internal, alt).filter((_, k) => c.pieces[k].enhanced && shown(c.pieces[k], alt))))]
 }
 
 export function textureSize(w: number, h: number): [number, number] {
@@ -73,33 +113,55 @@ export function texture(im: RgbaImage, template: gxtex.TplImage): gxtex.TplImage
   return new gxtex.TplImage(textureHeader(template, w, h), encodeImage(im, [w, h]))
 }
 
+// Where the game reads a segment's two ends: 0 is middle, 1 is right edge (0x803C4AB8).
+export const readAt = (segment: number, rows: number): [number, number] => [(segment + 1) / (rows - 1), (segment + 1) / (rows - 1) + 1 / rows]
+
+// Turns the picture to where the game reads it.
+export function painted(im: RgbaImage, color: string, rows: number): RgbaImage {
+  const src = tinted(im, hexRgb(color))
+  const out = new RgbaImage(2 * src.height, src.width)
+  const clamp = (v: number, max: number) => Math.max(0, Math.min(max, v))
+  for (let x = 0; x < out.width; x++) {
+    const read = ((x + 0.5) / src.height + 1) % 2
+    const segment = clamp(Math.floor(read * (rows - 1)) - 1, rows - 2), [from, to] = readAt(segment, rows)
+    const down = clamp(((segment + clamp((read - from) / (to - from), 1)) / (rows - 1)) * src.height - 0.5, src.height - 1)
+    const row = Math.floor(down), next = Math.min(row + 1, src.height - 1), part = down - row
+    for (let y = 0; y < out.height; y++) {
+      const a = (row * src.width + y) * 4, b = (next * src.width + y) * 4, o = (y * out.width + x) * 4
+      for (let k = 0; k < 4; k++) out.data[o + k] = Math.round(src.data[a + k] * (1 - part) + src.data[b + k] * part)
+    }
+  }
+  return out
+}
+
 function colorLine(color: string): string {
   const [r, g, b] = hexRgb(color)
   return `startcol (${hexAlpha(color)},${r},${g},${b})`
 }
 
 // The game pulls each column gap toward width / columns, from (top edge) / columns just below the pinned top row.
-export const widthKey = (p: ClothPiece) => (p.width * p.columns) / (p.columns - 1)
+export const widthKey = (p: Pick<ClothPiece, 'width' | 'columns'>) => (p.width * p.columns) / (p.columns - 1)
 
 // Hanging uses elektraHair0's keys, floating winkFireB's.
 function body(p: ClothPiece, material: string, color: string): string[] {
+  const s = strip(p)
   const shared = [
     `material ${material}`,
-    colorLine(color),
+    colorLine(p.enhanced ? '#FFFFFF' : color), // the game mixes up any other color's channels on every second edge
     `max_particles ${p.rows}`,
-    `max_particles3 ${p.columns}`,
+    `max_particles3 ${s.columns}`,
     'primitive 5',
     `markertype ${CLOTH_KIND}`,
     `endmarker ${CLOTH_KIND}`,
-    `length0 ${num(p.length)}`,
-    `width ${num(widthKey(p))}`,
+    `length0 ${num(s.length)}`,
+    `width ${num(widthKey(s))}`,
     `mass ${num(p.mass)}`,
     `drag ${num(p.drag)}`,
     ...(p.cutscenes ? [] : ['flags2 0x100']), // hidden while a cutscene plays
   ]
   if (!CLOTH_FLOATS[p.preset]) {
     return [...shared, 'max_particles2 2', `gravity ${num(p.gravity)}`, `turbulence ${num(p.turbulence)}`, 'type_flags2 0x8000080',
-      `radius0 ${num(p.radius)}`, `rendermax ${num(Math.max(10, 2 * p.length))}`]
+      `radius0 ${num(p.radius)}`, ...(p.enhanced ? [] : [`rendermax ${num(Math.max(10, 2 * p.length))}`])]
   }
   return [...shared, 'max_particles2 4', 'part_size0 1', `turbulence ${num(p.turbulence)}`, 'type_flags 0x400', `renderradius ${num(Math.max(10, 2 * p.length))}`,
     'anim0 1', 'anim1 1', ...(p.gravity ? [`gravity ${num(p.gravity)}`] : []), ...(p.radius ? [`radius0 ${num(p.radius)}`] : [])]
@@ -108,13 +170,13 @@ function body(p: ClothPiece, material: string, color: string): string[] {
 export function effectNames(fx: Effects, c: Cloth, internal: string): [string | null, string | null] | null {
   if (!hasAny(c)) return null
   const prefix = `${fx.prefix(internal)}cl`
-  const names = textureNames(c, internal)
   const first = firstIndexes(c)
   const costume = (alt: boolean): string | null => {
+    const names = textureNames(c, internal, alt)
     const groups = c.pieces.flatMap((p, k) => {
       if (!shown(p, alt)) return []
-      const name = flames.add(fx, CLOTH, body(p, names[k], alt ? p.alt_color : p.color), prefix)
-      const panels = clothPanels(p)
+      const name = flames.add(fx, CLOTH, body(p, names[k], colorOf(p, alt)), prefix)
+      const panels = strips(p)
       const out: string[] = []
       for (let i = 0; i < panels.length; i += PANELS_PER_CONTROLLER) {
         out.push(flames.add(fx, CONTROLLER, panels.slice(i, i + PANELS_PER_CONTROLLER).flatMap(([a, b]) => [`effectname ${name}`, `marker_index ${first[k] + a}`, `endmarker_id ${first[k] + b}`]), prefix))

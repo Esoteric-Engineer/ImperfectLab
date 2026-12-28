@@ -9,11 +9,12 @@ import * as gxtex from './mnroi/gxtex'
 import * as ngmtool from './mnroi/ngmtool'
 import * as shaders from './build/shaders'
 import { CLUB } from './build/basemoves'
+import { readAt, widthKey } from './build/cloth'
 import * as holster from './build/holster'
 import { conv, type Tri, unit } from './model/fit'
 import type { Model } from './model/glb'
 import type { Skeleton } from './model/skeleton'
-import { type Character, type DamageStage, type Holster, image as readImage } from './package/imperfect'
+import { type Character, type ClothPiece, type DamageStage, type Holster, image as readImage } from './package/imperfect'
 import { LabError } from './errors'
 
 export interface MeshData {
@@ -126,7 +127,7 @@ export function fittedMeshes(trisByMat: Map<number, Tri[]>, images: Map<number, 
   })
 }
 
-function rgba(im: gxtex.TplImage): RgbaImage {
+export function rgba(im: gxtex.TplImage): RgbaImage {
   return new RgbaImage(im.width, im.height, gxtex.decode(im.format, im.base(), im.width, im.height))
 }
 
@@ -146,27 +147,29 @@ export function textureImage(source: GameSource, bundle: string, texture: string
   return rgba(gxtex.readTpl(source.entry(`Bundles/${bundle}.tpl`))[0][at])
 }
 
-// The image multiplied by a color, as the game's startcol does.
-export function tinted(im: RgbaImage, rgb: [number, number, number]): RgbaImage {
-  const out = new RgbaImage(im.width, im.height, new Uint8Array(im.data))
-  for (let i = 0; i < out.data.length; i += 4) for (let k = 0; k < 3; k++) out.data[i + k] = Math.round((out.data[i + k] * rgb[k]) / 255)
-  return out
-}
-
-// Cloth panels hanging straight down, both sides drawn.
-export function clothMeshes(panels: [[number, number, number], [number, number, number], number, number][], image: RgbaImage): MeshData {
+// Strips of cloth at rest, laid out as the game does (0x803C21CC), both sides drawn.
+export function clothMeshes(strips: [[number, number, number], [number, number, number], Pick<ClothPiece, 'length' | 'width' | 'rows' | 'columns'>][], image: RgbaImage): MeshData {
   const b = new MeshBuilder()
-  for (const [a, c, length, width] of panels) {
-    const across: [number, number, number] = [c[0] - a[0], c[1] - a[1], 0]
+  for (const [from, to, { length, width, rows, columns }] of strips) {
+    const span = Math.hypot(...[0, 1, 2].map((i) => to[i] - from[i]))
+    const across: [number, number, number] = [to[0] - from[0], to[1] - from[1], 0]
     const side = unit(across.some((v) => v) ? across : [1, 0, 0])
-    const mid = [0, 1].map((i) => (a[i] + c[i]) / 2)
-    const z = (a[2] + c[2]) / 2 - length
-    const bottom = (s: number) => [mid[0] + (s * side[0] * width) / 2, mid[1] + (s * side[1] * width) / 2, z]
     const n = unit([side[1], -side[0], 0])
-    const quad: [number[], number[]][] = [[a, [0, 0]], [c, [1, 0]], [bottom(1), [1, 1]], [bottom(-1), [0, 1]]]
-    for (const [i, j, k] of [[0, 1, 2], [0, 2, 3]]) {
-      for (const v of [i, j, k]) b.vertex(quad[v][0], n, quad[v][1], [])
-      for (const v of [k, j, i]) b.vertex(quad[v][0], n.map((x) => -x), quad[v][1], [])
+    const at = (row: number, col: number): number[] => {
+      const top = [0, 1, 2].map((i) => from[i] + ((to[i] - from[i]) * col) / (columns - 1))
+      if (!row) return top
+      const down = row / (rows - 1)
+      const out = (col * (span * (1 - down) + widthKey({ width, columns }) * down)) / columns
+      return [from[0] + side[0] * out, from[1] + side[1] * out, top[2] - (row * length) / rows]
+    }
+    for (let col = 0; col + 1 < columns; col++) {
+      for (let row = 0; row + 1 < rows; row++) {
+        const quad = [[0, 0], [0, 1], [1, 1], [1, 0]].map(([r, c]): [number[], number[]] => [at(row + r, col + c), [0.5 + 0.5 * readAt(row, rows)[r], c]])
+        for (const [i, j, k] of [[0, 1, 2], [0, 2, 3]]) {
+          for (const v of [i, j, k]) b.vertex(quad[v][0], n, quad[v][1], [])
+          for (const v of [k, j, i]) b.vertex(quad[v][0], n.map((x) => -x), quad[v][1], [])
+        }
+      }
     }
   }
   return b.done(image)

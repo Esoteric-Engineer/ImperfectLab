@@ -183,6 +183,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   if (r.lasers.length) r.dol = D.laser(r.dol, r.lasers)
   if (r.bloods.length) r.dol = D.blood(r.dol, r.bloods)
   if (batch.some(cel.hasAny)) r.dol = D.cel(r.dol)
+  if (batch.some(cloth.writesDepth)) r.dol = D.cloth(r.dol)
   const dives = wallDives(batch)
   if (batch.some(noWallRunUp) || dives.length) r.dol = D.walls(r.dol, batch.some(noWallRunUp), dives)
   if (batch.some(impersonates)) r.dol = D.impersonate(r.dol, impersonationData())

@@ -36,6 +36,7 @@ const CASES: [DolFeature, (c: imperfect.Character) => void][] = [
   ['gun_flash', (c) => { c.zButton = z({ gun: { ...imperfect.defaultGun('right'), flash: { color: '#FF8000', alt_color: '#FF8000' } } }) }],
   ['props', (c) => { c.props = [imperfect.defaultHeldProp(41)] }],
   ['range_pull', (c) => { c.base = 'magneto'; c.moveReach = { WirePullFly: {} } }],
+  ['cloth_depth', (c) => { c.cloth = { pieces: [imperfect.clothPreset('cape')] } }],
   ['grenade', (c) => { c.grenade = imperfect.defaultGrenade(59) }],
 ]
 

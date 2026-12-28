@@ -522,7 +522,7 @@ function ClothCard() {
     <ToggleCard title="Cloth" checked={cl.pieces.length > 0} onChange={(on) => setPieces(on ? [clothPreset('hair')] : [])}
       note="Material strips that hang from the body and swing as it moves.">
       <Note>
-        Each piece hangs a flat strip from every pair of neighboring points, as long as its length, with its picture stretched once from top to bottom.
+        Each piece hangs a flat strip from every pair of neighboring points. Its picture is stretched from top to bottom and repeats on each segment across.
         A strip is as wide as the gap between its points only at the top, then narrows or widens to its width at the bottom: 0 tapers it to a point, as Elektra's hair does.
         Points sit on a bone, in meters from it: X to the character's right, Y forward, Z up.
       </Note>
@@ -538,7 +538,7 @@ function ClothCard() {
       </div>
       <PlacementView first="back" method="clothPreview" what="the cloth" />
       <Note>
-        The preview shows each strip at rest, straight down. In the game they swing, so check them there.
+        The preview shows each strip at rest, laid out as the game does. In the game they swing, and pieces that are not enhanced show from one side only, so check them there.
         {bytes > 0 ? ` The cloth adds ${bytes} bytes to the game's effect memory.` : ''} Each picture is added to the textures of each costume that shows its piece, at most {cloth.TEXTURE_MAX} pixels a side.
       </Note>
     </ToggleCard>
@@ -594,8 +594,12 @@ function ClothPieceCard({ index, onRemove, onChoose, onStock }: { index: number;
         <label>Segments across</label>
         <NumberInput value={p.columns} min={CLOTH_COLUMNS[0]} max={CLOTH_COLUMNS[1]} step={1} onChange={(v) => set('columns', Math.round(v))} />
       </div>
-      <label className="check"><input type="checkbox" checked={p.cutscenes} onChange={(ev) => set('cutscenes', ev.target.checked)} /> Show in cutscenes</label>
-      <Note>The color multiplies the picture: white keeps it as it is, black makes it black. A fully transparent color (0%) gives that costume none of this piece.</Note>
+      <div className="row tight">
+        <label className="check"><input type="checkbox" checked={p.cutscenes} onChange={(ev) => set('cutscenes', ev.target.checked)} /> Show in cutscenes</label>
+        <label className="check"><input type="checkbox" checked={p.enhanced} onChange={(ev) => set('enhanced', ev.target.checked)} /> Enhanced</label>
+      </div>
+      <Note>Enhanced cloth hangs evenly, at its true color, and shows from every angle. Without it, the game leans each strip toward its second point and draws only one side.</Note>
+      <Note>A fully transparent color (0%) gives that costume none of this piece.</Note>
       <table className="gameplay grid">
         <thead><tr><th>Point</th><th>Bone</th><th>X</th><th>Y</th><th>Z</th><th /></tr></thead>
         <tbody>

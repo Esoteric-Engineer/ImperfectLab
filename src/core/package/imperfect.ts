@@ -358,7 +358,7 @@ export interface ClothPiece {
   points: ClothPoint[]
   closed: boolean
   length: number
-  width: number // each strip's width at the bottom; it narrows or widens to it from its top edge
+  width: number // the strip's width at the bottom
   rows: number
   columns: number
   mass: number
@@ -366,7 +366,8 @@ export interface ClothPiece {
   gravity: number
   turbulence: number
   radius: number
-  cutscenes: boolean // false hides it while a cutscene plays, as Elektra's hair
+  cutscenes: boolean // false = hidden during cutscenes
+  enhanced: boolean // hangs evenly and shows from both sides
   texture: string | null // a textures/ member; null is the game's hair texture
   color: string
   alt_color: string
@@ -388,10 +389,10 @@ const CLOTH_POINTS: Record<ClothPreset, [ClothPoint[], boolean]> = {
 }
 // cape and tail start from hair (elektraHair0) and tendrils (winkFireB)
 const CLOTH_SETTINGS: Record<ClothPreset, Omit<ClothPiece, 'preset' | 'points' | 'closed' | 'texture' | 'color' | 'alt_color'>> = {
-  hair: { length: 0.7, width: 0, rows: 6, columns: 2, mass: 5, drag: 0, gravity: 0, turbulence: 0, radius: 0.18, cutscenes: false },
-  tendrils: { length: 5, width: 0.01, rows: 6, columns: 2, mass: 0.01, drag: 1, gravity: 0, turbulence: 5, radius: 0, cutscenes: true },
-  cape: { length: 1.2, width: 0.5, rows: 8, columns: 5, mass: 5, drag: 0, gravity: 0, turbulence: 0, radius: 0.3, cutscenes: true },
-  tail: { length: 1, width: 0.07, rows: 8, columns: 2, mass: 0.05, drag: 1, gravity: 0, turbulence: 0, radius: 0, cutscenes: true },
+  hair: { length: 0.7, width: 0, rows: 6, columns: 2, mass: 5, drag: 0, gravity: 0, turbulence: 0, radius: 0.18, cutscenes: false, enhanced: false },
+  tendrils: { length: 5, width: 0.01, rows: 6, columns: 2, mass: 0.01, drag: 1, gravity: 0, turbulence: 5, radius: 0, cutscenes: true, enhanced: false },
+  cape: { length: 1.2, width: 0.5, rows: 8, columns: 5, mass: 5, drag: 0, gravity: 0, turbulence: 0, radius: 0.3, cutscenes: true, enhanced: true },
+  tail: { length: 1, width: 0.07, rows: 8, columns: 2, mass: 0.05, drag: 1, gravity: 0, turbulence: 0, radius: 0, cutscenes: true, enhanced: false },
 }
 export const CLOTH_FLOATS: Record<ClothPreset, boolean> = { hair: false, tendrils: true, cape: false, tail: true }
 
@@ -1174,7 +1175,7 @@ function readCloth(v: unknown, files: Map<string, Uint8Array>): Cloth {
   return {
     pieces: pieces.map((p0, k) => {
       const what = `cloth.pieces[${k}]`
-      const p = keys(p0, ['preset', 'points', 'closed', 'length', 'width', 'rows', 'columns', 'mass', 'drag', 'gravity', 'turbulence', 'radius', 'cutscenes', 'texture', 'color', 'alt_color'], what)
+      const p = keys(p0, ['preset', 'points', 'closed', 'length', 'width', 'rows', 'columns', 'mass', 'drag', 'gravity', 'turbulence', 'radius', 'cutscenes', 'enhanced', 'texture', 'color', 'alt_color'], what)
       const preset = str(p.preset, `${what}.preset`, 10) as ClothPreset
       if (!CLOTH_PRESETS.includes(preset)) throw new LabError(`manifest: ${what}.preset is one of ${CLOTH_PRESETS.join(', ')}`)
       const d = clothPreset(preset)
@@ -1205,6 +1206,7 @@ function readCloth(v: unknown, files: Map<string, Uint8Array>): Cloth {
         turbulence: n('turbulence', CLOTH_TURBULENCE),
         radius: n('radius', CLOTH_RADIUS),
         cutscenes: typed<boolean>(p.cutscenes ?? d.cutscenes, 'boolean', `${what}.cutscenes`),
+        enhanced: typed<boolean>(p.enhanced ?? false, 'boolean', `${what}.enhanced`),
         texture,
         color: color(p.color ?? d.color, `${what}.color`),
         alt_color: color(p.alt_color ?? d.alt_color, `${what}.alt_color`),

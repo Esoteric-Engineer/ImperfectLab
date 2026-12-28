@@ -160,3 +160,10 @@ export function unpremultiply(im: RgbaImage): RgbaImage {
   }
   return out
 }
+
+// The image multiplied by a color, as the game's startcol does.
+export function tinted(im: RgbaImage, rgb: [number, number, number]): RgbaImage {
+  const out = im.copy()
+  for (let i = 0; i < out.data.length; i += 4) for (let k = 0; k < 3; k++) out.data[i + k] = Math.round((out.data[i + k] * rgb[k]) / 255)
+  return out
+}

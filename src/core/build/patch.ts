@@ -9,7 +9,7 @@ import * as D from '../game/dol'
 import * as R from '../game/roster'
 import type { GameSource } from '../game/source'
 import { hueShift } from '../image/filters'
-import { damageImages } from '../preview'
+import { damageImages, rgba } from '../preview'
 import { resizeLanczos } from '../image/resample'
 import { RgbaImage } from '../image/rgba'
 import * as gshtool from '../mnroi/gshtool'
@@ -209,6 +209,7 @@ export class Builder {
     if (this.r.laser) this.r.dol = D.laser(this.r.dol, [this.r.laser])
     if (this.r.blood) this.r.dol = D.blood(this.r.dol, [this.r.blood])
     if (cel.hasAny(c)) this.r.dol = D.cel(this.r.dol)
+    if (cloth.writesDepth(c)) this.r.dol = D.cloth(this.r.dol)
     const dives = wallDives([c])
     if (noWallRunUp(c) || dives.length) this.r.dol = D.walls(this.r.dol, noWallRunUp(c), dives)
     if (impersonates(c)) this.r.dol = D.impersonate(this.r.dol, impersonationData())
@@ -228,7 +229,7 @@ export class Builder {
     this.sounds()
     const set = effectsets.setOf(auraSet(this.c))
     const additive = [...(laserOf(this.c) ? laser.TEXTURES.map(([, n]) => n) : []), ...(set ? [set.texture.name] : [])]
-    this.r.sets.set('Materials/Shaders/shaders.nsa', shaders.build(this.src.entry('Materials/Shaders/shaders.nsa'), materials, this.texture2, additive))
+    this.r.sets.set('Materials/Shaders/shaders.nsa', shaders.build(this.src.entry('Materials/Shaders/shaders.nsa'), materials, this.texture2, additive, cloth.twoSided(this.c.cloth, this.c.internalName)))
     this.progress('Select screen, portraits and HUD')
     this.ui()
     this.r.adds = new Map([...this.uiAdds, ...this.bundleAdds, ...this.r.adds])
@@ -555,12 +556,15 @@ export class Builder {
 
   private clothTextures(alt: boolean, has: (texture: string) => boolean, extra: [string, gxtex.TplImage][], template: gxtex.TplImage): [string, gxtex.TplImage][] {
     const c = this.c
-    const names = cloth.textureNames(c.cloth, c.internalName)
+    const names = cloth.textureNames(c.cloth, c.internalName, alt)
     const out: [string, gxtex.TplImage][] = []
     const taken = (n: string) => has(n) || [...extra, ...out].some(([m]) => m.toLowerCase() === n.toLowerCase())
     c.cloth.pieces.forEach((p, k) => {
       if (!cloth.shown(p, alt) || taken(names[k])) return
-      out.push(p.texture ? [names[k], cloth.texture(readImage(c.files.get(p.texture)!), template)] : this.borrowTexture(cloth.STOCK_BUNDLE, "Elektra's", cloth.STOCK_TEXTURE))
+      const upload = p.texture ? readImage(c.files.get(p.texture)!) : null
+      const stock = () => this.borrowTexture(cloth.STOCK_BUNDLE, "Elektra's", cloth.STOCK_TEXTURE)
+      if (p.enhanced) out.push([names[k], cloth.texture(cloth.painted(upload ?? rgba(stock()[1]), alt ? p.alt_color : p.color, p.rows), template)])
+      else out.push(upload ? [names[k], cloth.texture(upload, template)] : stock())
     })
     if (out.length) this.note(`cloth${alt ? ' (costume 2)' : ''}: ${out.map(([n, t]) => `${n} ${Math.round(t.size() / 1024 * 10) / 10} KB`).join(', ')} added to the bundle`)
     return out
@@ -683,8 +687,8 @@ export class Builder {
       if (this.eyesReplace) this.note(`glowing eyes: they replace ${set ? set.label : `${this.base.label}'s own`} (${own[0]})`)
     }
     if (clothed) {
-      const names = cloth.textureNames(c.cloth, c.internalName)
-      const pieces = c.cloth.pieces.map((p, k) => `${p.preset} (${clothPanels(p).length} panel${clothPanels(p).length === 1 ? '' : 's'}, ${formatG(p.length)} m, ${names[k]}${['1', '2'].filter((_, i) => !cloth.shown(p, i === 1)).map((n) => `, none in costume ${n}`).join('')})`)
+      const names = [false, true].map((alt) => cloth.textureNames(c.cloth, c.internalName, alt))
+      const pieces = c.cloth.pieces.map((p, k) => `${p.preset} (${clothPanels(p).length} panel${clothPanels(p).length === 1 ? '' : 's'}, ${formatG(p.length)} m${p.enhanced ? ', enhanced' : ''}, ${[...new Set(names.filter((_, i) => cloth.shown(p, i === 1)).map((n) => n[k]))].join(' and ') || names[0][k]}${['1', '2'].filter((_, i) => !cloth.shown(p, i === 1)).map((n) => `, none in costume ${n}`).join('')})`)
       this.note(`cloth: ${pieces.join('; ')}`)
     }
     if (fire) this.note(`flames: ${c.flames.body ? "over the whole body (Human Torch's body fire)" : `on the ${c.flames.parts.join(', ')}`}`)
@@ -1329,6 +1333,7 @@ export function report(characters: Character | Character[], result: Result): str
   if (chars.some(impersonates)) lines.push('main.dol: a new text section runs Z\'s Impersonation, hooked from fn_800FB944 (in place of the Z actions\' hook), fn_800B1884, fn_800B18EC, fn_800ACD20, fn_8010CDCC, fn_80097614, fn_80097CE8, fn_8019C75C, fn_8019D128, fn_8019CEA0, fn_80024D78 and fn_8001A7BC')
   if (chars.some((c) => damageStages(c).length)) lines.push('main.dol: a new text section changes each fighter\'s costume textures with its health, hooked from fn_801A479C')
   if (chars.some(cel.hasAny)) lines.push('main.dol: fn_8023BC54 draws a material whose texture2 is named cel_* with cel shading')
+  if (chars.some(cloth.writesDepth)) lines.push('main.dol: fn_8022AB50 makes a material whose texture is named clothz* write depth and repeat its texture')
   const cache = result.dol ? D.readEffectCache(result.dol) : null
   if (cache && cache !== nfxtool.CACHE_SIZE) lines.push(`main.dol: effect cache ${nfxtool.CACHE_SIZE} -> ${cache} bytes`)
   const sorted = (m: Map<string, Uint8Array>) => [...m].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
