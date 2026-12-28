@@ -52,7 +52,7 @@ What each base's full tint needs:
 
 The **Effect parts** card on the **Aura** page (`aura.off`, [`FORMAT.md`](FORMAT.md#aura)):
 
-- **Only what is seen goes.** Damage, what a hit puts on the opponent, camera shake and rumble stay.
+- **Only what is seen goes.** Damage and the mark it leaves, what a hit puts on the opponent, camera shake and rumble stay.
 - **An effect is off everywhere the base's tuning field starts it,** moves and cutscenes included. A borrowed move or cutscene set to its own character's effects keeps it only if an effect slot is free for it. An effect drawn inside another one still shows there.
 - **Memory and space.** Most bases need 6 bytes of the effect cache. Effects with a hit or a shake inside take more: up to 3,462 bytes for all of Aftershock's. Anything but `power_aura` alone needs the character's own tuning file, so it takes a line in the [tuning list](#tuning).
 
@@ -63,6 +63,7 @@ Character effect swaps, including Doctor Doom PSP (`aura.set` `doom`, [`FORMAT.m
 ### All characters
 
 - **Arcs need a free effect slot.** Each arc is added to the character's tuning; when none is left the moves don't start it.
+- **The base's other effects stay.** A borrowed move or cutscene that keeps the base's effects can start one that means something else on its own character, such as Iron Man's chest beam in Magneto's victory, unless it's turned off under **Effect parts**.
 
 ### Doctor Doom PSP
 
@@ -94,12 +95,19 @@ A character's `blood` ([`FORMAT.md`](FORMAT.md)):
 
 The **Cloth** card on the **Aura** page (manifest [`cloth`](FORMAT.md#cloth)) uses the game's `cloth` effect:
 
-- **Strips, not a mesh.** Each strip is a flat grid hung from two points. Its picture is stretched once from top to bottom, so a cape of several strips repeats the picture on each one. The picture is at most 256 pixels a side and keeps only full or no transparency.
+- **Strips, not a mesh.** Each strip is a flat grid hung from two points. Its picture repeats on each segment across. The picture is at most 256 pixels a side and has no transparency.
 - **Width.** A strip's top edge is pinned between its two points and narrows or widens below it toward `width`. Just under the top, a two-column strip is only about half as wide as its points are apart, so a cape or tail needs its own `width`.
+- **Without `enhanced`**, a strip is as the game draws it:
+  - It shows from one side only.
+  - All of its flare goes to the second point's side, so a cape leans that way.
+  - It ends one row short of `length` (an eighth, with 8 rows).
+  - Any color but white shows dark bands.
+  - The picture is turned a quarter turn: only its right half is read, plus a little of the left at the bottom, skipping a thin band at each row.
+- **With `enhanced`**, the picture is mirrored across each strip's middle.
 - **Fading.** While Z-button stealth fades the character (`z_button.stealth.visible`), its cloth is hidden at any `visible`, because the game draws cloth without its transparency.
 - **Collision.** The strips keep out of one ball on the character, not its body, so a long cape or tail can pass through the legs.
-- **Effect memory.** A piece takes about 175 bytes of the effect cache plus 30 for each strip (204 for a cape, 264 for the three-strip tail, 414 for Elektra's 8-strip hair), twice that when the two costumes' colors differ. A block holds at most 28 records, so a piece of more than nine strips is split over two controllers.
-- **Textures.** Each picture is added to the textures of each costume that shows its piece (a 128x128 picture adds 8 KB to each); Elektra's hair adds 2 KB when the base doesn't have it.
+- **Effect memory.** A piece takes about 175 bytes of the effect cache plus 30 for each strip (204 for a cape, 210 for an enhanced one, 264 for the three-strip tail, 414 for Elektra's 8-strip hair), twice that when the two costumes' colors differ. A block holds at most 28 records, so a piece of more than nine strips is split over two controllers.
+- **Textures.** Each picture is added to the textures of each costume that shows its piece (a 128x128 picture adds 8 KB to each, or 16 KB with `enhanced`, which also needs one per color); Elektra's hair adds 2 KB when the base doesn't have it.
 
 ## Blade sheen
 

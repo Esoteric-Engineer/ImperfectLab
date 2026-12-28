@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as auraparts from '../src/core/build/auraparts'
 import { checkBatch } from '../src/core/build/batch'
 import * as effects from '../src/core/build/effects'
+import * as effectsets from '../src/core/build/effectsets'
 import * as moves from '../src/core/build/moves'
 import { Builder } from '../src/core/build/patch'
 import type { Result } from '../src/core/build/patch'
@@ -54,6 +55,11 @@ describe('aura.off manifest', () => {
     }
   })
 
+  it("keeps only the effect sets' names when the base changes", () => {
+    expect(effectsets.kept(['irnManBeam', 'DoomBlock', 'doomFlyFX', imperfect.POWER_AURA]).sort()).toEqual(['doomBlock', 'doomFlyFX'])
+    expect(effectsets.kept(['irnManBeam'])).toEqual([])
+  })
+
   it('ignores case when an effect is switched', () => {
     for (const name of ['spidPowerMode', imperfect.POWER_AURA]) {
       const off = [name.toUpperCase(), 'spidThread']
@@ -64,12 +70,12 @@ describe('aura.off manifest', () => {
     expect(imperfect.isOff(['spidThread'], 'spidPowerMode')).toBe(false)
   })
 
-  it('does nothing with an effect set, and says so', () => {
-    const c = packaged(['spidPowerMode'])
-    expect(imperfect.auraOff(c)).toEqual(['spidPowerMode'])
+  it('applies with an effect set too', () => {
+    const c = packaged(['spidWebArmL', 'doomBlock'])
     c.aura.set = 'doom'
-    expect(imperfect.auraOff(c)).toEqual([])
-    expect(imperfect.problems(c).some(([level, text]) => level === 'note' && text.includes('turned off'))).toBe(true)
+    expect(imperfect.auraOff(c)).toEqual(['spidWebArmL', 'doomBlock'])
+    expect(imperfect.problems(c).some(([, text]) => text.includes('turned off'))).toBe(false)
+    expect(imperfect.auraOff(imperfect.load(imperfect.save(c)))).toEqual(['spidWebArmL', 'doomBlock'])
   })
 })
 
@@ -267,6 +273,102 @@ describe.skipIf(!ISO)('aura parts', () => {
     const choices = { moves: { SuperAttack1: 'spiderman' }, moveEffects: { SuperAttack1: 'theirs' as const }, moveLines: lines, cutscenes: cuts }
     expect(cutscenes.effectFit(src(), 'venom', choices).finisher).toMatchObject({ fit: 4, total: 4 })
     expect(cutscenes.effectFit(src(), 'venom', { ...choices, off }).finisher).toMatchObject({ fit: 3, total: 4 })
+  })
+
+  const doom = (off: string[], cutsceneEffects: imperfect.Cutscenes['effects'] = {}) => {
+    const c = character('ironman')
+    c.aura = { ...c.aura, mode: 'base', set: 'doom', off }
+    c.cutscenes = { victory: 'magneto', finisher: 'johnnyohm', audio: {}, effects: cutsceneEffects, animation: {} }
+    const r = new Builder(src(), c).build()
+    const motions = nmstool.parse(r.adds.get(`Motions/${moves.motionSetName('Synth')}`)!).motions()
+    const recs = new Map(ngbtool.parse(r.adds.get('Bundles/synth.ngb')!).map((x) => [x.name.toLowerCase(), x]))
+    const { fx, names } = built(r, 'ironman')
+    const starts = (state: string) => started(names, recs.get(motions.get(state.toLowerCase())!.anim.toLowerCase())!.events.filter(([, t]) => t === 0x48).map(([, , k]) => k))
+    return { c, r, fx, names, starts }
+  }
+
+  it("turns off the chest beam an Iron Man base keeps under Doctor Doom's effects", () => {
+    const { base, tun } = at('ironman')
+    const left = auraparts.parts(nfx(), tun, base, effectsets.replaced(effectsets.DOOM))
+    expect(left.find((p) => p.name === 'irnManBeam')?.fields).toEqual([82])
+    expect(left.find((p) => p.name === 'irnManChrgFX')?.fields).toEqual([242])
+    expect(left.flatMap((p) => p.fields).some((fid) => effectsets.replaced(effectsets.DOOM).has(fid))).toBe(false)
+    const kept = doom([]), gone = doom(['irnManBeam'])
+    expect(kept.names(82).every((n) => draws(kept.fx, n))).toBe(true)
+    expect(gone.names(82)).toHaveLength(tuning.SLOTS)
+    expect(gone.names(82).some((n) => draws(gone.fx, n))).toBe(false)
+    // nor its scorch mark
+    expect(gone.fx.tree(gone.names(82)).every((b) => nfxtool.TYPES[b.type] === 'controller')).toBe(true)
+    expect(gone.fx.used()).toBeLessThan(kept.fx.used() - 1000)
+    for (const fid of [80, 81, 85, 86, 242, 243]) expect(gone.names(fid).every((n) => draws(gone.fx, n)), `field ${fid}`).toBe(true)
+    for (const fid of [98, 101, 203]) expect(gone.names(fid), `field ${fid}`).toEqual(kept.names(fid))
+  })
+
+  it("turns off the always-on and blade sheen effects a set leaves in other fields", () => {
+    const fx = nfx(), replaced = effectsets.replaced(effectsets.DOOM)
+    for (const [key, name, fid] of [['daredevil', 'ddFX', 84], ['humantorch', 'htBodyFire', 242], ['defcon', 'defconHair', 242], ['elektra', 'elektraHair', 84], ['wolverine', 'wolvAnimGlint', 80]] as [string, string, number][]) {
+      const { base, tun } = at(key)
+      expect(auraparts.parts(fx, tun, base).some((p) => p.name === name), key).toBe(false)
+      expect(auraparts.parts(fx, tun, base, replaced).find((p) => p.name === name)?.fields, key).toEqual([fid])
+      const c = character(key)
+      c.aura = { ...c.aura, mode: 'base', set: 'doom', off: [name] }
+      const { fx: out, names } = built(new Builder(src(), c).build(), key)
+      expect(names(fid).some((n) => draws(out, n)), key).toBe(false)
+    }
+  })
+
+  it('refuses a tint of nothing unless something of the base is really off', () => {
+    const tint = (base: string, off: string[]) => {
+      const c = character(base)
+      c.aura = { ...c.aura, mode: 'tint', tint: 'all', off }
+      return () => new Builder(src(), c).build()
+    }
+    for (const off of [[], ['doomBlock'], [imperfect.POWER_AURA], ['nope']]) expect(tint('thing', off), off.join()).toThrow(/has no effects to tint/)
+    const { base, tun } = at('ironman')
+    expect(tint('ironman', auraparts.parts(nfx(), tun, base).map((p) => p.name))).not.toThrow()
+  })
+
+  it("turns each of Doctor Doom's own effects off by itself", () => {
+    const set = effectsets.DOOM, kept = doom([])
+    expect(set.switches.map(([n]) => n).sort()).toEqual([...set.fields.map(([, n]) => n).filter(Boolean), ...set.fired].sort())
+    const events = { doomBlock: 'BlockStart', doomHandChargeR: 'SuperAirRangedAttack' } as Record<string, string>
+    for (const state of Object.values(events)) expect(kept.starts(state).length, state).toBe(1)
+    for (const [name] of set.switches) {
+      const { fx, names, starts } = doom([name])
+      for (const [fid, n] of set.fields) {
+        if (!n) continue
+        if (n === name) expect(names(fid).some((x) => draws(fx, x)), name).toBe(false)
+        else expect(names(fid), `${name}: field ${fid}`).toEqual(kept.names(fid))
+      }
+      for (const [n, state] of Object.entries(events)) expect(starts(state), `${name}: ${state}`).toEqual(n === name ? [] : [n])
+    }
+  })
+
+  it('measures an effect set with parts off as the build makes it', () => {
+    const { base } = at('ironman')
+    const before = nfx().used()
+    for (const off of [[], ['irnManBeam'], ['doomPowerOn'], ['doomBlock', 'irnManChrgFX', 'doomSuperBlock']]) {
+      const c = character('ironman')
+      c.aura = { ...c.aura, mode: 'tint', tint: 'power', set: 'doom', color: '#50FF50', alt_color: '#A840C4', off }
+      const fx = new effects.Effects(new Builder(src(), c).build().sets.get('Misc/game.nfx')!)
+      const plan = effects.tintPlans(src(), base, effectsets.DOOM, nfx(), off).power
+      expect(fx.used() - before, off.join()).toBe(plan.bytes)
+      const extra = effects.sharedExtra(src(), [[base, 'power', [false, false], effectsets.DOOM, off]])
+      expect(extra, off.join()).toBe(plan.extra)
+    }
+  })
+
+  it("counts the room for a cutscene's effects with the set's own slots taken", () => {
+    const count = (off: string[]) => {
+      const { c, r } = doom(off, { finisher: 'theirs' })
+      const note = r.notes.find((n) => n.startsWith('cutscenes: finisher'))!
+      const fit = cutscenes.effectFit(src(), 'ironman', { ...c, off, set: 'doom' }).finisher!
+      expect(note, off.join()).toContain(`; ${fit.fit} of Johnny Ohm's effects`)
+      expect(note.includes(`, ${fit.total - fit.fit} more left`), off.join()).toBe(fit.fit < fit.total)
+      return fit.fit
+    }
+    const all = count([])
+    expect(count(['doomBlock', 'doomHandChargeR'])).toBeGreaterThan(all)
   })
 
   it('turns an effect off whatever the case of its name', () => {

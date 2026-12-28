@@ -72,7 +72,7 @@ Unknown keys are an error. A reader refuses a `version` newer than it knows and 
   "flames": {"parts": ["head"], "body": false, "color": null, "alt_color": "#40A0FF", "size": 1.2, "base_effect": true},
   "trails": {"parts": ["arms", "legs"], "color": "#FFFFFF60", "alt_color": "#40A0FF80", "length": 0.2},
   "eyes": {"color": "#FF2000", "alt_color": "#40A0FF", "size": 1.2, "position": [0.033, 0.129, 0.046]},
-  "cloth": {"pieces": [{"preset": "cape", "points": [{"bone": "R.clavicle", "offset": [0.17, -0.15, -0.02]}, {"bone": "L.clavicle", "offset": [-0.17, -0.15, -0.02]}], "closed": false, "length": 1.2, "width": 0.5, "rows": 8, "columns": 5, "mass": 5, "drag": 0, "gravity": 0, "turbulence": 0, "radius": 0.3, "cutscenes": true, "texture": "textures/cloth1.png", "color": "#FFFFFF", "alt_color": "#FFFFFF"}]},
+  "cloth": {"pieces": [{"preset": "cape", "points": [{"bone": "R.clavicle", "offset": [0.17, -0.15, -0.02]}, {"bone": "L.clavicle", "offset": [-0.17, -0.15, -0.02]}], "closed": false, "length": 1.2, "width": 0.5, "rows": 8, "columns": 5, "mass": 5, "drag": 0, "gravity": 0, "turbulence": 0, "radius": 0.3, "cutscenes": true, "enhanced": true, "texture": "textures/cloth1.png", "color": "#FFFFFF", "alt_color": "#FFFFFF"}]},
   "projectile": {"base": "ironman", "color": "#FF2000", "alt_color": "#FF2000", "from": "bone", "bone": "head", "position": [0, 0.629, 0.046]},
   "stats": {"display": {"normal": [7, 4, 3, 6, 5, 4], "alt": [7, 4, 3, 6, 5, 4]}, "gameplay": {"damage_taken": 0.7, "lift": "medium", "wire_swing": false}},
   "ui": {"select": {"ready": {"scale": 0.8, "anchor": [210, 75], "glow": "#3CFF5A6E"}}, "fade": 36, "strip_scale": null, "ready_voice": null, "banner": true},
@@ -148,7 +148,7 @@ A base whose full tint needs more memory than a match can spare is built as `pow
 
 `glint` (optional, Wolverine and Elektra bases only, ignored with a `set`): the power-mode sheen down the claws or sai. Left out keeps the base's. Otherwise `{right, left}`, each `null` (no sheen on that hand) or `{bone, from, to}`: the sheen runs from `from` to `to`, each three offsets in meters (-1 to 1) from `bone`, a body bone named as in `projectile.bone` or a game bone number (0-255; the build refuses one the model lacks). Both `null` turns it off. See [`LIMITATIONS.md`](LIMITATIONS.md#blade-sheen).
 
-`off` (optional, ignored with a `set`, left out when empty): the base's effects turned off on both costumes, whatever the `mode`. A list of costume 1 effect names from the base's tuning, such as `spidPowerMode`; names the base doesn't have are ignored. `power_aura` is the built-in power aura of Heatwave, Human Torch, Iron Man, Johnny Ohm, Megalith, Storm and Van Roekel. See [`LIMITATIONS.md`](LIMITATIONS.md#effects-turned-off).
+`off` (optional, left out when empty): the effects turned off on both costumes, whatever the `mode`. A list of costume 1 effect names from the base's tuning, such as `spidPowerMode`; names the base doesn't have are ignored. With a `set`, the names are the base's effects the set doesn't replace, and the set's own: `doomPowerOn`, `doomFlyFX`, `doomSuperBlock`, `doomBlock` and `doomHandChargeR` for `doom`. `power_aura` is the built-in power aura of Heatwave, Human Torch, Iron Man, Johnny Ohm, Megalith, Storm and Van Roekel, which a `set` always turns off. See [`LIMITATIONS.md`](LIMITATIONS.md#effects-turned-off).
 
 ### `flames`
 Optional; left out when every key has its default. Fire that burns on the character all match, on top of the `aura`:
@@ -177,15 +177,16 @@ Optional; left out keeps the game's red. The color of the blood the character lo
 
 ### `cloth`
 Optional; left out with no pieces. The game's `cloth` effect, which Elektra's hair and Paradox's tendrils use: strips that hang from the body and swing as it moves ([`LIMITATIONS.md`](LIMITATIONS.md#cloth)). `pieces` holds up to 6, each:
-- `preset`: `hair` (Elektra's), `tendrils` (Paradox's), `cape` or `tail`. `hair` and `cape` hang as Elektra's hair does, `tendrils` and `tail` float as Paradox's do. A left-out key below takes the preset's value.
+- `preset`: `hair` (Elektra's), `tendrils` (Paradox's), `cape` or `tail`. `hair` and `cape` hang as Elektra's hair does, `tendrils` and `tail` float as Paradox's do. A left-out key below takes the preset's value, except `enhanced`.
 - `points`: 2-12 points, each `{bone, offset}`: `bone` as in `projectile.bone` or a game bone number (0-255), `offset` three meters (-1 to 1) from it (X to the character's right, Y forward, Z up). A strip hangs from each pair of neighboring points.
 - `closed`: `true` also hangs a strip from the last point to the first.
 - `length`: 0.05-6, the strips' length in meters.
 - `width`: 0-2, each strip's width in meters at the bottom. A strip is as wide as the gap between its points only at the top; 0 tapers it to a point.
-- `rows`, `columns`: 2-12 and 2-8, the strip's segments down and across.
+- `rows`, `columns`: 2-12 and 2-8, the strip's points down and across; with `enhanced`, each half's (at least 3 across).
 - `mass` (0.001-20), `drag` (0-10), `gravity` (-50-50), `turbulence` (0-50) and `radius` (0-2, a ball the strips keep out of; 0 keeps the game's own).
 - `cutscenes`: `false` hides the piece while a cutscene plays. Only `hair` defaults to `false`.
-- `texture` (default `null`): a `textures/` member, drawn stretched once from the top of each strip to the bottom; `null` is Elektra's hair texture.
+- `enhanced` (default `false`): `true` draws both sides and hangs each strip evenly, at its full length and true color ([`LIMITATIONS.md`](LIMITATIONS.md#cloth)).
+- `texture` (default `null`): a `textures/` member, repeated on each segment across; `null` is Elektra's hair texture. With `enhanced` it runs once from the top of each strip to the bottom.
 - `color`, `alt_color` (default `#000000`): `#RRGGBB` or `#RRGGBBAA`, multiplying the texture in that costume; fully transparent means no strips in it.
 
 `length`, `width` and `radius` are scaled by `model.size`.

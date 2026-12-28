@@ -43,6 +43,7 @@ export interface BaseDetails {
   setTint: Record<string, Record<string, TintPlan>>
   alwaysOn: string | null
   auraParts: { name: string; label: string }[]
+  setParts: Record<string, { name: string; label: string }[]>
   powerAura: boolean
   effects: Figures
   sizes: Record<string, [number, number]>

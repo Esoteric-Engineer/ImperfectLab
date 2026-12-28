@@ -27,6 +27,9 @@ const ACTIONS = ['damage', 'ctrldamage', 'spawner']
 const CONTROLLER = nfxtool.TYPES.indexOf('controller')
 const SPAWNER = nfxtool.TYPES.indexOf('spawner')
 const UNSEEN = ['damage', 'ctrldamage', 'worldfx'] // worldfx: camera shake and rumble
+const HURTS = ['damagemin', 'damagemax', 'force', 'effect0']
+// Damage that only leaves a ground mark.
+const isMark = (b: nfxtool.Block) => nfxtool.TYPES[b.type] === 'damage' && !b.lines.some((l) => HURTS.includes(nfxtool.tokens(l)[0]?.toLowerCase()))
 const SPAWNS = 'template'
 export type EffectRules = Pick<BuildTarget, 'effectCacheMax' | 'wholeNamePrefixes'>
 export const CACHE_MAX = GAMECUBE.effectCacheMax
@@ -42,7 +45,7 @@ export function cacheSize(used: number): number {
 // What a tint copies, per costume.
 // replaced: an effect set's fields; it also replaces effect1
 export function roots(fx: Effects, tun: tuning.Tuning, base: BaseCharacter, level = 'all', replaced: Set<number> | null = null, off: string[] = []): [string[], string[]] {
-  const gone = new Set(auraparts.chosen(fx, tun, base, off).flatMap((p) => p.fields))
+  const gone = new Set(auraparts.silent(fx, tun, base, off, replaced ?? undefined))
   const normal = replaced ? [] : [base.effect1], alt = replaced ? [] : [base.altEffect1]
   for (const fid of tun.fieldsOf(nvbtool.T_EFFECT)) {
     if (replaced?.has(fid) || gone.has(fid)) continue
@@ -69,20 +72,27 @@ export interface SetCopies {
   rest: [Map<string, string>, Map<string, string>] // base's effects, per costume; one copy for both unless a full tint
   one: boolean
   restRoots: [string[], string[]]
+  quiet: Map<string, string> // the set's field effects that are off
 }
 
 // A set's full tint falls back to this before 'power': the set tinted, the base's other effects in its color.
 export const SET_LEVEL = 'set'
 
+const setRoots = (set: effectsets.EffectSet, level: string | null, off: string[]): string[] => {
+  const gone = effectsets.chosen(set, off)
+  return (level === 'all' || level === SET_LEVEL ? effectsets.roots(set) : level ? set.power : []).filter((n) => !gone.includes(n))
+}
+
 // A set's blocks and copies: level null is the set untinted.
-export function setCopies(fx: Effects, tun: tuning.Tuning, base: BaseCharacter, set: effectsets.EffectSet, level: string | null, colors: [string, string], prefixes: [string, string]): SetCopies {
+export function setCopies(fx: Effects, tun: tuning.Tuning, base: BaseCharacter, set: effectsets.EffectSet, level: string | null, colors: [string, string], prefixes: [string, string], off: string[] = []): SetCopies {
   effectsets.add(fx, set)
-  const own = level === 'all' || level === SET_LEVEL ? effectsets.roots(set) : level ? set.power : []
+  const own = setRoots(set, level, off)
+  const quiet = fx.silence(effectsets.chosen(set, off).filter((n) => !set.fired.includes(n)), prefixes[0])
   const tinted: [Map<string, string>, Map<string, string>] = [fx.tinted(own, colors[0], prefixes[0]), fx.tinted(own, colors[1], prefixes[1])]
-  const restRoots = roots(fx, tun, base, 'all', effectsets.replaced(set))
-  if (level === 'all') return { own: tinted, rest: [fx.tinted(restRoots[0], colors[0], prefixes[0]), fx.tinted(restRoots[1], colors[1], prefixes[1])], one: false, restRoots }
+  const restRoots = roots(fx, tun, base, 'all', effectsets.replaced(set), off)
+  if (level === 'all') return { own: tinted, rest: [fx.tinted(restRoots[0], colors[0], prefixes[0]), fx.tinted(restRoots[1], colors[1], prefixes[1])], one: false, restRoots, quiet }
   const rest = fx.tinted(restRoots[0], set.color, prefixes[0])
-  return { own: tinted, rest: [rest, rest], one: true, restRoots }
+  return { own: tinted, rest: [rest, rest], one: true, restRoots, quiet }
 }
 
 export interface TintPlan {
@@ -128,8 +138,9 @@ export function tintPlans(source: GameSource, base: BaseCharacter, set: effectse
       !(hide[1] && !c.one) && fx.drawsFire(c.restRoots[c.one ? 0 : 1]) ? greyBytes(source, base, true) : 0]
     const plan = (level: string | null, hide: Hidden): TintPlan => {
       const fx = nfx.clone()
-      const c = setCopies(fx, tun, base, set, level, [stand(hide[0]), stand(hide[1])], [fx.copyPrefix('xx', false), fx.copyPrefix('xx', true)])
-      const names = level === 'all' || level === SET_LEVEL ? effectsets.roots(set) : level ? set.power : []
+      const c = setCopies(fx, tun, base, set, level, [stand(hide[0]), stand(hide[1])], [fx.copyPrefix('xx', false), fx.copyPrefix('xx', true)], off)
+      auraparts.values(fx, tun, base, off, 'xx', effectsets.replaced(set))
+      const names = setRoots(set, level, off)
       return { roots: names, alt: names, ...sized(fx), grey: fires(fx, c, hide) }
     }
     return Object.fromEntries([['none', plan(null, [false, false])], ...[...AURA_TINTS, SET_LEVEL].flatMap((level) => HIDES.map((hide): [string, TintPlan] => [planKey(level, hide), plan(level, hide)]))])
@@ -155,7 +166,8 @@ export function sharedExtra(source: GameSource, tints: [BaseCharacter, string | 
     if (!set && level === null && !off.length) return
     const tun = new tuning.Tuning(source, base)
     if (set) {
-      setCopies(fx, tun, base, set, level, [stand(hide[0]), stand(hide[1])], [fx.copyPrefix(`x${i}`, false), fx.copyPrefix(`x${i}`, true)])
+      setCopies(fx, tun, base, set, level, [stand(hide[0]), stand(hide[1])], [fx.copyPrefix(`x${i}`, false), fx.copyPrefix(`x${i}`, true)], off)
+      auraparts.values(fx, tun, base, off, `x${i}`, effectsets.replaced(set))
       return
     }
     auraparts.values(fx, tun, base, off, `x${i}`)
@@ -484,7 +496,7 @@ export class Effects {
         const b = this.by.get(name)!
         quiet.set(name, true)
         const inside = holds(b) ? refs(b).map(visit) : []
-        quiet.set(name, !UNSEEN.includes(nfxtool.TYPES[b.type]) && !spawnedBy(b).length && inside.every(Boolean))
+        quiet.set(name, (!UNSEEN.includes(nfxtool.TYPES[b.type]) || isMark(b)) && !spawnedBy(b).length && inside.every(Boolean))
       }
       return quiet.get(name)!
     }

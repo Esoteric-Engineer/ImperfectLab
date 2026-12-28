@@ -4,7 +4,7 @@ import * as cloth from '../../core/build/cloth'
 import * as effects from '../../core/build/effects'
 import * as effectsets from '../../core/build/effectsets'
 import * as trails from '../../core/build/trails'
-import { auraOff, auraSet, CLOTH_COLUMNS, CLOTH_DRAG, CLOTH_FLOATS, CLOTH_GRAVITY, CLOTH_LENGTH, CLOTH_MASS, CLOTH_MAX_PIECES, CLOTH_MAX_POINTS, CLOTH_POSITION, CLOTH_PRESETS, CLOTH_RADIUS, CLOTH_ROWS, CLOTH_TURBULENCE, CLOTH_WIDTH,
+import { auraSet, CLOTH_COLUMNS, CLOTH_DRAG, CLOTH_FLOATS, CLOTH_GRAVITY, CLOTH_LENGTH, CLOTH_MASS, CLOTH_MAX_PIECES, CLOTH_MAX_POINTS, CLOTH_POSITION, CLOTH_PRESETS, CLOTH_RADIUS, CLOTH_ROWS, CLOTH_TURBULENCE, CLOTH_WIDTH,
   BLOODLESS, defaultBlood, clothPanels, clothPreset, type ClothPiece, type ClothPoint, type ClothPreset, clothUpload, copyCharacter, EYE_POSITION, EYE_SIZE, EYE_X, EYE_YZ, FLAME_SIZE, GLINT_BASES, GLINT_HANDS, GLINT_POSITION, glintDefault, type GlintHand, type GlintSpot, gunBone, gunOf, isOff, POWER_AURA, swapBone, switchOff, textureNamed, TRAIL_LENGTH } from '../../core/package/imperfect'
 import { BoneSelect, PositionTable } from '../components/bones'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
@@ -86,7 +86,7 @@ export function AuraPage() {
   const extras = trails.label(f, t, e, c.cloth, c.blood)
   const shareBytes = budget.sharedBytes(c, budget.fromFigures(details?.effects))
   const bloodBytes = c.blood ? budget.fromFigures(details?.effects).blood(c.blood) : 0
-  const plans = (set ? details?.setTint?.[set.key] : s.tintPlans(auraOff(c))) ?? {}
+  const plans = s.tintPlans() ?? {}
   const hide = effects.hidden(c.aura.color, c.aura.alt_color)
   const tooBig = (level: string) => effects.tintLevel(plans, level, shareBytes, hide) !== level
   const memory = (level: string) => {
@@ -211,8 +211,8 @@ export function AuraPage() {
           </>
         )}
       </OptionCard>
-      {!set && details ? <EffectParts /> : <ToggleCard title={set ? "Keep the set's always-on effect" : "Keep the base's always-on effect"} checked={f.base_effect} onChange={(on) => { f.base_effect = on; edited() }}
-        note={set ? `In ${set.label} effects: ${set.effect1Label}.` : "If the base has one, such as Human Torch's body fire or Elektra's hair."} />}
+      {set || details ? <EffectParts /> : <ToggleCard title="Keep the base's always-on effect" checked={f.base_effect} onChange={(on) => { f.base_effect = on; edited() }}
+        note="If the base has one, such as Human Torch's body fire or Elektra's hair." />}
       {!set && GLINT_BASES.includes(c.base) && <BladeSheen />}
 
       <h4>Added effects</h4>
@@ -325,7 +325,8 @@ function EffectParts() {
   useStore()
   const c = store.character
   const details = store.baseDetails()
-  if (!details) return null
+  const set = effectsets.SETS[auraSet(c)] ?? null
+  const base = store.base()
   const off = c.aura.off ?? []
   const toggle = (name: string, on: boolean) => {
     const next = switchOff(off, name, on)
@@ -333,20 +334,31 @@ function EffectParts() {
     else delete c.aura.off
     store.touch('character')
   }
-  const rows = [...details.auraParts, ...(details.powerAura ? [{ name: POWER_AURA, label: 'Built-in power aura' }] : [])]
-  if (!rows.length && !details.alwaysOn) return null
+  const alwaysOn = set ? set.effect1 : details?.alwaysOn
+  const rows = set ? set.switches.map(([name, label]) => ({ name, label })) : [...(details?.auraParts ?? []), ...(details?.powerAura ? [{ name: POWER_AURA, label: 'Built-in power aura' }] : [])]
+  const left = (set && details?.setParts[set.key]) || []
+  if (!rows.length && !alwaysOn) return null
+  const row = ({ name, label }: { name: string; label: string }) => (
+    <label key={name} className="check block">
+      <input type="checkbox" checked={!isOff(off, name)} onChange={(e) => toggle(name, e.target.checked)} /> {label || 'Other'} {name !== POWER_AURA && <span className="muted">{name}</span>}
+    </label>
+  )
   return (
     <OptionCard plain head="Effect parts" note="Untick an effect to turn it off on both costumes. The others keep their colors.">
-      {details.alwaysOn && (
+      {left.length > 0 && <h5>{set!.label}</h5>}
+      {alwaysOn && (
         <label className="check block">
-          <input type="checkbox" checked={c.flames.base_effect} onChange={(e) => { c.flames.base_effect = e.target.checked; store.touch('character') }} /> Always on <span className="muted">{details.alwaysOn}</span>
+          <input type="checkbox" checked={c.flames.base_effect} onChange={(e) => { c.flames.base_effect = e.target.checked; store.touch('character') }} /> Always on <span className="muted">{alwaysOn}</span>
         </label>
       )}
-      {rows.map(({ name, label }) => (
-        <label key={name} className="check block">
-          <input type="checkbox" checked={!isOff(off, name)} onChange={(e) => toggle(name, e.target.checked)} /> {label || 'Other'} {name !== POWER_AURA && <span className="muted">{name}</span>}
-        </label>
-      ))}
+      {rows.map(row)}
+      {left.length > 0 && (
+        <>
+          <h5>{base?.label}'s, left by the set</h5>
+          <Note>Shots, cutscenes and borrowed moves can still start these. If one of {base?.label}'s effects shows where it shouldn't, untick it here.</Note>
+          {left.map(row)}
+        </>
+      )}
     </OptionCard>
   )
 }
@@ -510,7 +522,7 @@ function ClothCard() {
     <ToggleCard title="Cloth" checked={cl.pieces.length > 0} onChange={(on) => setPieces(on ? [clothPreset('hair')] : [])}
       note="Material strips that hang from the body and swing as it moves.">
       <Note>
-        Each piece hangs a flat strip from every pair of neighboring points, as long as its length, with its picture stretched once from top to bottom.
+        Each piece hangs a flat strip from every pair of neighboring points. Its picture is stretched from top to bottom and repeats on each segment across.
         A strip is as wide as the gap between its points only at the top, then narrows or widens to its width at the bottom: 0 tapers it to a point, as Elektra's hair does.
         Points sit on a bone, in meters from it: X to the character's right, Y forward, Z up.
       </Note>
@@ -526,7 +538,7 @@ function ClothCard() {
       </div>
       <PlacementView first="back" method="clothPreview" what="the cloth" />
       <Note>
-        The preview shows each strip at rest, straight down. In the game they swing, so check them there.
+        The preview shows each strip at rest, laid out as the game does. In the game they swing, and pieces that are not enhanced show from one side only, so check them there.
         {bytes > 0 ? ` The cloth adds ${bytes} bytes to the game's effect memory.` : ''} Each picture is added to the textures of each costume that shows its piece, at most {cloth.TEXTURE_MAX} pixels a side.
       </Note>
     </ToggleCard>
@@ -582,8 +594,12 @@ function ClothPieceCard({ index, onRemove, onChoose, onStock }: { index: number;
         <label>Segments across</label>
         <NumberInput value={p.columns} min={CLOTH_COLUMNS[0]} max={CLOTH_COLUMNS[1]} step={1} onChange={(v) => set('columns', Math.round(v))} />
       </div>
-      <label className="check"><input type="checkbox" checked={p.cutscenes} onChange={(ev) => set('cutscenes', ev.target.checked)} /> Show in cutscenes</label>
-      <Note>The color multiplies the picture: white keeps it as it is, black makes it black. A fully transparent color (0%) gives that costume none of this piece.</Note>
+      <div className="row tight">
+        <label className="check"><input type="checkbox" checked={p.cutscenes} onChange={(ev) => set('cutscenes', ev.target.checked)} /> Show in cutscenes</label>
+        <label className="check"><input type="checkbox" checked={p.enhanced} onChange={(ev) => set('enhanced', ev.target.checked)} /> Enhanced</label>
+      </div>
+      <Note>Enhanced cloth hangs evenly, at its true color, and shows from every angle. Without it, the game leans each strip toward its second point and draws only one side.</Note>
+      <Note>A fully transparent color (0%) gives that costume none of this piece.</Note>
       <table className="gameplay grid">
         <thead><tr><th>Point</th><th>Bone</th><th>X</th><th>Y</th><th>Z</th><th /></tr></thead>
         <tbody>

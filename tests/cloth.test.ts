@@ -1,16 +1,22 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import { buildBatch } from '../src/core/build/batch'
 import * as cloth from '../src/core/build/cloth'
 import { Effects } from '../src/core/build/effects'
 import * as glint from '../src/core/build/glint'
-import { Builder } from '../src/core/build/patch'
+import { dolFeatures } from '../src/core/build/features'
+import { Builder, report } from '../src/core/build/patch'
 import * as trails from '../src/core/build/trails'
-import { latin1 } from '../src/core/bytes'
+import { equal, latin1, u32be } from '../src/core/bytes'
+import * as D from '../src/core/game/dol'
 import * as R from '../src/core/game/roster'
 import { Templates } from '../src/core/game/roster'
 import * as nfxtool from '../src/core/mnroi/nfxtool'
 import * as ngmtool from '../src/core/mnroi/ngmtool'
+import { RgbaImage } from '../src/core/image/rgba'
+import * as shaders from '../src/core/build/shaders'
 import { Skeleton } from '../src/core/model/skeleton'
 import * as imperfect from '../src/core/package/imperfect'
+import { Service } from '../src/worker/service'
 import { character, gameSource, ISO, makeGlb, pngBytes } from './helpers'
 
 const src = () => gameSource()
@@ -53,8 +59,19 @@ describe('cloth manifest', () => {
     expect(broken((p) => { p.columns = 1 })).toThrow(/columns/)
     expect(broken((p) => { p.width = -0.1 })).toThrow(/width/)
     expect(broken((p) => { p.cutscenes = 1 })).toThrow(/cutscenes/)
+    expect(broken((p) => { p.enhanced = 1 })).toThrow(/enhanced/)
     expect(imperfect.fromManifest((() => { const m = structuredClone(imperfect.manifest(c)); delete (m.cloth as { pieces: Record<string, unknown>[] }).pieces[0].width; return m })(), new Map(c.files)).cloth.pieces[0].width).toBe(imperfect.clothPreset('tail').width)
     expect(broken((p) => { p.texture = 'textures/nope.png' })).toThrow(/texture/)
+  })
+
+  it('turns enhanced on for a new cape only, and off for a file without the key', () => {
+    expect(imperfect.CLOTH_PRESETS.filter((k) => imperfect.clothPreset(k).enhanced)).toEqual(['cape'])
+    const c = packaged()
+    c.cloth = { pieces: [imperfect.clothPreset('cape')] }
+    const m = structuredClone(imperfect.manifest(c))
+    expect(imperfect.fromManifest(m, new Map(c.files)).cloth.pieces[0].enhanced).toBe(true)
+    delete (m.cloth as { pieces: Record<string, unknown>[] }).pieces[0].enhanced
+    expect(imperfect.fromManifest(m, new Map(c.files)).cloth.pieces[0].enhanced).toBe(false)
   })
 
   it('reports a missing texture', () => {
@@ -88,7 +105,78 @@ describe('cloth effects', () => {
 
   it('names one texture per upload, and the game hair for the rest', () => {
     const c: imperfect.Cloth = { pieces: [imperfect.clothPreset('hair'), { ...imperfect.clothPreset('cape'), texture: 'textures/b.png' }, { ...imperfect.clothPreset('tail'), texture: 'textures/b.png' }, { ...imperfect.clothPreset('tail'), texture: 'textures/a.png' }] }
-    expect(cloth.textureNames(c, 'Synth')).toEqual([cloth.STOCK_TEXTURE, 'Synthcloth1', 'Synthcloth1', 'Synthcloth2'])
+    c.pieces[1].enhanced = false
+    for (const alt of [false, true]) expect(cloth.textureNames(c, 'Synth', alt)).toEqual([cloth.STOCK_TEXTURE, 'Synthcloth1', 'Synthcloth1', 'Synthcloth2'])
+    expect(cloth.twoSided(c, 'Synth')).toEqual([])
+  })
+
+  it('gives an enhanced piece its own two-sided texture per color', () => {
+    const cape = { ...imperfect.clothPreset('cape'), texture: 'textures/b.png', color: '#FF0000', alt_color: '#00FF00' }
+    const c: imperfect.Cloth = { pieces: [cape, { ...cape, enhanced: false }, { ...cape, alt_color: '#FF0000' }, { ...cape, texture: null, alt_color: '#00FF0000' }] }
+    expect(cloth.textureNames(c, 'Synth', false)).toEqual(['clothzSynthn1', 'Synthcloth1', 'clothzSynthn1', 'clothzSynthn2'])
+    expect(cloth.textureNames(c, 'Synth', true).slice(0, 3)).toEqual(['clothzSynthn3', 'Synthcloth1', 'clothzSynthn1'])
+    expect(cloth.twoSided(c, 'Synth').sort()).toEqual(['clothzSynthn1', 'clothzSynthn2', 'clothzSynthn3'])
+    const nsa = shaders.blocks(shaders.build(new Uint8Array(), [], undefined, [], cloth.twoSided(c, 'Synth')))
+    expect([...nsa.get('clothzsynthn3')!]).toEqual([['shader', 'alpha'], ['texture', 'clothzSynthn3']])
+  })
+
+  it('lays an enhanced picture where the game reads it, tinted', () => {
+    const im = new RgbaImage(2, 64)
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 2; x++) im.data.set([y * 4, x * 255, 200, 255], (y * 2 + x) * 4)
+    for (const rows of [2, 8, 12]) {
+      const out = cloth.painted(im, '#FFFF00', rows)
+      expect(out.size).toEqual([128, 2])
+      const read = (u: number, x: number) => out.data.slice((x * 128 + (Math.floor((0.5 + 0.5 * u) * 128) % 128)) * 4).slice(0, 4)
+      const [top, bottom] = [cloth.readAt(0, rows)[0] + 0.01, cloth.readAt(rows - 2, rows)[1] - 0.02]
+      expect(read(top, 0)[0]).toBeLessThan(12)
+      expect(read(bottom, 0)[0]).toBeGreaterThan(236)
+      expect(Math.abs(read((top + bottom) / 2, 0)[0] - 128)).toBeLessThan(14)
+      expect([...read(top, 1)].slice(1)).toEqual([255, 0, 255])
+    }
+  })
+
+  it('carries an enhanced picture on across every row', () => {
+    const im = new RgbaImage(1, 256)
+    for (let y = 0; y < 256; y++) im.data.set([y, y, y, 255], y * 4)
+    for (const rows of [2, 3, 8, 12]) {
+      const out = cloth.painted(im, '#FFFFFF', rows)
+      const filtered = (at: number) => {
+        const x = (0.5 + 0.5 * at) * 512 - 0.5, k = Math.floor(x)
+        const texel = (n: number) => out.data[(n % 512) * 4]
+        return texel(k) * (1 - x + k) + texel(k + 1) * (x - k)
+      }
+      for (let s = 0; s < rows - 1; s++) {
+        const [from, to] = cloth.readAt(s, rows).map(filtered)
+        expect(Math.abs(from - (255 * s) / (rows - 1))).toBeLessThan(1)
+        expect(Math.abs(to - (255 * (s + 1)) / (rows - 1))).toBeLessThan(1)
+      }
+    }
+  })
+
+  it('never gives two characters one enhanced texture name', () => {
+    const pieces = Array.from({ length: imperfect.CLOTH_MAX_PIECES }, (_, i) => ({ ...imperfect.clothPreset('cape'), color: `#0000${10 + i}`, alt_color: `#0000${30 + i}` }))
+    const names = (internal: string) => cloth.twoSided({ pieces }, internal).map((n) => n.toLowerCase())
+    const all = ['Synth', 'Synth1', 'Synthn', 'Synthn1'].flatMap(names)
+    expect(all.length).toBe(4 * 2 * pieces.length)
+    expect(new Set(all).size).toBe(all.length)
+  })
+
+  it('hangs an enhanced strip as two halves from its middle', () => {
+    const fx = new Effects(new Uint8Array())
+    const hair = imperfect.clothPreset('hair'), cape = { ...imperfect.clothPreset('cape'), color: '#50FF50' }
+    const c: imperfect.Cloth = { pieces: [cape, hair] }
+    expect(cloth.strips(cape)).toEqual([[2, 0], [2, 1]])
+    expect(cloth.strips({ ...imperfect.clothPreset('tail'), enhanced: true })).toEqual([[3, 0], [3, 1], [4, 1], [4, 2], [5, 2], [5, 0]])
+    expect(cloth.firstIndexes(c)).toEqual([0, 3])
+    const block = fx.tree([cloth.effectNames(fx, c, 'Synth')![0]!]).filter((b) => b.type === nfxtool.TYPES.indexOf('cloth'))[0].name
+    expect(value(fx, block, 'startcol')).toEqual(['(255,255,255,255)'])
+    expect(Number(value(fx, block, 'length0')[0]) * (cape.rows - 1) / cape.rows).toBeCloseTo(cape.length, 4)
+    expect(Number(value(fx, block, 'width')[0]) * (cape.columns - 1) / cape.columns).toBeCloseTo(cape.width / 2, 4)
+    const points = Array.from({ length: imperfect.CLOTH_MAX_POINTS }, (_, i) => ({ bone: 'head', offset: [i / 100, 0, 0] as [number, number, number] }))
+    const full = Array.from({ length: imperfect.CLOTH_MAX_PIECES }, () => ({ ...cape, points, closed: true }))
+    cloth.effectNames(fx, { pieces: full }, 'Full')
+    expect(nfxtool.problems(fx.items, 0x50000)[0]).toEqual([])
+    expect(cloth.firstIndexes({ pieces: full }).at(-1)! + 24).toBeLessThan(256)
   })
 
   it('hangs each piece from its own markers, in one controller per costume', () => {
@@ -117,7 +205,7 @@ describe('cloth effects', () => {
   })
 
   it('scales length, width and radius with the model size', () => {
-    const c = { cloth: { pieces: [imperfect.clothPreset('hair'), { ...imperfect.clothPreset('cape'), radius: 0.3 }] }, size: 2 }
+    const c = { cloth: { pieces: [imperfect.clothPreset('hair'), { ...imperfect.clothPreset('cape'), radius: 0.3, enhanced: false }] }, size: 2 }
     expect(cloth.sized({ ...c, size: 1 })).toBe(c.cloth)
     const fx = new Effects(new Uint8Array())
     const [normal] = cloth.effectNames(fx, cloth.sized(c), 'Synth')!
@@ -181,7 +269,7 @@ describe.skipIf(!ISO)('cloth', () => {
 
   it('builds the markers, effect, texture and note', () => {
     const c = character('ironman')
-    c.cloth = { pieces: [{ ...imperfect.clothPreset('cape'), texture: 'textures/cloth1.png', color: '#FFFFFF' }, { ...imperfect.clothPreset('tail'), alt_color: '#00000000' }] }
+    c.cloth = { pieces: [{ ...imperfect.clothPreset('cape'), enhanced: false, texture: 'textures/cloth1.png', color: '#FFFFFF' }, { ...imperfect.clothPreset('tail'), alt_color: '#00000000' }] }
     c.files.set('textures/cloth1.png', pngBytes())
     const r = new Builder(src(), c).build()
     const sk = Skeleton.ofBase(new R.BaseCharacter(src(), 'ironman'))
@@ -207,10 +295,67 @@ describe.skipIf(!ISO)('cloth', () => {
     expect(r.notes.some((n) => n.startsWith('cloth: cape (1 panel, 1.2 m, Synthcloth1)'))).toBe(true)
   })
 
+  it('builds an enhanced cape with its middle marker, two-sided materials and a texture per color', () => {
+    const c = character('ironman')
+    c.cloth = { pieces: [{ ...imperfect.clothPreset('cape'), color: '#FF0000', alt_color: '#00FF00' }] }
+    const r = new Builder(src(), c).build()
+    const sk = Skeleton.ofBase(new R.BaseCharacter(src(), 'ironman'))
+    const nsa = shaders.blocks(r.sets.get('Materials/Shaders/shaders.nsa')!)
+    for (const [costume, name] of [['', 'clothzSynthn1'], ['_alt', 'clothzSynthn2']]) {
+      const marks = ngmtool.read(r.adds.get(`Bundles/synth${costume}.ngm`)!)[1][0].attachments.filter(([, k]) => k === cloth.CLOTH_KIND)
+      const at = marks.map(([node, , , m]) => [0, 1, 2].map((k) => sk.nodes[node].pos[k] + m[12 + k]))
+      expect(marks.map(([, , index]) => index)).toEqual([0, 1, 2])
+      expect([marks[0][0], marks[1][0]]).not.toContain(marks[2][0])
+      at[2].forEach((v, k) => expect(v).toBeCloseTo((at[0][k] + at[1][k]) / 2, 4))
+      const names = latin1(r.adds.get(`Bundles/synth${costume}.ngt`)!).split(/\s+/)
+      expect(names).toContain(name)
+      expect(names).not.toContain(cloth.STOCK_TEXTURE)
+      expect(nsa.get(name.toLowerCase())!.get('shader')).toBe('alpha')
+    }
+    expect(r.notes.some((n) => n.startsWith('cloth: cape (1 panel, 1.2 m, enhanced, clothzSynthn1 and clothzSynthn2)'))).toBe(true)
+  })
+
+  it('shrinks a large picture before painting it in the preview', async () => {
+    const c = character('ironman')
+    c.cloth = { pieces: [{ ...imperfect.clothPreset('cape'), texture: 'textures/cloth1.png' }] }
+    c.files.set('textures/cloth1.png', pngBytes(1024, 2048))
+    const s = new Service()
+    s.source = src()
+    await s.setModel(c.glb)
+    const painted = vi.spyOn(cloth, 'painted')
+    const r = s.clothPreview(c)
+    expect(typeof r).toBe('object')
+    expect(painted.mock.calls.map(([im]) => im.size)).toEqual([[256, 512]])
+    painted.mockRestore()
+  })
+
+  it('hooks the alpha shader for enhanced cloth only, once for a whole batch', () => {
+    const word = (dol: Uint8Array, va: number) => u32be(dol, D.fileOffset(dol, va))
+    const synth = (name: string, enhanced: boolean) => {
+      const c = character('ironman', name)
+      c.cloth = { pieces: [{ ...imperfect.clothPreset('cape'), enhanced }] }
+      return c
+    }
+    const plain = synth('Synth', false), on = synth('Synth', true)
+    const off = new Builder(src(), plain).build(), r = new Builder(src(), on).build()
+    expect(dolFeatures(plain)).not.toContain('cloth_depth')
+    expect(word(off.dol!, D.CLOTH_SITE[0]).toString(16)).toBe(D.CLOTH_SITE[1])
+    expect(report(plain, off)).not.toContain('fn_8022AB50')
+    expect(equal(r.dol!, D.cloth(off.dol!))).toBe(true)
+    expect(report(on, r)).toContain('fn_8022AB50')
+    const bl = word(r.dol!, D.CLOTH_SITE[0])
+    expect([bl >>> 26, bl & 1]).toEqual([18, 1])
+    expect(word(r.dol!, (D.CLOTH_SITE[0] + (((bl & 0x3fffffc) << 6) >> 6)) >>> 0).toString(16)).toBe('819e0014')
+    const both = buildBatch(src(), [on, synth('Other', true)])
+    expect(word(both.dol!, D.CLOTH_SITE[0]) >>> 26).toBe(18)
+    on.cloth.pieces[0].color = on.cloth.pieces[0].alt_color = '#FFFFFF00'
+    expect(cloth.writesDepth(on)).toBe(false)
+  })
+
   it("keeps an uploaded picture apart from a material suffixed _cloth1, and notes costume 2's pictures", () => {
     const c = character('ironman')
     c.materials[0].suffix = '_cloth1'
-    c.cloth = { pieces: [{ ...imperfect.clothPreset('cape'), texture: 'textures/cloth1.png', color: '#FFFFFF', alt_color: '#FFFFFF' }] }
+    c.cloth = { pieces: [{ ...imperfect.clothPreset('cape'), enhanced: false, texture: 'textures/cloth1.png', color: '#FFFFFF', alt_color: '#FFFFFF' }] }
     c.files.set('textures/cloth1.png', pngBytes())
     const r = new Builder(src(), c).build()
     for (const costume of ['', '_alt']) {

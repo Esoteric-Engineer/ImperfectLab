@@ -41,14 +41,17 @@ const BLOCK = (m: string, texture: string, texture2: string, finish: Finish | nu
 
 const ADDITIVE = (m: string) => `\n${m}\n{\n\tshader add\n\ttexture ${m}\n}\n`
 
-export function build(data: Uint8Array, materials: ShaderMaterial[], texture2 = 'ge_charlight', additive: string[] = []): Uint8Array {
+// 'alpha' is the one stock shader that draws both sides without adding to what is behind.
+const TWO_SIDED = (m: string) => `\n${m}\n{\n\tshader alpha\n\ttexture ${m}\n}\n`
+
+export function build(data: Uint8Array, materials: ShaderMaterial[], texture2 = 'ge_charlight', additive: string[] = [], twoSided: string[] = []): Uint8Array {
   const low = encodeLatin1(latin1(data).toLowerCase())
   for (const { name } of materials) {
     if (indexOfBytes(low, encodeLatin1('\n' + name.toLowerCase() + '\r\n')) >= 0) throw new LabError(`shaders.nsa already has a material ${name}`)
   }
   if (!(data.length >= 2 && data[data.length - 2] === 13 && data[data.length - 1] === 10)) data = concat([data, encodeLatin1('\r\n')])
   const have = blocks(data)
-  const text = materials.map((m) => (m.plain ? PLAIN(m.name, m.texture) : BLOCK(m.name, m.texture, m.strip ?? texture2, m.finish))).join('') + additive.filter((m) => !have.has(m.toLowerCase())).map(ADDITIVE).join('')
+  const text = materials.map((m) => (m.plain ? PLAIN(m.name, m.texture) : BLOCK(m.name, m.texture, m.strip ?? texture2, m.finish))).join('') + additive.filter((m) => !have.has(m.toLowerCase())).map(ADDITIVE).join('') + twoSided.map(TWO_SIDED).join('')
   return concat([data, encodeLatin1(text.replaceAll('\n', '\r\n'))])
 }
 

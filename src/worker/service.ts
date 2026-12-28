@@ -33,7 +33,7 @@ import { menuCity } from '../core/game/menuart'
 import { GameSource } from '../core/game/source'
 import { decodePng, encodePng } from '../core/image/png'
 import { resizeNearest } from '../core/image/resample'
-import { RgbaImage } from '../core/image/rgba'
+import { RgbaImage, tinted } from '../core/image/rgba'
 import * as asftool from '../core/mnroi/asftool'
 import * as gshtool from '../core/mnroi/gshtool'
 import * as ngmtool from '../core/mnroi/ngmtool'
@@ -43,7 +43,7 @@ import { type ImageDecoder, Model } from '../core/model/glb'
 import * as mapping from '../core/model/mapping'
 import { Skeleton } from '../core/model/skeleton'
 import * as imperfect from '../core/package/imperfect'
-import { baseMeshes, type BoneLine, clothMeshes, costumeImage, damageImages, envImage, fittedMeshes, gameBones, grippedTris, holsteredTris, materialImages, type MeshData, pointMeshes, sourceBones, sourceMeshes, textureImage, tinted } from '../core/preview'
+import { baseMeshes, type BoneLine, clothMeshes, costumeImage, damageImages, envImage, fittedMeshes, gameBones, grippedTris, holsteredTris, materialImages, type MeshData, pointMeshes, sourceBones, sourceMeshes, textureImage } from '../core/preview'
 import type { BaseDetails, BaseInfo, CheckResult, ComposeArgs, DiscInfo, ImportedAnimations, ImportedModel, BatchCheckResult, LayoutInfo, ModelInfo, MovePreview, PreviewResult } from './protocol'
 
 const DEFAULT_SIZES: Record<string, [number, number]> = {
@@ -242,9 +242,9 @@ export class Service {
   }
 
   moveEffects(base: string, c: cutscenes.EffectChoices): Record<string, moves.MoveEffectFit> {
-    const src = this.src(), b = this.base(base)
+    const src = this.src(), b = this.base(base), set = effectsets.setOf(c.set ?? 'base')
     const fx = new effects.Effects(src.entry('Misc/game.nfx'))
-    return moves.effectFit(src, b, c.moveEffects, c.moveLines, cutscenes.effectKs(src, b, c.cutscenes), () => fx.clone(), moves.movedEffects(src, b, c.moves), auraparts.silent(fx, new tuning.Tuning(src, b), b, c.off ?? []))
+    return moves.effectFit(src, b, c.moveEffects, c.moveLines, cutscenes.effectKs(src, b, c.cutscenes), () => fx.clone(), moves.movedEffects(src, b, c.moves), auraparts.silent(fx, new tuning.Tuning(src, b), b, c.off ?? [], set ? effectsets.replaced(set) : undefined))
   }
 
   cutscenePcm(base: string, kind: imperfect.CutsceneKind, key: string): [Int16Array[], number] {
@@ -325,28 +325,29 @@ export class Service {
       setTint,
       alwaysOn: b.effect1,
       auraParts: this.auraParts(b, nfx),
+      setParts: Object.fromEntries(Object.entries(effectsets.SETS).map(([k, set]) => [k, this.auraParts(b, nfx, effectsets.replaced(set))])),
       powerAura: auraparts.hasPowerAura(b),
       effects: effectFigures(src),
       sizes,
     }
   }
 
-  tintPlans(key: string, off: string[]): Record<string, effects.TintPlan> {
+  tintPlans(key: string, off: string[], set = 'base'): Record<string, effects.TintPlan> {
     const src = this.src()
     try {
-      return effects.tintPlans(src, this.base(key), null, new effects.Effects(src.entry('Misc/game.nfx')), off)
+      return effects.tintPlans(src, this.base(key), effectsets.setOf(set), new effects.Effects(src.entry('Misc/game.nfx')), off)
     } catch (e) {
       if (!(e instanceof LabError)) throw e
       return {}
     }
   }
 
-  private auraParts(b: R.BaseCharacter, nfx: effects.Effects | undefined): BaseDetails['auraParts'] {
+  private auraParts(b: R.BaseCharacter, nfx: effects.Effects | undefined, replaced?: Set<number>): BaseDetails['auraParts'] {
     if (!nfx) return []
     const src = this.src()
     try {
       const by = moves.effectMoves(src, b)
-      return auraparts.parts(nfx, new tuning.Tuning(src, b), b).map((p) => ({ name: p.name, label: auraparts.label(p, by) }))
+      return auraparts.parts(nfx, new tuning.Tuning(src, b), b, replaced).map((p) => ({ name: p.name, label: auraparts.label(p, by) }))
     } catch (e) {
       if (!(e instanceof LabError)) throw e
       return []
@@ -622,7 +623,7 @@ export class Service {
     }
   }
 
-  // The model with each cloth panel hanging straight down, in costume 1's tint (costume 2's when costume 1 has none).
+  // The model with each cloth strip at rest, in costume 1's tint (costume 2's when costume 1 has none).
   clothPreview(c: imperfect.Character): { meshes: MeshData[]; bones: BoneLine[]; focus: [[number, number, number], number] } | string {
     if (!cloth.hasAny(c.cloth)) return 'there is no cloth'
     try {
@@ -634,12 +635,14 @@ export class Service {
       if (!pieces.length) return 'the cloth is hidden in both costumes'
       const panels: MeshData[] = [], dots: [number, number, number][] = []
       for (const p of pieces) {
-        const at = p.points.map((q) => scaled(cloth.position(sk, q)))
-        dots.push(...at)
+        const at = cloth.anchors(sk, p).map(([node, offset]) => scaled(offset.map((v, i) => sk.nodes[node].pos[i] + v) as [number, number, number]))
+        dots.push(...at.slice(0, p.points.length))
         const color = cloth.shown(p, false) ? p.color : p.alt_color
         this.clothStock ??= textureImage(this.src(), cloth.STOCK_BUNDLE, cloth.STOCK_TEXTURE, "Elektra's")
-        const im = p.texture && c.files.has(p.texture) ? imperfect.image(c.files.get(p.texture)!) : this.clothStock
-        panels.push(clothMeshes(imperfect.clothPanels(p).map(([a, b]) => [at[a], at[b], p.length * c.size, p.width * c.size]), tinted(im, effects.hexRgb(color))))
+        const im = shrink(p.texture && c.files.has(p.texture) ? imperfect.image(c.files.get(p.texture)!) : this.clothStock, 512)!
+        const s = cloth.strip(p)
+        const size = { length: s.length * c.size, width: s.width * c.size, columns: s.columns, rows: p.rows }
+        panels.push(clothMeshes(cloth.strips(p).map(([a, b]) => [at[a], at[b], size]), p.enhanced ? cloth.painted(im, color, p.rows) : tinted(im, effects.hexRgb(color))))
       }
       const lo = [0, 1, 2].map((i) => Math.min(...dots.map((q) => q[i]))), hi = [0, 1, 2].map((i) => Math.max(...dots.map((q) => q[i])))
       const longest = Math.max(...pieces.map((p) => p.length)) * c.size

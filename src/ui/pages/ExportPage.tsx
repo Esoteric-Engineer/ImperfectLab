@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import * as budget from '../../core/build/budget'
 import * as effects from '../../core/build/effects'
+import * as auraparts from '../../core/build/auraparts'
 import * as effectsets from '../../core/build/effectsets'
 import * as trails from '../../core/build/trails'
 import { MOVE_IDS } from '../../core/build/moves'
@@ -30,7 +31,7 @@ export function ExportPage() {
   const [outName, setOutName] = useState<string | null>(null)
   const sk = g ? s.skeleton() : null
   const details = s.baseDetails()
-  const tints = s.tintPlans(auraOff(c))
+  const tints = s.tintPlans()
 
   const stem = g ? g.name.replace(/\.(iso|gcm|ciso)$/i, '') : ''
   const defaultOut = `${stem} (${titleCase(c.displayName)}).iso`
@@ -59,10 +60,10 @@ export function ExportPage() {
     }
     const hide = effects.hidden(c.aura.color, c.aura.alt_color)
     const set = auraSet(c) !== 'base' ? auraSet(c) : null
-    const plans = (set ? details?.setTint?.[set] : tints) ?? {}
+    const plans = tints ?? {}
     const level = details ? effects.tintLevel(plans, c.aura.tint, budget.sharedBytes(c, budget.fromFigures(details?.effects)), hide) : c.aura.tint
     const plan = plans[effects.planKey(level, hide)]
-    if (g && c.aura.mode === 'tint' && plan && !plan.roots.length && !plan.alt.length && !auraOff(c).length) {
+    if (g && c.aura.mode === 'tint' && details && plan && !plan.roots.length && !plan.alt.length && !auraparts.anyOff(auraOff(c), details.auraParts, details.powerAura)) {
       p.push(['error', `${s.base()?.label} has no effects to tint: choose another aura in the Aura step`])
     }
     if (g && c.aura.mode === 'tint' && level !== c.aura.tint) {
