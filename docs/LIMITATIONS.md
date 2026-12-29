@@ -98,6 +98,8 @@ The **Cloth** card on the **Aura** page (manifest [`cloth`](FORMAT.md#cloth)) us
 - **Strips, not a mesh.** Each strip is a flat grid hung from two points. Its picture repeats on each segment across. The picture is at most 256 pixels a side and has no transparency.
 - **Width.** A strip's top edge is pinned between its two points and narrows or widens below it toward `width`. Just under the top, a two-column strip is only about half as wide as its points are apart, so a cape or tail needs its own `width`.
 - **Without `enhanced`**, a strip is as the game draws it:
+  - It swings on its own, so gaps open between strips.
+  - It can pass through the body: only its first edge keeps out of one ball, and tendrils and tails have none.
   - It shows from one side only.
   - All of its flare goes to the second point's side, so a cape leans that way.
   - It ends one row short of `length` (an eighth, with 8 rows).
@@ -105,8 +107,11 @@ The **Cloth** card on the **Aura** page (manifest [`cloth`](FORMAT.md#cloth)) us
   - The picture is turned a quarter turn: only its right half is read, plus a little of the left at the bottom, skipping a thin band at each row.
 - **With `enhanced`**, the picture is mirrored across each strip's middle.
 - **Fading.** While Z-button stealth fades the character (`z_button.stealth.visible`), its cloth is hidden at any `visible`, because the game draws cloth without its transparency.
-- **Collision.** The strips keep out of one ball on the character, not its body, so a long cape or tail can pass through the legs.
-- **Effect memory.** A piece takes about 175 bytes of the effect cache plus 30 for each strip (204 for a cape, 210 for an enhanced one, 264 for the three-strip tail, 414 for Elektra's 8-strip hair), twice that when the two costumes' colors differ. A block holds at most 28 records, so a piece of more than nine strips is split over two controllers.
+- **Collision with `enhanced`.** The cloth keeps out of rounded shapes around the torso, upper arms and legs, not the model itself.
+  - Small parts can show through, and the head, forearms, hands and feet have no shape.
+  - Points inside the body, or on both sides of the chest, don't work well.
+  - It passes through the opponent, props, the floor, other pieces and itself.
+- **Effect memory.** A piece takes about 175 bytes of the effect cache plus 30 for each strip (204 for a cape, 230 for an enhanced one, 264 for the three-strip tail, 414 for Elektra's 8-strip hair), twice that when the two costumes' colors differ. A block holds at most 28 records, so a piece of more than nine strips is split over two controllers.
 - **Textures.** Each picture is added to the textures of each costume that shows its piece (a 128x128 picture adds 8 KB to each, or 16 KB with `enhanced`, which also needs one per color); Elektra's hair adds 2 KB when the base doesn't have it.
 
 ## Blade sheen

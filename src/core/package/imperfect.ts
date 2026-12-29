@@ -405,12 +405,14 @@ export function defaultCloth(): Cloth {
   return { pieces: [] }
 }
 
+export const clothLoops = (p: ClothPiece) => p.closed && p.points.length > 2
+
 // Each panel's top edge, as point indexes.
 export function clothPanels(p: ClothPiece): [number, number][] {
   const n = p.points.length
   const out: [number, number][] = []
   for (let i = 0; i + 1 < n; i++) out.push([i, i + 1])
-  if (p.closed && n > 2) out.push([n - 1, 0])
+  if (clothLoops(p)) out.push([n - 1, 0])
   return out
 }
 export const PROJECTILE_LEAD: Record<string, number> = { ironman: 0.5 }

@@ -6,7 +6,7 @@ import type * as ngmtool from '../mnroi/ngmtool'
 import { RgbaImage, tinted } from '../image/rgba'
 import { textureHeader, encodeImage } from '../model/bundle'
 import type { Skeleton } from '../model/skeleton'
-import { CLOTH_FLOATS, clothPanels, type Character, type Cloth, type ClothPiece, type ClothPoint } from '../package/imperfect'
+import { CLOTH_FLOATS, clothLoops, clothPanels, type Character, type Cloth, type ClothPiece, type ClothPoint } from '../package/imperfect'
 import { type Effects, hexAlpha, hexRgb, num } from './effects'
 import * as flames from './flames'
 
@@ -20,6 +20,9 @@ const PANELS_PER_CONTROLLER = 9 // 3 records each; a block holds at most 28
 export const hasAny = (c: Cloth | null | undefined): c is Cloth => Boolean(c?.pieces.length)
 export const shown = (p: ClothPiece, alt: boolean) => hexAlpha(alt ? p.alt_color : p.color) > 0
 export const anyShown = (c: Cloth, alt: boolean) => c.pieces.some((p) => shown(p, alt))
+
+// Marks an enhanced strip and its piece for game/clothbody.s
+export const bodyFlags = (p: ClothPiece, first: number) => (0x40000000 | (first << 16) | (clothLoops(p) ? 0x1000 : 0) | (p.points.length << 8)) >>> 0
 
 // The model's size scales its markers but not effect keys, so the cloth is scaled here.
 export function sized(c: Pick<Character, 'cloth' | 'size'>): Cloth {
@@ -97,6 +100,7 @@ export function textureNames(c: Cloth, internal: string, alt: boolean): string[]
   })
 }
 
+export const enhanced = (c: Cloth, alt: boolean) => c.pieces.some((p) => p.enhanced && shown(p, alt))
 export const writesDepth = (c: Pick<Character, 'cloth'>): boolean => c.cloth.pieces.some((p) => p.enhanced && (shown(p, false) || shown(p, true)))
 
 export function twoSided(c: Cloth, internal: string): string[] {
@@ -143,8 +147,8 @@ function colorLine(color: string): string {
 export const widthKey = (p: Pick<ClothPiece, 'width' | 'columns'>) => (p.width * p.columns) / (p.columns - 1)
 
 // Hanging uses elektraHair0's keys, floating winkFireB's.
-function body(p: ClothPiece, material: string, color: string): string[] {
-  const s = strip(p)
+function body(p: ClothPiece, material: string, color: string, first: number): string[] {
+  const s = strip(p), radius = p.enhanced ? 0 : p.radius // its ball would push only a strip's first column
   const shared = [
     `material ${material}`,
     colorLine(p.enhanced ? '#FFFFFF' : color), // the game mixes up any other color's channels on every second edge
@@ -158,13 +162,14 @@ function body(p: ClothPiece, material: string, color: string): string[] {
     `mass ${num(p.mass)}`,
     `drag ${num(p.drag)}`,
     ...(p.cutscenes ? [] : ['flags2 0x100']), // hidden while a cutscene plays
+    ...(p.enhanced ? [`clothflags 0x${bodyFlags(p, first).toString(16)}`] : []),
   ]
   if (!CLOTH_FLOATS[p.preset]) {
     return [...shared, 'max_particles2 2', `gravity ${num(p.gravity)}`, `turbulence ${num(p.turbulence)}`, 'type_flags2 0x8000080',
-      `radius0 ${num(p.radius)}`, ...(p.enhanced ? [] : [`rendermax ${num(Math.max(10, 2 * p.length))}`])]
+      `radius0 ${num(radius)}`, ...(p.enhanced ? [] : [`rendermax ${num(Math.max(10, 2 * p.length))}`])]
   }
   return [...shared, 'max_particles2 4', 'part_size0 1', `turbulence ${num(p.turbulence)}`, 'type_flags 0x400', `renderradius ${num(Math.max(10, 2 * p.length))}`,
-    'anim0 1', 'anim1 1', ...(p.gravity ? [`gravity ${num(p.gravity)}`] : []), ...(p.radius ? [`radius0 ${num(p.radius)}`] : [])]
+    'anim0 1', 'anim1 1', ...(p.gravity ? [`gravity ${num(p.gravity)}`] : []), ...(radius ? [`radius0 ${num(radius)}`] : [])]
 }
 
 export function effectNames(fx: Effects, c: Cloth, internal: string): [string | null, string | null] | null {
@@ -175,7 +180,7 @@ export function effectNames(fx: Effects, c: Cloth, internal: string): [string | 
     const names = textureNames(c, internal, alt)
     const groups = c.pieces.flatMap((p, k) => {
       if (!shown(p, alt)) return []
-      const name = flames.add(fx, CLOTH, body(p, names[k], colorOf(p, alt)), prefix)
+      const name = flames.add(fx, CLOTH, body(p, names[k], colorOf(p, alt), first[k]), prefix)
       const panels = strips(p)
       const out: string[] = []
       for (let i = 0; i < panels.length; i += PANELS_PER_CONTROLLER) {

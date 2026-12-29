@@ -560,7 +560,7 @@ function ClothPieceCard({ index, onRemove, onChoose, onStock }: { index: number;
     Object.assign(p, { ...d, texture: p.texture, color: p.color, alt_color: p.alt_color })
     edited()
   }
-  const panels = clothPanels(p).length
+  const panels = clothPanels(p).length, ball = !p.enhanced && !CLOTH_FLOATS[p.preset]
   return (
     <div className="card">
       <div className="row tight">
@@ -598,7 +598,7 @@ function ClothPieceCard({ index, onRemove, onChoose, onStock }: { index: number;
         <label className="check"><input type="checkbox" checked={p.cutscenes} onChange={(ev) => set('cutscenes', ev.target.checked)} /> Show in cutscenes</label>
         <label className="check"><input type="checkbox" checked={p.enhanced} onChange={(ev) => set('enhanced', ev.target.checked)} /> Enhanced</label>
       </div>
-      <Note>Enhanced cloth hangs evenly, at its true color, and shows from every angle. Without it, the game leans each strip toward its second point and draws only one side.</Note>
+      <Note>Enhanced cloth hangs as one sheet that stays off the body, at its true color, and shows from every angle. Without it, the strips swing apart, and the game leans each strip toward its second point and draws only one side.</Note>
       <Note>A fully transparent color (0%) gives that costume none of this piece.</Note>
       <table className="gameplay grid">
         <thead><tr><th>Point</th><th>Bone</th><th>X</th><th>Y</th><th>Z</th><th /></tr></thead>
@@ -621,9 +621,9 @@ function ClothPieceCard({ index, onRemove, onChoose, onStock }: { index: number;
       </div>
       <details>
         <summary>Physics</summary>
-        <Note>{CLOTH_FLOATS[p.preset] ? "Floats as Paradox's tendrils do." : "Hangs as Elektra's hair does."} The collision radius keeps the strips out of a ball on the character; 0 keeps the game's own.</Note>
+        <Note>{CLOTH_FLOATS[p.preset] ? "Floats as Paradox's tendrils do." : "Hangs as Elektra's hair does."}{ball ? " The collision radius keeps each strip's first edge out of a ball on the character; 0 turns it off." : ''}</Note>
         <div className="form">
-          {PHYSICS.map(([key, label, [lo, hi], step]) => (
+          {PHYSICS.filter(([key]) => ball || key !== 'radius').map(([key, label, [lo, hi], step]) => (
             <Fragment key={key}>
               <label>{label}</label>
               <NumberInput value={p[key]} min={lo} max={hi} step={step} onChange={(v) => set(key, v)} />

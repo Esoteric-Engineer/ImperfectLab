@@ -183,9 +183,9 @@ Optional; left out with no pieces. The game's `cloth` effect, which Elektra's ha
 - `length`: 0.05-6, the strips' length in meters.
 - `width`: 0-2, each strip's width in meters at the bottom. A strip is as wide as the gap between its points only at the top; 0 tapers it to a point.
 - `rows`, `columns`: 2-12 and 2-8, the strip's points down and across; with `enhanced`, each half's (at least 3 across).
-- `mass` (0.001-20), `drag` (0-10), `gravity` (-50-50), `turbulence` (0-50) and `radius` (0-2, a ball the strips keep out of; 0 keeps the game's own).
+- `mass` (0.001-20), `drag` (0-10), `gravity` (-50-50), `turbulence` (0-50) and `radius` (0-2, a ball the strips keep out of; 0 turns it off; only `hair` and `cape` without `enhanced` use it).
 - `cutscenes`: `false` hides the piece while a cutscene plays. Only `hair` defaults to `false`.
-- `enhanced` (default `false`): `true` draws both sides and hangs each strip evenly, at its full length and true color ([`LIMITATIONS.md`](LIMITATIONS.md#cloth)).
+- `enhanced` (default `false`): `true` hangs the piece as one two-sided sheet that keeps out of the body ([`LIMITATIONS.md`](LIMITATIONS.md#cloth)).
 - `texture` (default `null`): a `textures/` member, repeated on each segment across; `null` is Elektra's hair texture. With `enhanced` it runs once from the top of each strip to the bottom.
 - `color`, `alt_color` (default `#000000`): `#RRGGBB` or `#RRGGBBAA`, multiplying the texture in that costume; fully transparent means no strips in it.
 

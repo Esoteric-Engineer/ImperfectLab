@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { buildBatch } from '../src/core/build/batch'
 import * as cloth from '../src/core/build/cloth'
+import * as clothbody from '../src/core/build/clothbody'
 import { Effects } from '../src/core/build/effects'
 import * as glint from '../src/core/build/glint'
 import { dolFeatures } from '../src/core/build/features'
@@ -8,11 +9,13 @@ import { Builder, report } from '../src/core/build/patch'
 import * as trails from '../src/core/build/trails'
 import { equal, latin1, u32be } from '../src/core/bytes'
 import * as D from '../src/core/game/dol'
+import * as bundle from '../src/core/model/bundle'
 import * as R from '../src/core/game/roster'
 import { Templates } from '../src/core/game/roster'
 import * as nfxtool from '../src/core/mnroi/nfxtool'
 import * as ngmtool from '../src/core/mnroi/ngmtool'
 import { RgbaImage } from '../src/core/image/rgba'
+import { clothMeshes } from '../src/core/preview'
 import * as shaders from '../src/core/build/shaders'
 import { Skeleton } from '../src/core/model/skeleton'
 import * as imperfect from '../src/core/package/imperfect'
@@ -179,6 +182,50 @@ describe('cloth effects', () => {
     expect(cloth.firstIndexes({ pieces: full }).at(-1)! + 24).toBeLessThan(256)
   })
 
+  it('marks only enhanced strips for the body hook, with their piece', () => {
+    const fx = new Effects(new Uint8Array())
+    const cape = imperfect.clothPreset('cape'), loop = { ...imperfect.clothPreset('tail'), enhanced: true }
+    const flags = (c: imperfect.Cloth) => fx.tree([cloth.effectNames(fx, c, 'Synth')![0]!]).filter((b) => b.type === nfxtool.TYPES.indexOf('cloth')).map((b) => value(fx, b.name, 'clothflags'))
+    expect(flags({ pieces: [cape, loop, { ...cape, enhanced: false }] })).toEqual([['0x40000200'], ['0x40031300'], []])
+    const first = flags({ pieces: [cape, cape] })
+    expect(first).toEqual([['0x40000200'], ['0x40030200']])
+    expect(cloth.bodyFlags({ ...cape, points: Array.from({ length: 12 }, () => cape.points[0]), closed: true }, 120)).toBe(0x40781c00)
+  })
+
+  it('joins an enhanced piece in the preview as the game does, and leaves other strips apart', () => {
+    type V = [number, number, number]
+    const size = { length: 1, width: 0.1, rows: 4, columns: 3 }, white = RgbaImage.filled(1, 1, [255, 255, 255, 255])
+    // each strip's two lowest corners, first column then last
+    const edges = (points: V[], joined?: { closed: boolean }) => {
+      const strips = points.slice(1).flatMap((to, i): Parameters<typeof clothMeshes>[0] => {
+        const middle = to.map((v, k) => (v + points[i][k]) / 2) as V
+        return [[middle, points[i], size], [middle, to, size]]
+      })
+      const { positions: q } = clothMeshes(strips, white, joined)
+      const low = (quad: number, vertex: number) => Array.from(q.slice(3 * (12 * quad + vertex), 3 * (12 * quad + vertex) + 3)) // 12 vertices a quad, 6 quads a strip
+      return strips.flatMap((_, i) => [low(6 * i + 2, 8), low(6 * i + 5, 2)])
+    }
+    const apart = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]))
+    const loop: V[] = [[0, -0.2, 1], [0.3, 0.1, 1], [-0.3, 0.1, 1], [0, -0.2, 1]]
+    const loose = edges(loop), open = edges(loop, { closed: false }), closed = edges(loop, { closed: true })
+    for (const [a, b] of [[0, 2], [3, 5], [4, 6], [7, 9], [8, 10]]) {
+      expect(apart(open[a], open[b])).toBeCloseTo(0, 5)
+      expect(apart(closed[a], closed[b])).toBeCloseTo(0, 5)
+    }
+    expect(apart(loose[3], loose[5])).toBeGreaterThan(0.1)
+    expect(apart(open[11], open[1])).toBeGreaterThan(0.1)
+    expect(apart(closed[11], closed[1])).toBeCloseTo(0, 5)
+  })
+
+  it('gives only cloth without enhanced a ball to keep out of', () => {
+    const radius = (preset: imperfect.ClothPreset, enhanced: boolean) => {
+      const fx = new Effects(new Uint8Array())
+      const [name] = cloth.effectNames(fx, { pieces: [{ ...imperfect.clothPreset(preset), radius: 0.3, enhanced }] }, 'Synth')!
+      return value(fx, fx.tree([name!]).find((b) => b.type === nfxtool.TYPES.indexOf('cloth'))!.name, 'radius0')
+    }
+    expect([radius('cape', false), radius('cape', true), radius('tail', true)]).toEqual([['0.3'], ['0'], []])
+  })
+
   it('hangs each piece from its own markers, in one controller per costume', () => {
     const fx = new Effects(new Uint8Array())
     const hair = imperfect.clothPreset('hair'), tendrils = { ...imperfect.clothPreset('tendrils'), alt_color: '#00000000' }
@@ -249,7 +296,7 @@ describe.skipIf(!ISO)('cloth', () => {
       for (const t of b.lines.map(nfxtool.tokens)) if (['markertype', 'endmarker'].includes(t[0]?.toLowerCase()) && t.length >= 2) kinds.add(Number(t[1]))
     }
     expect(kinds.has(45) && kinds.has(26)).toBe(true)
-    expect(kinds.has(cloth.CLOTH_KIND) || [glint.FROM_KIND, glint.TO_KIND].includes(cloth.CLOTH_KIND as number)).toBe(false)
+    for (const kind of [cloth.CLOTH_KIND, clothbody.SHAPE_KIND]) expect(kinds.has(kind) || [glint.FROM_KIND, glint.TO_KIND].includes(kind)).toBe(false)
   })
 
   it("matches the presets to Elektra's and Paradox's own cloth", () => {
@@ -315,6 +362,61 @@ describe.skipIf(!ISO)('cloth', () => {
     expect(r.notes.some((n) => n.startsWith('cloth: cape (1 panel, 1.2 m, enhanced, clothzSynthn1 and clothzSynthn2)'))).toBe(true)
   })
 
+  // a tube for the torso and one down the right thigh, with a few stray points
+  function tubes(sk: Skeleton) {
+    const turns = Array.from({ length: 24 }, (_, i) => (2 * Math.PI * i) / 24), at = (role: string) => sk.nodes[sk.node(role)!].pos
+    const ring = (role: string, points: number[][]) => points.map((p) => [p, [0, 0, 1], [0, 0], [[sk.node(role)!, 1]]])
+    const low = at('L.thigh')[2] - 0.05, high = at('R.upper_arm')[2] + 0.02, [from, to] = [at('R.thigh'), at('R.calf')]
+    const torso = Array.from({ length: 25 }, (_, k) => low + ((high - low) * k) / 24).flatMap((z) => turns.map((a) => [0.2 * Math.cos(a), 0.1 * Math.sin(a), z]))
+    const leg = [0.2, 0.4, 0.6, 0.8].flatMap((t) => turns.map((a) => [0.08 * Math.cos(a), 0.08 * Math.sin(a), 0].map((v, i) => v + from[i] + (to[i] - from[i]) * t)))
+    const all = [...ring('chest', [...torso, [0, -3, high - 0.1], [0, -3, low + 0.1], [0, -3, low + 0.2]]), ...ring('R.thigh', leg)]
+    return new Map([[0, Array.from({ length: all.length / 3 }, (_, i) => all.slice(3 * i, 3 * i + 3))]]) as unknown as Parameters<typeof clothbody.shapes>[1]
+  }
+
+  it('fits body shapes on every body class, ignoring stray points', () => {
+    for (const [base, body] of [['ironman', 'male'], ['elektra', 'female'], ['thing', 'brute']]) {
+      const b = new R.BaseCharacter(src(), base), sk = Skeleton.ofBase(b), list = clothbody.shapes(sk, tubes(sk))
+      expect(b.body).toBe(body)
+      expect(list.map((s) => [s.node, s.torso])).toEqual([['chest', true], ['spine', true], ['pelvis', true], ['R.thigh', false]].map(([role, torso]) => [sk.node(role as string), torso]))
+      list.forEach((s, i) => expect(Math.abs(s.radius - (i < 3 ? 0.1 : 0.08) - clothbody.MARGIN)).toBeLessThan(0.01))
+      list.slice(0, 3).forEach((s) => expect(Math.abs(sk.nodes[s.node].pos[1] + s.middle[1])).toBeLessThan(0.01))
+      expect(clothbody.shapes(sk, new Map())).toEqual([])
+    }
+  })
+
+  it("scales a shape's axes and radius with the model size, but not its spine", () => {
+    const [, [model]] = ngmtool.read(new R.BaseCharacter(src(), 'ironman').bundleFiles()[0]), sk = Skeleton.ofBase(new R.BaseCharacter(src(), 'ironman'))
+    const list = clothbody.shapes(sk, tubes(sk))
+    const placed = (size: number) => {
+      const m = model.clone()
+      m.attachments = []
+      clothbody.markers(m, list, size)
+      return bundle.scaleModel(m, size).attachments.filter(([, k]) => k === clothbody.SHAPE_KIND).map(([, , , v]) => v)
+    }
+    const one = placed(1), two = placed(2)
+    list.forEach((s, i) => {
+      expect(one[i]).toEqual([...s.half, 0, 0, s.radius, 0, 0, 0, 0, s.torso ? 1 : 0, 0, ...s.middle, 1])
+      expect(two[i]).toEqual([...s.half.map((v) => 2 * v), 0, 0, 2 * s.radius, 0, 0, 0, 0, s.torso ? 1 : 0, 0, ...s.middle.map((v) => 2 * v), 1])
+    })
+  })
+
+  it('gives the shapes to costumes with enhanced cloth, and says when there are none', () => {
+    const build = (edit: Partial<imperfect.ClothPiece>) => {
+      const c = character('ironman')
+      c.cloth = { pieces: [{ ...imperfect.clothPreset('cape'), ...edit }] }
+      const spy = vi.spyOn(clothbody, 'shapes').mockReturnValue([{ node: 3, middle: [0, 0, 0], half: [0.1, 0, 0], radius: 0.2, torso: true }])
+      const r = new Builder(src(), c).build()
+      spy.mockRestore()
+      return ['', '_alt'].map((costume) => ngmtool.read(r.adds.get(`Bundles/synth${costume}.ngm`)!)[1][0].attachments.filter(([, k]) => k === clothbody.SHAPE_KIND).length)
+    }
+    expect(build({})).toEqual([1, 1])
+    expect(build({ alt_color: '#00000000' })).toEqual([1, 0])
+    expect(build({ enhanced: false })).toEqual([0, 0])
+    const c = character('ironman')
+    c.cloth = { pieces: [imperfect.clothPreset('cape')] }
+    expect(new Builder(src(), c).build().notes.some((n) => n.startsWith('enhanced cloth: too little of the model'))).toBe(true)
+  })
+
   it('shrinks a large picture before painting it in the preview', async () => {
     const c = character('ironman')
     c.cloth = { pieces: [{ ...imperfect.clothPreset('cape'), texture: 'textures/cloth1.png' }] }
@@ -343,11 +445,19 @@ describe.skipIf(!ISO)('cloth', () => {
     expect(report(plain, off)).not.toContain('fn_8022AB50')
     expect(equal(r.dol!, D.cloth(off.dol!))).toBe(true)
     expect(report(on, r)).toContain('fn_8022AB50')
+    expect(report(on, r)).toContain('fn_803C2CB4')
     const bl = word(r.dol!, D.CLOTH_SITE[0])
     expect([bl >>> 26, bl & 1]).toEqual([18, 1])
     expect(word(r.dol!, (D.CLOTH_SITE[0] + (((bl & 0x3fffffc) << 6) >> 6)) >>> 0).toString(16)).toBe('819e0014')
+    const target = (dol: Uint8Array, site: number) => (site + (((word(dol, site) & 0x3fffffc) << 6) >> 6)) >>> 0
+    for (const [site, original] of D.CLOTH_BODY_SITES) {
+      expect(word(off.dol!, site).toString(16).padStart(8, '0')).toBe(original)
+      expect(word(r.dol!, site) >>> 26).toBe(18)
+      expect(word(r.dol!, target(r.dol!, site))).toBe(0x7c0802a6) // mflr r0
+    }
+    expect(target(r.dol!, D.CLOTH_BODY_SITES[0][0])).not.toBe(target(r.dol!, D.CLOTH_BODY_SITES[1][0]))
     const both = buildBatch(src(), [on, synth('Other', true)])
-    expect(word(both.dol!, D.CLOTH_SITE[0]) >>> 26).toBe(18)
+    for (const site of [D.CLOTH_SITE[0], ...D.CLOTH_BODY_SITES.map(([s]) => s)]) expect(word(both.dol!, site) >>> 26).toBe(18)
     on.cloth.pieces[0].color = on.cloth.pieces[0].alt_color = '#FFFFFF00'
     expect(cloth.writesDepth(on)).toBe(false)
   })
