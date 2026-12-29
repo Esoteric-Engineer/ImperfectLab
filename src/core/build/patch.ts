@@ -33,6 +33,7 @@ import * as effects from './effects'
 import * as effectsets from './effectsets'
 import * as basemoves from './basemoves'
 import * as cloth from './cloth'
+import * as clothbody from './clothbody'
 import * as eyes from './eyes'
 import * as glint from './glint'
 import * as flames from './flames'
@@ -499,6 +500,11 @@ export class Builder {
       const sheen = glintOf(c)
       if (sheen && !glint.isOff(sheen)) glint.markers(render, sk, sheen)
       if (cloth.hasAny(c.cloth)) cloth.markers(render, sk, c.cloth, alt)
+      if (cloth.enhanced(c.cloth, alt)) {
+        const list = clothbody.shapes(sk, copy)
+        clothbody.markers(render, list, c.size)
+        if (!list.length) this.note(`enhanced cloth${alt ? ' (costume 2)' : ''}: too little of the model follows the torso bones, so the cloth can pass through the body`)
+      }
       if (trails.hasAny(c.trails) && !effects.hidden(c.trails.color, c.trails.alt_color)[alt ? 1 : 0]) {
         const empty = trails.markers(render, sk, copy, c.trails.parts)
         if (empty.length) this.note(`motion trails: no part of the model follows the ${empty.join(', ')} bone, so its trail ends at the bone itself`)
@@ -1334,6 +1340,7 @@ export function report(characters: Character | Character[], result: Result): str
   if (chars.some((c) => damageStages(c).length)) lines.push('main.dol: a new text section changes each fighter\'s costume textures with its health, hooked from fn_801A479C')
   if (chars.some(cel.hasAny)) lines.push('main.dol: fn_8023BC54 draws a material whose texture2 is named cel_* with cel shading')
   if (chars.some(cloth.writesDepth)) lines.push('main.dol: fn_8022AB50 makes a material whose texture is named clothz* write depth and repeat its texture')
+  if (chars.some(cloth.writesDepth)) lines.push('main.dol: a new text section joins enhanced cloth into one sheet and keeps it out of the body, hooked from fn_803C2CB4 and fn_803C1A8C')
   const cache = result.dol ? D.readEffectCache(result.dol) : null
   if (cache && cache !== nfxtool.CACHE_SIZE) lines.push(`main.dol: effect cache ${nfxtool.CACHE_SIZE} -> ${cache} bytes`)
   const sorted = (m: Map<string, Uint8Array>) => [...m].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))

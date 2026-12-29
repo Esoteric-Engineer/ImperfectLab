@@ -642,7 +642,7 @@ export class Service {
         const im = shrink(p.texture && c.files.has(p.texture) ? imperfect.image(c.files.get(p.texture)!) : this.clothStock, 512)!
         const s = cloth.strip(p)
         const size = { length: s.length * c.size, width: s.width * c.size, columns: s.columns, rows: p.rows }
-        panels.push(clothMeshes(cloth.strips(p).map(([a, b]) => [at[a], at[b], size]), p.enhanced ? cloth.painted(im, color, p.rows) : tinted(im, effects.hexRgb(color))))
+        panels.push(clothMeshes(cloth.strips(p).map(([a, b]) => [at[a], at[b], size]), p.enhanced ? cloth.painted(im, color, p.rows) : tinted(im, effects.hexRgb(color)), p.enhanced ? { closed: imperfect.clothLoops(p) } : undefined))
       }
       const lo = [0, 1, 2].map((i) => Math.min(...dots.map((q) => q[i]))), hi = [0, 1, 2].map((i) => Math.max(...dots.map((q) => q[i])))
       const longest = Math.max(...pieces.map((p) => p.length)) * c.size

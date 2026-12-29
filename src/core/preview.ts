@@ -147,14 +147,27 @@ export function textureImage(source: GameSource, bundle: string, texture: string
   return rgba(gxtex.readTpl(source.entry(`Bundles/${bundle}.tpl`))[0][at])
 }
 
+// Averages shared edges as game/clothbody.s does. A panel's halves share their first column, and sibling panels their last.
+function joinStrips(sheets: number[][][][], closed: boolean) {
+  sheets.forEach((sheet, k) => {
+    const next = sheets[k + 1] ?? (closed ? sheets[0] : null), end = sheet.length - 1, shared = k % 2 ? end : 0
+    if (!next) return
+    const half = sheet[shared].map((point, row) => point.map((v, i) => (next[shared][row][i] - v) / 2))
+    sheet.forEach((column, c) => column.forEach((point, row) => point.forEach((_, i) => {
+      const part = half[row][i] * (1 - Math.abs(c - shared) / end)
+      point[i] += part
+      next[c][row][i] -= part
+    })))
+  })
+}
+
 // Strips of cloth at rest, laid out as the game does (0x803C21CC), both sides drawn.
-export function clothMeshes(strips: [[number, number, number], [number, number, number], Pick<ClothPiece, 'length' | 'width' | 'rows' | 'columns'>][], image: RgbaImage): MeshData {
+export function clothMeshes(strips: [[number, number, number], [number, number, number], Pick<ClothPiece, 'length' | 'width' | 'rows' | 'columns'>][], image: RgbaImage, joined?: { closed: boolean }): MeshData {
   const b = new MeshBuilder()
-  for (const [from, to, { length, width, rows, columns }] of strips) {
+  const sheets = strips.map(([from, to, { length, width, rows, columns }]) => {
     const span = Math.hypot(...[0, 1, 2].map((i) => to[i] - from[i]))
     const across: [number, number, number] = [to[0] - from[0], to[1] - from[1], 0]
     const side = unit(across.some((v) => v) ? across : [1, 0, 0])
-    const n = unit([side[1], -side[0], 0])
     const at = (row: number, col: number): number[] => {
       const top = [0, 1, 2].map((i) => from[i] + ((to[i] - from[i]) * col) / (columns - 1))
       if (!row) return top
@@ -162,9 +175,14 @@ export function clothMeshes(strips: [[number, number, number], [number, number, 
       const out = (col * (span * (1 - down) + widthKey({ width, columns }) * down)) / columns
       return [from[0] + side[0] * out, from[1] + side[1] * out, top[2] - (row * length) / rows]
     }
+    return Array.from({ length: columns }, (_, col) => Array.from({ length: rows }, (_, row) => at(row, col)))
+  })
+  if (joined) joinStrips(sheets, joined.closed)
+  for (const [k, [from, to, { rows, columns }]] of strips.entries()) {
+    const n = unit(to[0] !== from[0] || to[1] !== from[1] ? [to[1] - from[1], from[0] - to[0], 0] : [0, -1, 0])
     for (let col = 0; col + 1 < columns; col++) {
       for (let row = 0; row + 1 < rows; row++) {
-        const quad = [[0, 0], [0, 1], [1, 1], [1, 0]].map(([r, c]): [number[], number[]] => [at(row + r, col + c), [0.5 + 0.5 * readAt(row, rows)[r], c]])
+        const quad = [[0, 0], [0, 1], [1, 1], [1, 0]].map(([r, c]): [number[], number[]] => [sheets[k][col + c][row + r], [0.5 + 0.5 * readAt(row, rows)[r], c]])
         for (const [i, j, k] of [[0, 1, 2], [0, 2, 3]]) {
           for (const v of [i, j, k]) b.vertex(quad[v][0], n, quad[v][1], [])
           for (const v of [k, j, i]) b.vertex(quad[v][0], n.map((x) => -x), quad[v][1], [])
