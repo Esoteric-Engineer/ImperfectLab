@@ -17,7 +17,7 @@ A ZIP archive (deflate). Only these members may appear, and nothing else is read
 | `ui/<slot>.png` | select-screen, loading-screen, tile and HUD pictures (slots below) |
 | `cutscenes/<name>.asf` | new cutscene audio ([`cutscenes`](#cutscenes); `<name>`: 1-48 of `A-Z a-z 0-9 _ -`) |
 | `cutscenes/<name>.glb` | new cutscene animation, binary glTF 2.0 ([`cutscenes`](#cutscenes)) |
-| `sounds/<name>.dsp` | sounds that replace the base's (`<name>`: 1-48 of `A-Z a-z 0-9 _ -`; [`sounds`](#sounds)) |
+| `sounds/<name>.dsp` | replacement sounds and the menu selection sound (`<name>`: 1-48 of `A-Z a-z 0-9 _ -`; [`sounds`](#sounds), [`ui`](#ui)) |
 | `animations/<name>.glb` | clips that moves play, binary glTF 2.0 (`<name>`: 1-48 of `A-Z a-z 0-9 _ -`; [`move_anims`](#move_anims)) |
 
 Readers must reject:
@@ -244,7 +244,7 @@ Or, to take the shots out instead ([`LIMITATIONS.md`](LIMITATIONS.md#removed-pro
 - `fade`: rows faded in at the top of the select-screen portrait.
 - `strip_scale`: the loading-screen strips' crop scale when no strip pictures are given (`null`: three times
   the READY scale).
-- `ready_voice`: `null` (no sound effect when selected) or one of the game's select-screen sounds, `FE_SFX_<NAME>` (`FE_SFX_OHM`, `FE_SFX_DAREDEVIL`, ...).
+- `ready_voice`: `null` (no sound effect when selected), one of the game's select-screen sounds, `FE_SFX_<NAME>` (`FE_SFX_OHM`, `FE_SFX_DAREDEVIL`, ...), or a [`sounds/`](#sounds) member of up to 10 seconds.
 - `banner`: use `ui/banner.png` as the in-match name banner.
 - `background`: optional `#RRGGBB`, the character's background color on the select screen. Without one, the first two characters in a patch get the game's teal, the third gray and later ones dark green. The alternate costume keeps the game's `ALTERNATE` color.
 
@@ -344,7 +344,7 @@ Optional, and left out when no sound changes. The index of a sound in the base's
 - `game`: `<base>:<index>`, a sound from any base's bank, read from the player's disc at patch time.
 - `file`: a `sounds/` member. Several sounds may name the same one.
 
-A `sounds/` member is a standard Nintendo `.dsp` file. ImperfectLab writes mono, unlooped files at the replaced sound's rate or lower.
+A `sounds/` member is a standard Nintendo `.dsp` file. ImperfectLab writes mono, unlooped files at the replaced sound's rate or lower (24,000 Hz for a menu selection sound).
 
 ### `z_button`
 Optional, left out when Z does nothing (default). Holding Z runs every action given, at least one of `stealth`, `costume`, `stats`, `size`, `bullet`, `gun`, `laser` and `impersonate`.

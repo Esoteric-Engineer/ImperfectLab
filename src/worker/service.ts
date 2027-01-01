@@ -277,6 +277,10 @@ export class Service {
     return sounds.pcm(this.src(), base, index)
   }
 
+  voicePcm(name: string): [Int16Array, number] {
+    return sounds.voicePcm(this.src(), name)
+  }
+
   encodeSound(pcm: Int16Array, rate: number): Uint8Array {
     return dsp.writeDsp({ ...dsp.encode(pcm), rate, loop: null, loopContext: { ps: 0, hist1: 0, hist2: 0 } })
   }

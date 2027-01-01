@@ -12,7 +12,7 @@ import { blobReader, decodeImage } from '../web'
 declare const self: DedicatedWorkerGlobalScope
 
 const service = new Service()
-const FRESH = new Set(['preview', 'holsterPreview', 'eyesPreview', 'clothPreview', 'projectilePreview', 'laserPreview', 'glintPreview', 'materialPreview', 'movePreview', 'materialThumbs', 'materialPngs', 'compose', 'layout', 'selectPanel', 'bases', 'stripOutlines', 'cutscenePcm', 'cutsceneAnimation', 'moveAnimations', 'encodeCutsceneAudio', 'decodeCutsceneAudio', 'soundPcm', 'encodeSound', 'menuArt'])
+const FRESH = new Set(['preview', 'holsterPreview', 'eyesPreview', 'clothPreview', 'projectilePreview', 'laserPreview', 'glintPreview', 'materialPreview', 'movePreview', 'materialThumbs', 'materialPngs', 'compose', 'layout', 'selectPanel', 'bases', 'stripOutlines', 'cutscenePcm', 'cutsceneAnimation', 'moveAnimations', 'encodeCutsceneAudio', 'decodeCutsceneAudio', 'soundPcm', 'voicePcm', 'encodeSound', 'menuArt'])
 
 service.decoder = decodeImage
 
@@ -75,6 +75,7 @@ const handlers: Record<string, (progress: (stage: string, done?: number, total?:
   decodeCutsceneAudio: (_p, data: Uint8Array) => service.decodeCutsceneAudio(data),
   soundCatalog: () => service.soundCatalog(),
   soundPcm: (_p, base: string, index: number) => service.soundPcm(base, index),
+  voicePcm: (_p, name: string) => service.voicePcm(name),
   encodeSound: (_p, pcm: Int16Array, rate: number) => service.encodeSound(pcm, rate),
   importModel: (_p, raw: Uint8Array) => service.importModel(raw),
   importAnimations: (_p, raw: Uint8Array, base: string | null, map: Map<number, string> | null) => service.importAnimations(raw, base, map),
