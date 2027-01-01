@@ -512,6 +512,19 @@ export class Service {
     }
   }
 
+  private finishes(c: imperfect.Character, included: imperfect.Material[], alt: boolean): Map<number, [RgbaImage, number, boolean]> {
+    const out = new Map<number, [RgbaImage, number, boolean]>()
+    const strip = c.cel && cel.strip(c.cel, alt)
+    included.forEach((x, i) => {
+      if (strip && cel.shaded(c, x)) out.set(i, [strip, 1, true])
+      if (!x.finish) return
+      let env = this.envs.get(x.finish.envmap)
+      if (!env) this.envs.set(x.finish.envmap, (env = envImage(this.src(), x.finish.envmap)))
+      out.set(i, [env, x.finish.intensity, false])
+    })
+    return out
+  }
+
   materialPreview(c: imperfect.Character, alt: boolean): { meshes: MeshData[]; bones: BoneLine[] } | string {
     try {
       const { m, sk, included, tris } = this.fitted(c)
@@ -520,16 +533,7 @@ export class Service {
         const im = images.get(x.gltfMaterial) ?? null
         return [i, im && alt ? costumeImage(im, x.alt, c.files) : im]
       }))
-      const finishes = new Map<number, [RgbaImage, number, boolean]>()
-      const strip = c.cel && cel.strip(c.cel, alt)
-      included.forEach((x, i) => {
-        if (strip && cel.shaded(c, x)) finishes.set(i, [strip, 1, true])
-        if (!x.finish) return
-        let env = this.envs.get(x.finish.envmap)
-        if (!env) this.envs.set(x.finish.envmap, (env = envImage(this.src(), x.finish.envmap)))
-        finishes.set(i, [env, x.finish.intensity, false])
-      })
-      return { meshes: previewTextures(fittedMeshes(tris, bySlot, c.size, finishes)), bones: gameBones(sk, c.size) }
+      return { meshes: previewTextures(fittedMeshes(tris, bySlot, c.size, this.finishes(c, included, alt))), bones: gameBones(sk, c.size) }
     } catch (e) {
       if (!(e instanceof LabError)) throw e
       return e.message
@@ -744,7 +748,7 @@ export class Service {
         tris = f.tris
         sk = f.sk
         const images = materialImages(f.m, c)
-        custom = previewTextures(fittedMeshes(gripTris(c, tris), new Map(f.included.map((x, i) => [i, images.get(x.gltfMaterial) ?? null])), c.size))
+        custom = previewTextures(fittedMeshes(gripTris(c, tris), new Map(f.included.map((x, i) => [i, images.get(x.gltfMaterial) ?? null])), c.size, this.finishes(c, f.included, false)))
       } catch (e) {
         if (!(e instanceof LabError)) throw e
         notes.push(`The custom model can't be shown: ${e.message}`)

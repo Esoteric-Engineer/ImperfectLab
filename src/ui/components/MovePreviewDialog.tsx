@@ -76,6 +76,7 @@ export function MovePreviewDialog({ move, onSave, onClose }: { move: Move; onSav
   const [speed, setSpeed] = useState(1)
   const [loop, setLoop] = useState(true)
   const [bones, setBones] = useState(true)
+  const [finish, setFinish] = useState(false)
   const [inPlace, setInPlace] = useState(true)
   const [frame, setFrame] = useState(0)
   const savedTiming = c.moveAnims[move.id]?.timing ?? null
@@ -123,6 +124,7 @@ export function MovePreviewDialog({ move, onSave, onClose }: { move: Move; onSav
   }, [s.versions.character, s.versions.model, s.versions.mapping, s.model, move.id, from, sentTiming, sentTravel])
 
   const meshes = data ? (shown === 'custom' && data.custom ? data.custom : data.base) : null
+  const finished = meshes?.some((m) => m.env) ?? false
   const played = data?.variants[part] ?? null
   const windows = hitWindows(played?.rec ?? null)
   const liveAt = (t: number) => windows.filter((w) => w.from <= t && t <= w.to)
@@ -139,6 +141,8 @@ export function MovePreviewDialog({ move, onSave, onClose }: { move: Move; onSav
   }, [meshes])
 
   useEffect(() => view.current?.setShowBones(bones), [bones])
+
+  useEffect(() => view.current?.setShowFinish(finish), [finish])
 
   useEffect(() => {
     const vp = view.current
@@ -255,6 +259,9 @@ export function MovePreviewDialog({ move, onSave, onClose }: { move: Move; onSav
           )}
           <label className="check"><input type="checkbox" checked={loop} onChange={(e) => setLoop(e.target.checked)} /> Loop</label>
           <label className="check"><input type="checkbox" checked={bones} onChange={(e) => setBones(e.target.checked)} /> Show bones</label>
+          <label className="check" title={finished ? "Show the Materials page's metallic finishes and cel shading." : 'The model shown has no metallic finish or cel shading to preview'}>
+            <input type="checkbox" checked={finish && finished} disabled={!finished} onChange={(e) => setFinish(e.target.checked)} /> Show finish
+          </label>
           <label className="check" title="Hold the character over one spot instead of following where the move carries it"><input type="checkbox" checked={inPlace} onChange={(e) => setInPlace(e.target.checked)} /> Keep in place</label>
           <div className="row tight">
             {(['front', 'right', 'back', 'left'] as const).map((n) => (
