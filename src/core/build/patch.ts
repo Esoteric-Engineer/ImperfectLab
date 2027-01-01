@@ -67,6 +67,7 @@ export const WIRE = 0x80
 const WALL_BITS: Record<WallKey, number> = { wall_climb: 0x2, wall_run: 0x4000000 }
 const HEALTH_REGEN_BIT = 0x400000
 const RANGE_GRAB_BIT = 0x2000
+export const CHAINED_DODGE_BIT = 0x20000 // fn_8008609C
 const FLIGHT = 0x100001
 const FLY_UNCARRIED = 0x1 // flight while carrying nothing (fn_800CBF20)
 const LOW_ENERGY_STUN = 0x8000
@@ -988,6 +989,7 @@ export class Builder {
     }
     if (gp.flight === false) off |= FLIGHT
     if (gp.range_grab === false) off |= RANGE_GRAB_BIT
+    if (gp.chained_dodge === false) off |= CHAINED_DODGE_BIT
     if (gp.low_energy_stun) on |= LOW_ENERGY_STUN
     else if (gp.low_energy_stun === false) off |= LOW_ENERGY_STUN
     for (const w of WALL) if (gp[w.key]) on |= WALL_BITS[w.key]

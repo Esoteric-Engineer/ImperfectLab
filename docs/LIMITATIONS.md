@@ -265,6 +265,7 @@ A shot from a held prop (`added_projectiles.shot`, [`FORMAT.md`](FORMAT.md)).
 Moves taken from other bases (`moves`, [`FORMAT.md`](FORMAT.md)):
 
 - **Only the animation changes.** Reach and sounds stay the base's, and the energy cost is the move's (below), not the animation's. Damage is one of the character's five values (below), though an animation that picks one brings its pick along. Effects stay the base's too unless taken (`move_effects`), and a cue the base has no effect for does nothing (the Thing's super throw on Daredevil has no hit flash).
+- **A move has only the parts its donor has.** A forward or back dodge from a base other than Daredevil, Elektra or Spider-Man doesn't chain. A super jump attack from Venom, Megalith, Magneto or Van Roekel has no landing attack. A super wall attack without a loop lands with the character's normal wall attack landing.
 - **Other body classes are approximate.** Their animations are mapped bone by bone, but limbs differ: a brute's grab on a male character holds the opponent at arm's length.
 - **Memory and space.** The character has its own copy of the base's animations (about 1 to 3 MB on the disc), so a match against the base loads both.
 - **Finishing moves are not moves.** They are cutscenes (below), not motion-set animations.

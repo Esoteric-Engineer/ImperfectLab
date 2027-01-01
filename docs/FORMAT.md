@@ -215,6 +215,7 @@ Or, to take the shots out instead ([`LIMITATIONS.md`](LIMITATIONS.md#removed-pro
   - `wall_climb`: `true` lets a base that can't climb walls climb them (`moves` then names their animations). Not allowed on a base that already climbs.
   - `wall_run`: `true` lets a base that can't run on walls run on them, the same way. Not allowed on a base that already runs on walls.
   - `wall_run_up`: `false` keeps a character that runs on walls from running up them. `true` is refused.
+  - `chained_dodge`: `false` stops a Daredevil, Elektra or Spider-Man base dodging again while the stick is held forward or back. `true` is refused.
   - `wall_dive_range`: 1-40, in meters across, how far the super wall attack (`SuperWallAttackStart`) homes in on an opponent below. For a character that climbs or runs on walls.
   - `pickup_range`: 1-30, how far away, in meters, a prop can be for the ranged pickup (10 by default, 15 on Magneto). For a character with the range grab.
   - `glide`: `true` turns flight into a glide (hold L in the air), on any base (a base that doesn't fly takes its flight animations from `moves`). Not with `flight: false`.
@@ -285,11 +286,12 @@ Daredevil (`daredevil`):
 
 ### `moves`
 Moves taken from other bases: move id -> the base (not the character's own) whose animations it gets. Ids are motion-set state names, listed in `MOVES` in `src/core/build/moves.ts`; a throw or a sequence is one id covering its parts (`SuperThrow` includes the female, brute and victim versions).
-`SuperAttackFar` cannot be combined with `base_moves.throw_reach`. Older ImperfectLab builds refuse a non-empty `moves`.
+`SuperAttackFar` cannot be combined with `base_moves.throw_reach`.
 With `stats.gameplay.wall_climb` or `wall_run`, `moves` also adds states the base has none of. `wall_climb` requires `WallClimbUp`, `WallClimbDown`, `WallClimbLeft`, `WallClimbRight` and `WallClimbStand`, `wall_run` requires `WallRunUp`, `WallRunLeft` and `WallRunRight`, and `WallJumpOff`, `WallJumpToWall` and `WallRunJumpOff` are optional for both.
 `moves` also adds `HugeReactFloorRecover` and `HugeReactWallRecover` to a base without them, with no other key.
 With `stats.gameplay.glide` on a base that doesn't fly, `moves` adds the flight states: `FlyDown` is required, and `FlyUp`, `FlyIdle`, `AirAttack`, `AirAttackFar`, `SuperAirRangedAttack`, `IKFlyLeft`, `IKFlyRight` and `HugeReactAirRecover` are optional (`GLIDE` in `moves.ts`).
 With `projectile` on a base given one, `moves` may add `SuperRangedAttack` (`RANGED` in `moves.ts`).
+A donor may lack `DodgeForwardLoop`, `DodgeBackLoop`, `WallAttackLoop`, `SuperWallAttackLoop` or `SuperJumpAttackDescLand` (`OPTIONAL` in `moves.ts`), and the character then lacks it too.
 Knockback states the game never plays (`UNPLAYED` in `moves.ts`) are accepted with a warning.
 
 ### `move_effects`

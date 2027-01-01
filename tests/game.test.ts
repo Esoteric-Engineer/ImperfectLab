@@ -28,7 +28,7 @@ import * as shaders from '../src/core/build/shaders'
 import * as shield from '../src/core/build/shield'
 import * as shotmod from '../src/core/build/shot'
 import { batchTints, buildBatch, checkBatch, ordinal } from '../src/core/build/batch'
-import { Builder, pullStay, report, tuningFields } from '../src/core/build/patch'
+import { Builder, CHAINED_DODGE_BIT, pullStay, report, tuningFields } from '../src/core/build/patch'
 import * as templates from '../src/core/build/templates'
 import * as trails from '../src/core/build/trails'
 import * as tuning from '../src/core/build/tuning'
@@ -1901,6 +1901,60 @@ describe.skipIf(!ISO)('moves', () => {
       const theirs = records(src().entry(`Bundles/wolverine-t${i}.ngb`))
       expect(ngbtool.sameMotion(built.get(anim.toLowerCase())!, moves.remapRecord(theirs.get('wolverine_superairtackle.nad')!, map))).toBe(true)
     }
+  })
+
+  const shorter: [string, number][] = [['DodgeForward', 45], ['DodgeBack', 45], ['WallAttackStart', 22], ['SuperWallAttackStart', 12], ['SuperJumpAttackDesc', 56]]
+  it.each(shorter)('gives every base %s from bases with fewer states', (id, pairs) => {
+    const t = new R.Templates(src().entry('Misc/Global.not'))
+    const cat = catalog(), move = moves.MOVE_IDS.get(id)!
+    let built = 0
+    for (const key of R.keys()) {
+      const mine = moves.animations(cat, key, move)
+      if (!mine) continue
+      const offered = new Set(moves.options(cat, key, move).flatMap((o) => o.from))
+      const same = (a: (string | null)[]) => a.every((x, i) => (x ?? '').toLowerCase() === (mine[i] ?? '').toLowerCase())
+      const base = new R.BaseCharacter(src(), key, t)
+      for (const from of R.keys()) {
+        const theirs = from === key ? null : moves.animations(cat, from, move)
+        if (!theirs || same(theirs)) continue
+        expect(offered.has(from), `${from} on ${key}`).toBe(true)
+        const gone = move.states.filter((_, i) => mine[i] !== null && theirs[i] === null)
+        if (!gone.length) continue
+        built++
+        const mf = moves.motionFiles(src(), base, 'Synth', { [id]: from })
+        const set = nmstool.parse(mf.files.get('Motions/Synth.nms')!)
+        const names = new Set([...mf.files].filter(([n]) => n.endsWith('.ngb')).flatMap(([, d]) => ngbtool.events(d).map(([n]) => n.toLowerCase())))
+        const now = moves.resolved(src(), set, (a) => names.has(a.toLowerCase()))
+        move.states.forEach((s, i) => {
+          const m = now.get(s.toLowerCase())
+          if (theirs[i] === null) expect(m, `${s} from ${from} on ${key}`).toBeUndefined()
+          else expect(m!.anim.toLowerCase().startsWith(theirs[i]!.replace(/\.nad$/i, '').slice(0, 20).toLowerCase()), `${s} from ${from} on ${key}`).toBe(true)
+        })
+        const others = Object.entries(cat[key].motions).filter(([s]) => !move.states.some((x) => x.toLowerCase() === s))
+        expect(others.filter(([s, a]) => now.get(s)?.anim.toLowerCase() !== a.toLowerCase())).toEqual([])
+        expect(mf.notes.some((n) => n.includes(`no ${gone.join(' or ')}, as on`))).toBe(true)
+      }
+    }
+    expect(built).toBe(pairs)
+  })
+
+  it('refuses a donor with none of the move', () => {
+    const base = new R.BaseCharacter(src(), 'daredevil')
+    expect(() => moves.motionFiles(src(), base, 'Synth', { WallAttackStart: 'storm' })).toThrow('has no WallAttackStart')
+  })
+
+  it('turns off chained dodges by their ability bit', () => {
+    const t = new R.Templates(src().entry('Misc/Global.not'))
+    expect(R.keys().filter((k) => new R.BaseCharacter(src(), k, t).abilities & CHAINED_DODGE_BIT).sort()).toEqual([...imperfect.CHAINED_DODGE_BASES].sort())
+    const bits = (gameplay: imperfect.Gameplay) => {
+      const c = daredevil()
+      c.gameplay = gameplay
+      const g = new R.Templates(new Builder(src(), c).build().sets.get('Misc/Global.not')!)
+      return ['plr_Synth', 'plr_altSynth'].map((n) => R.u32(g.prop(n, R.P_ABILITIES))!)
+    }
+    const on = bits({}), off = bits({ chained_dodge: false })
+    expect(on.every((v) => v & CHAINED_DODGE_BIT)).toBe(true)
+    expect(off).toEqual(on.map((v) => (v & ~CHAINED_DODGE_BIT) >>> 0))
   })
 
   it('plays Wolverine\'s idle in place of his run and first attack', () => {

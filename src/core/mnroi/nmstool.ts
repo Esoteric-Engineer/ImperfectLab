@@ -59,6 +59,11 @@ export class MotionSet {
     this.lines.splice(last + 1, 0, line)
   }
 
+  remove(state: string) {
+    const key = state.toLowerCase()
+    this.lines = this.lines.filter((l) => l.overlay !== 0 || l.motion?.state.toLowerCase() !== key)
+  }
+
   // Every motion line naming the animation old names next instead.
   rename(old: string, next: string) {
     const o = old.toLowerCase()

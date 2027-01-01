@@ -50,6 +50,18 @@ describe('motion sets', () => {
     expect(text.indexOf('B_Throw.nad')).toBeLessThan(text.indexOf('overlay wield'))
     expect(text.endsWith('Tail           never_read.nad')).toBe(true)
   })
+
+  it('removes a state from the first overlay only', () => {
+    const s = nmstool.parse(encodeLatin1(SET))
+    s.remove('superthrow')
+    s.remove('Stand')
+    expect([...s.motions().keys()]).toEqual([])
+    const text = latin1(s.build())
+    expect(text).not.toContain('SuperThrow')
+    expect(text).not.toContain('A_Stand.nad')
+    expect(text).toContain('A_WieldStand.nad')
+    expect(text.startsWith('; a set\r\nbasedon male\r\n')).toBe(true)
+  })
 })
 
 describe('moves', () => {
@@ -113,6 +125,19 @@ describe('moves', () => {
     expect(opts[0].body).toBe('brute')
     expect(moves.options(cat, 'storm', grab).map((o) => o.from)).toEqual([['thing', 'venom'], ['wolverine', 'daredevil']])
     expect(moves.options(cat, 'magneto', grab)).toEqual([])
+  })
+
+  it('offers versions without the follow-up states the game can do without', () => {
+    const dodge = moves.MOVE_IDS.get('DodgeForward')!, land = moves.MOVE_IDS.get('JumpAttackDesc')!
+    const entry = (motions: Record<string, string>) => ({ body: 'male', motions, range: 3, damage: [] })
+    const cat: moves.Catalog = {
+      daredevil: entry({ dodgeforward: 'dd.nad', dodgeforwardloop: 'dd_loop.nad', jumpattackdesc: 'dd_j.nad', jumpattackdescland: 'dd_l.nad' }),
+      wolverine: entry({ dodgeforward: 'wv.nad', jumpattackdesc: 'wv_j.nad' }),
+      venom: entry({ dodgeforwardloop: 'vn_loop.nad' }),
+    }
+    expect(moves.options(cat, 'daredevil', dodge).map((o) => [o.from, o.anims])).toEqual([[['wolverine'], ['wv.nad', null]]])
+    expect(moves.options(cat, 'daredevil', land)).toEqual([])
+    for (const s of moves.OPTIONAL) expect(moves.MOVES.some((m) => m.states.indexOf(s) > 0), s).toBe(true)
   })
 
   it('offers other bases\' states the base lacks for adding', () => {

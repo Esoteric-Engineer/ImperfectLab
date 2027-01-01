@@ -91,6 +91,8 @@ const GROUPS: [string, string[]][] = [
   ['DodgeForward', ['DodgeForward', 'DodgeForwardLoop']],
   ['DodgeBack', ['DodgeBack', 'DodgeBackLoop']],
 ]
+// Follow-up states the game can do without.
+export const OPTIONAL = new Set(['DodgeForwardLoop', 'DodgeBackLoop', 'WallAttackLoop', 'SuperWallAttackLoop', 'SuperJumpAttackDescLand'])
 const LABELS: Record<string, string> = {
   Throw: 'Throw', SuperThrow: 'Super throw (R + grab)', AirThrow: 'Air throw', SuperAirThrow: 'Super air throw',
   SuperAttackFar: 'Super attack far (R + attack at range)', JumpAttackDesc: 'Jump attack descending', SuperJumpAttackDesc: 'Super jump attack descending',
@@ -279,7 +281,7 @@ function grouped(cat: Catalog, base: string, move: Move, mine: (string | null)[]
   const out = new Map<string, MoveOption>()
   for (const key of R.keys()) {
     const theirs = key === base ? null : animations(cat, key, move)
-    if (!theirs || mine.some((a, i) => a !== null && theirs[i] === null)) continue
+    if (!theirs || mine.some((a, i) => a !== null && theirs[i] === null && !OPTIONAL.has(move.states[i]))) continue
     const k = theirs.map((a) => (a ?? '').toLowerCase())
     if (k.every((a, i) => a === (mine[i] ?? '').toLowerCase())) continue
     const id = `${cat[key].body}|${k.join('|')}`
@@ -904,10 +906,15 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       return { ...rec, events: rec.events.map(([f, t, k, v]): ngbtool.Event => [f, t, OWN_EFFECTS.has(t) ? (to.get(k) ?? k) : k, v]) }
     }
     let copied = 0, shot = '', blank = false
+    const dropped: string[] = []
     for (const state of move.states) {
       const m = theirs.get(state.toLowerCase()), old = mine.get(state.toLowerCase())
       if (!m) {
-        if (old) throw new LabError(`${other.label} has no ${state} to take the place of ${base.label}'s`)
+        if (!old) continue
+        if (!OPTIONAL.has(state) || !move.states.some((s) => theirs.has(s.toLowerCase()))) throw new LabError(`${other.label} has no ${state} to take the place of ${base.label}'s`)
+        displaced.add(old.anim.toLowerCase())
+        own.remove(state)
+        dropped.push(state)
         continue
       }
       if (old) displaced.add(old.anim.toLowerCase())
@@ -953,7 +960,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
     else if (how === 'theirs' && fit?.total) fx = `; ${fit.fit} of ${other.label}'s effects${fit.total > fit.fit ? `, ${fit.total - fit.fit} more left as ${base.label}'s (no free effect slot)` : ''}`
     if (blank) shot = `; ${other.label}'s projectile has nothing to launch on ${base.label}`
     if (anims?.picks[id]) notes.push(`moves: ${move.label} from ${other.label}, played with an imported clip (${other.label}'s events and timing${fx})`)
-    else notes.push(`moves: ${move.label} from ${other.label} (${copied} animation${copied === 1 ? '' : 's'} copied${cross}${fx}${shot})`)
+    else notes.push(`moves: ${move.label} from ${other.label} (${copied} animation${copied === 1 ? '' : 's'} copied${cross}${fx}${shot}${dropped.length ? `; no ${dropped.join(' or ')}, as on ${other.label}` : ''})`)
   }
   const picks = Object.entries(anims?.picks ?? {})
   if (picks.length) {

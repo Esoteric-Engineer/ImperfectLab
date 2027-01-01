@@ -96,6 +96,7 @@ export const FLYERS = ['johnnyohm', 'storm', 'heatwave', 'humantorch', 'ironman'
 export const STUN_BASES = ['megalith']
 // bases with the ranged pickup (ability 0x2000)
 export const PICKUP_BASES = ['spiderman', 'venom', 'magneto', 'biohazard']
+export const CHAINED_DODGE_BASES = ['elektra', 'spiderman', 'daredevil']
 export const baseMovesOf = (base: string): (keyof BaseMoves)[] => [...(BASE_MOVES[base] ?? []), ...(PICKUP_BASES.includes(base) ? [] : ['range_grab' as const])]
 export const rangeGrabs = (c: Character): boolean => Boolean(c.baseMoves.range_grab) || (PICKUP_BASES.includes(c.base) && c.gameplay.range_grab !== false)
 export const THROW_REACH: [number, number] = [8, 35]
@@ -252,6 +253,7 @@ export type Gameplay = Partial<Record<'damage_taken' | 'health' | 'health_regen'
   wall_climb?: boolean
   wall_run?: boolean
   wall_run_up?: boolean
+  chained_dodge?: boolean
   glide?: boolean
 }
 
@@ -966,6 +968,7 @@ export function problems(c: Character): Problem[] {
     if (!WALL.some((w) => c.gameplay[w.key] || w.bases.includes(c.base)) && WALL_JUMPS.some((id) => c.moves[id])) {
       out.push(['warning', 'wall jump animations are picked but neither wall climbing nor wall running is on, so they never play'])
     }
+    if (c.gameplay.chained_dodge === false && !CHAINED_DODGE_BASES.includes(c.base)) out.push(['warning', `chained dodges are off but ${BASES[c.base][0]} has none, so it does nothing`])
     if (c.gameplay.wall_run_up === false && !onWalls(c, 'wall_run')) out.push(['warning', "running up walls is off but the character doesn't run on walls, so it does nothing"])
     if (c.gameplay.wall_dive_range !== undefined && !WALL.some((w) => onWalls(c, w.key))) {
       out.push(['warning', "the wall dive range is set but the character neither climbs nor runs on walls, so it has no wall attack to limit"])
@@ -1668,7 +1671,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     if (v.length !== 6) throw new LabError('manifest: six display stats per costume')
     c.stats[k] = v.map((x) => num(x, 'a display stat', STAT_RANGE[0], STAT_RANGE[1], false, true)!)
   }
-  const gp = keys(st.gameplay ?? {}, [...Object.keys(GAMEPLAY), 'lift', 'wire_swing', 'flight', 'low_energy_stun', 'range_grab', 'glide', 'wall_run_up', ...WALL.map((w) => w.key)], 'stats.gameplay')
+  const gp = keys(st.gameplay ?? {}, [...Object.keys(GAMEPLAY), 'lift', 'wire_swing', 'flight', 'low_energy_stun', 'range_grab', 'glide', 'wall_run_up', 'chained_dodge', ...WALL.map((w) => w.key)], 'stats.gameplay')
   c.gameplay = {}
   for (const [k, [lo, hi, integer]] of Object.entries(GAMEPLAY)) {
     if (gp[k] !== null && gp[k] !== undefined) (c.gameplay as Record<string, number>)[k] = num(gp[k], k, lo, hi, true, integer)!
@@ -1691,6 +1694,10 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
   if (gp.wall_run_up !== null && gp.wall_run_up !== undefined) {
     if (typed<boolean>(gp.wall_run_up, 'boolean', 'wall_run_up')) throw new LabError('manifest: wall_run_up can only be false, to keep a wall runner from running up walls')
     c.gameplay.wall_run_up = false
+  }
+  if (gp.chained_dodge !== null && gp.chained_dodge !== undefined) {
+    if (typed<boolean>(gp.chained_dodge, 'boolean', 'chained_dodge')) throw new LabError('manifest: chained_dodge can only be false, to turn off a base\'s chained dodges')
+    c.gameplay.chained_dodge = false
   }
   if (gp.glide !== null && gp.glide !== undefined && typed<boolean>(gp.glide, 'boolean', 'glide')) c.gameplay.glide = true
   const ui = keys(m.ui ?? {}, ['select', 'fade', 'strip_scale', 'ready_voice', 'banner', 'background'], 'ui')

@@ -10,7 +10,7 @@ import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
 import { formatG, megabytes } from '../../core/format'
 import { keys, label } from '../../core/game/roster'
-import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, projectSize, propTakenBones, removeUnusedAnimations, defaultHolster, fliesOrGlides, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, MAX_TOTAL, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, SIZE_WARNING, STUN_BASES, THROW_REACH, throwReachName, unusedAnimations, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
+import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, CHAINED_DODGE_BASES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, projectSize, propTakenBones, removeUnusedAnimations, defaultHolster, fliesOrGlides, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, MAX_TOTAL, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, SIZE_WARNING, STUN_BASES, THROW_REACH, throwReachName, unusedAnimations, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
 import type { BoneLine, MeshData } from '../../core/preview'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { MovePreviewDialog } from '../components/MovePreviewDialog'
@@ -103,6 +103,7 @@ export function MovesPage() {
       {(mine || ownMoves) && <h4>More move options</h4>}
       {mine && WALL.some((w) => !w.bases.includes(c.base)) && <WallMoves cat={cat!} />}
       {mine && WALL.some((w) => onWalls(c, w.key)) && <WallRules />}
+      {mine && CHAINED_DODGE_BASES.includes(c.base) && <ChainedDodge />}
       {mine && recoverAdded(cat!).length > 0 && <KnockdownRecovery cat={cat!} />}
       {mine && <Gliding cat={cat!} />}
       {mine && NO_SHOTS.includes(c.base) && <ProjectileMoves cat={cat!} />}
@@ -575,6 +576,17 @@ function WallMoves({ cat }: { cat: Catalog }) {
         </>
       )}
     </OptionCard>
+  )
+}
+
+function ChainedDodge() {
+  const c = store.character
+  return (
+    <ToggleCard title="No chained dodge" checked={c.gameplay.chained_dodge === false} onChange={(on) => {
+      if (on) c.gameplay.chained_dodge = false
+      else delete c.gameplay.chained_dodge
+      store.touch('character')
+    }} note={`${label(c.base)} chains dodges while the stick is held forward or back. With this on, chaining is disabled and each dodge plays once.`} />
   )
 }
 
