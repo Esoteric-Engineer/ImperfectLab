@@ -1,5 +1,6 @@
 // The actual character patcher.
 // The builder works out every changed and added file as bytes, then patch() streams the new disc image.
+import { readDsp } from '../audio/dspadpcm'
 import { latin1 } from '../bytes'
 import { LabError } from '../errors'
 import { formatG } from '../format'
@@ -23,7 +24,7 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraOff, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, isOff, longThrows, type Material, noWallRunUp, POWER_AURA, problems, rangeGrabs, type Placement, type Pose, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraOff, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, isOff, longThrows, type Material, MAX_VOICE_SECONDS, noWallRunUp, POWER_AURA, problems, rangeGrabs, type Placement, type Pose, voiceFile, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
 import * as auraparts from './auraparts'
 import * as blood from './blood'
 import * as cel from './cel'
@@ -1016,7 +1017,15 @@ export class Builder {
     const P = ui.P
     const sets = this.r.sets, adds = new Map<string, Uint8Array>()
     let voice: number | null = null
-    if (c.ui.ready_voice) {
+    const own = voiceFile(c)
+    if (own) {
+      const body = c.files.get(own)
+      if (!body) throw new LabError(`the sound file ${own} is missing`)
+      const d = readDsp(body, MAX_VOICE_SECONDS), slot = this.selectId - ui.NEW_ID
+      voice = sounds.FIRST_VOICE + slot
+      sets.set(sounds.MENU_BANK, sounds.addVoice(src.entry(sounds.MENU_BANK), slot, d))
+      this.note(`menu selection sound: ${(d.samples / d.rate).toFixed(2)} s`)
+    } else if (c.ui.ready_voice) {
       const values = ui.sfxValues(src.entry(P + 'main.big'))
       if (!values.has(c.ui.ready_voice)) throw new LabError(`the game has no select-screen voice ${c.ui.ready_voice}`)
       voice = values.get(c.ui.ready_voice)!

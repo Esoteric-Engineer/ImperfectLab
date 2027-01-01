@@ -1,7 +1,7 @@
 // EA AEMS sound banks (Sounds/*.abk), big-endian.
 // PT header tags: 82 channels, 84 rate, 85 sample count, 86/87 loop (end inclusive), 88/89 data offsets, 8D/8E loop contexts, 8F/90 coefficients, A0 codec.
 // Samples may share data (SFX_Devil's 12 and 32).
-import { concat, equal, i16be, latin1, putU32be, u16be, u32be } from '../bytes'
+import { concat, equal, i16be, latin1, putU16be, putU32be, u16be, u32be } from '../bytes'
 import * as dsp from '../audio/dspadpcm'
 import { LabError } from '../errors'
 
@@ -15,6 +15,8 @@ const WORD_TAGS = new Set([0x88, 0x89, 0x8a])
 export interface Module {
   id: number
   entries: number
+  data: number // file offset
+  player: number // first sample player's offset in `data`
 }
 
 export interface Sample {
@@ -53,7 +55,7 @@ export function read(abk: Uint8Array): Bank {
   let t = u32be(abk, 0x1c)
   for (let i = 0; i < u16be(abk, 0xa); i++) {
     const n = abk[t + 0x24] === 0xff ? 0 : abk[t + 0x24]
-    modules.push({ id: u32be(abk, t), entries: n })
+    modules.push({ id: u32be(abk, t), entries: n, data: u32be(abk, t + 0x2c), player: u32be(abk, t + 0x3c) })
     t += 0x3c + 4 * n
   }
   const b = u32be(abk, 0x20)
@@ -70,6 +72,19 @@ export function read(abk: Uint8Array): Bank {
     samples.push({ raw: abk.slice(at, end), tags, data })
   }
   return { abk, modules, bnk: b, samples }
+}
+
+export function moduleOf(bank: Bank, id: number): Module {
+  const m = bank.modules.find((x) => x.id === id)
+  if (!m?.entries) throw new LabError(`the sound bank has no module ${id} that plays samples`)
+  return m
+}
+
+// Sample pool: [count][count x (00ff0000, sample number from 1 or 0 for none, 0)].
+export function poolEntry(bank: Bank, m: Module, index: number): number {
+  const pool = u32be(bank.abk, m.data + m.player + 4)
+  if (!(index >= 0 && index < u32be(bank.abk, pool))) throw new LabError(`the sound bank's module ${m.id} has no sound ${index}`)
+  return pool + 8 + 12 * index
 }
 
 const channelsOf = (tags: Map<number, Uint8Array>) => num(tags.get(0x82), 1)
@@ -163,11 +178,11 @@ function offsetFields(h: Uint8Array): Map<number, number> {
 
 const align = (v: number, a: number) => Math.ceil(v / a) * a
 
-// With no replacements the file comes back unchanged unless `relayout`.
-export function build(bank: Bank, replacements: Map<number, Replacement>, relayout = false): Uint8Array {
+// With no replacements or added samples the file comes back unchanged unless `relayout`.
+export function build(bank: Bank, replacements: Map<number, Replacement>, relayout = false, added: Replacement[] = []): Uint8Array {
   const { abk, bnk } = bank
   for (const i of replacements.keys()) if (!(i >= 0 && i < bank.samples.length)) throw new LabError(`the sound bank has no sample ${i}`)
-  if (!replacements.size && !relayout) return abk
+  if (!replacements.size && !added.length && !relayout) return abk
   const oldHsz = u32be(abk, bnk + 8), oldSize = u32be(abk, 0x24)
   const headers: Uint8Array[] = [], blocks: Uint8Array[] = []
   bank.samples.forEach((s, i) => {
@@ -175,6 +190,10 @@ export function build(bank: Bank, replacements: Map<number, Replacement>, relayo
     headers.push(r ? writeHeader(header(s.tags, r)) : s.raw.slice())
     blocks.push(r ? r.data : s.data[0])
   })
+  for (const r of added) {
+    headers.push(writeHeader(header(bank.samples[0].tags, r)))
+    blocks.push(r.data)
+  }
   const table = 0x18 + 4 * headers.length
   let p = table
   const at = headers.map((h) => { const o = p; p += h.length; return o })
@@ -182,7 +201,7 @@ export function build(bank: Bank, replacements: Map<number, Replacement>, relayo
   let d = hsz, end = hsz
   const shared = new Map<number | Uint8Array, number>()
   const dataAt = blocks.map((b, i) => {
-    const key = replacements.has(i) ? b : num(bank.samples[i].tags.get(0x88))
+    const key = replacements.has(i) || i >= bank.samples.length ? b : num(bank.samples[i].tags.get(0x88))
     if (shared.has(key)) return shared.get(key)!
     const o = d
     d = align(d + b.length, 0x20)
@@ -194,6 +213,7 @@ export function build(bank: Bank, replacements: Map<number, Replacement>, relayo
   const size = align(hsz + dsz, 0x80)
   const out = new Uint8Array(size)
   out.set(abk.subarray(bnk, bnk + Math.min(size, oldSize)))
+  putU16be(out, 6, headers.length + 1)
   putU32be(out, 8, hsz)
   putU32be(out, 12, dsz)
   headers.forEach((h, i) => {

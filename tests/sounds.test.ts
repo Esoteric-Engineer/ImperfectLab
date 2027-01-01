@@ -3,11 +3,13 @@ import * as dsp from '../src/core/audio/dspadpcm'
 import { buildBatch, checkBatch } from '../src/core/build/batch'
 import { Builder, report } from '../src/core/build/patch'
 import * as sounds from '../src/core/build/sounds'
-import { equal, u32be } from '../src/core/bytes'
+import * as ui from '../src/core/build/ui'
+import { equal, i32be, u16be, u32be } from '../src/core/bytes'
 import { LabError } from '../src/core/errors'
 import * as D from '../src/core/game/dol'
 import * as R from '../src/core/game/roster'
 import * as abktool from '../src/core/mnroi/abktool'
+import { Apt } from '../src/core/mnroi/apt'
 import uses from '../src/core/game/sound-uses.json'
 import names from '../src/core/game/sounds.json'
 import { Model } from '../src/core/model/glb'
@@ -110,6 +112,52 @@ describe('sounds in .imperfect files', () => {
   })
 })
 
+describe('menu selection sounds in .imperfect files', () => {
+  const character = (seconds = 0.5) => {
+    const c = imperfect.newCharacter()
+    c.internalName = 'Loud'
+    c.displayName = 'LOUD'
+    c.base = 'wolverine'
+    c.glb = makeGlb()
+    c.materials = [imperfect.newMaterial(0, 'skin')]
+    c.files = new Map([['sounds/hello.dsp', soundFile(seconds, 8000)]])
+    c.ui.ready_voice = 'sounds/hello.dsp'
+    return c
+  }
+  const errors = (c: imperfect.Character) => imperfect.problems(c).filter(([l, m]) => l === 'error' && m.includes('menu selection sound')).map(([, m]) => m)
+
+  it('saves and loads one', () => {
+    const d = imperfect.load(imperfect.save(character()))
+    expect(d.ui.ready_voice).toBe('sounds/hello.dsp')
+    expect(d.files.get('sounds/hello.dsp')).toEqual(character().files.get('sounds/hello.dsp'))
+    expect(errors(d)).toEqual([])
+  })
+
+  it('refuses missing, long and misnamed ones', () => {
+    expect(errors(character(imperfect.MAX_VOICE_SECONDS))).toEqual([])
+    expect(errors(character(imperfect.MAX_VOICE_SECONDS + 0.5))[0]).toContain('longer than')
+    const c = character()
+    c.files.clear()
+    expect(errors(c)[0]).toContain('missing')
+    expect(() => imperfect.load(imperfect.save(c))).toThrow('which the file lacks')
+    c.ui.ready_voice = 'textures/hello.png'
+    expect(() => imperfect.load(imperfect.save(c))).toThrow(LabError)
+  })
+})
+
+describe('unused sound files', () => {
+  it('warns about a file nothing plays', () => {
+    const c = imperfect.newCharacter()
+    const warnings = () => imperfect.problems(c).filter(([l, m]) => l === 'warning' && m.includes('nothing plays it')).map(([, m]) => m)
+    c.files = new Map([['sounds/a.dsp', soundFile()], ['sounds/b.dsp', soundFile()]])
+    expect(warnings().length).toBe(2)
+    c.ui.ready_voice = 'sounds/a.dsp'
+    expect(warnings()).toEqual([expect.stringContaining('sound file b.dsp')])
+    c.sounds = { 3: { file: 'sounds/b.dsp' } }
+    expect(warnings()).toEqual([])
+  })
+})
+
 describe('sound names', () => {
   it('names sounds by base and number from 1', () => {
     for (const [base, sounds] of Object.entries(names)) {
@@ -195,6 +243,51 @@ describe.skipIf(!ISO)('sound banks on the disc', () => {
     expect([pcm.length, rate]).toEqual([8808, abktool.DEFAULT_RATE])
   })
 
+  const MENU_MODULE = 0x406
+  const menuSample = (bank: abktool.Bank, n: number) => u32be(bank.abk, abktool.poolEntry(bank, abktool.moduleOf(bank, MENU_MODULE), n))
+  // fn_80247AD0: a number past either end takes that end's entry.
+  const plays = (abk: Uint8Array, table: number, n: number) => {
+    const first = i32be(abk, table + 4), last = i32be(abk, table + 8), step = new DataView(abk.buffer, abk.byteOffset).getFloat32(table + 12)
+    return abk[table + 16 + Math.trunc((Math.max(first, Math.min(last, n)) - first) * step + (step === 1 ? 0 : 0.5))]
+  }
+
+  it("finds the game's menu selection sounds", () => {
+    const values = ui.sfxValues(src().entry(ui.P + 'main.big')), bank = abktool.read(src().entry(sounds.MENU_BANK))
+    const numbers = Object.values(R.VOICES).map((v) => values.get(v)!).sort((a, b) => a - b)
+    expect(numbers).toEqual(Array.from({ length: 18 }, (_, i) => 30 + i))
+    expect(numbers.map((n) => menuSample(bank, n))).toEqual(Array.from({ length: 18 }, (_, i) => 37 + i))
+    for (const v of Object.values(R.VOICES)) {
+      const [pcm, rate] = sounds.voicePcm(src(), v)
+      expect(rate).toBe(24000)
+      expect(pcm.length / rate).toBeGreaterThan(2)
+    }
+    expect(() => sounds.voicePcm(src(), 'FE_SFX_NOBODY')).toThrow(LabError)
+  })
+
+  it("adds menu selection sounds and keeps the game's", () => {
+    const stock = abktool.read(src().entry(sounds.MENU_BANK))
+    const files = Array.from({ length: 10 }, (_, i) => dsp.readDsp(soundFile(0.5 + i / 10)))
+    const out = files.reduce((abk, d, i) => sounds.addVoice(abk, i, d), stock.abk), bank = abktool.read(out)
+    expect(u16be(out, bank.bnk + 6)).toBe(stock.samples.length + 11)
+    stock.samples.forEach((s, i) => expect(abktool.sameSample(s, bank.samples[i]), `sample ${i}`).toBe(true))
+    files.forEach((d, i) => {
+      expect(menuSample(bank, sounds.FIRST_VOICE + i)).toBe(stock.samples.length + 1 + i)
+      const s = bank.samples[stock.samples.length + i]
+      expect(abktool.info(s)).toMatchObject({ rate: d.rate, samples: d.samples, channels: 1, loop: null })
+      expect(equal(abktool.channel0(s).data, d.data)).toBe(true)
+    })
+    const m = abktool.moduleOf(stock, MENU_MODULE), table = u32be(out, m.data + 0x88)
+    for (let n = 0; n < 60; n++) {
+      expect(plays(stock.abk, table, n), `game's ${n}`).toBe(n >= 30 && n <= 47 ? 1 : 0)
+      expect(plays(out, table, n), `patched ${n}`).toBe(n >= 20 && n <= 47 ? 1 : 0)
+    }
+    const own = (i: number) => (i >= table && i < table + 67) || Array.from({ length: 10 }, (_, k) => abktool.poolEntry(stock, m, 20 + k)).some((p) => i >= p && i < p + 4)
+    const changed = Array.from({ length: stock.bnk - 0x3c }, (_, i) => 0x3c + i).filter((i) => out[i] !== stock.abk[i])
+    expect(changed.every(own)).toBe(true)
+    expect(() => sounds.addVoice(out, 0, files[0])).toThrow(LabError)
+    expect(() => sounds.addVoice(stock.abk, 10, files[0])).toThrow(LabError)
+  })
+
   it('rewrites fn_80114420 and nothing else', () => {
     const dol = src().dol
     const out = D.soundBanks(dol, ['Loud', 'Doctordoom'])
@@ -267,5 +360,35 @@ describe.skipIf(!ISO)('sound banks on the disc', () => {
     expect(r.adds.has('Sounds/SFX_Calm.abk')).toBe(false)
     const [check] = checkBatch(src(), chars)
     expect(check.problems.some(([l, m]) => l === 'note' && m.includes("first player's sounds"))).toBe(true)
+  })
+
+  it('gives nine characters their own menu selection sounds', () => {
+    const bases = Object.keys(R.BASES).slice(0, 9)
+    const chars = bases.map((base, i) => {
+      const c = character(`Voice${i}`, base)
+      c.sounds = {}
+      c.aura = { ...c.aura, mode: 'base' }
+      c.files.set('sounds/roar.dsp', soundFile(0.5 + i / 10))
+      c.ui.ready_voice = i === 4 ? 'FE_SFX_STORM' : 'sounds/roar.dsp'
+      return c
+    })
+    const r = buildBatch(src(), chars), bank = abktool.read(r.sets.get(sounds.MENU_BANK)!)
+    expect(bank.samples.length).toBe(59 + 8)
+    chars.forEach((c, i) => {
+      const n = menuSample(bank, 20 + i)
+      if (i === 4) expect(n).toBe(0)
+      else expect(equal(abktool.channel0(bank.samples[n - 1]).data, dsp.readDsp(c.files.get('sounds/roar.dsp')!).data)).toBe(true)
+    })
+    const files = ui.loadArchive(r.sets.get(ui.P + 'screens/clashCharSelect.big')!)
+    const get = (ext: string) => files.find(([n]) => n.toLowerCase().endsWith(ext))![1]
+    const apt = new Apt(get('.apt'), get('.const')), block = apt.frameActions(apt.aptOff, 0)[0], pool = apt.pool(block)
+    const audio = apt.walk(block).filter(([, op]) => op === 0x96).map(([at]) => apt.getPush(at).map((i) => apt.constValue(i, pool))).find((v) => v[0] === 'g_aCharacterAudio')!
+    expect(audio.slice(1, 10)).toEqual([28, 27, 26, 25, 41, 23, 22, 21, 20])
+  })
+
+  it("leaves the menus' bank alone without a custom one", () => {
+    const c = character('Loud')
+    c.ui.ready_voice = 'FE_SFX_STORM'
+    expect(new Builder(src(), c).build().sets.has(sounds.MENU_BANK)).toBe(false)
   })
 })

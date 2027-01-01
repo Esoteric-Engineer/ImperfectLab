@@ -2,7 +2,8 @@ import { useState } from 'react'
 import * as dsp from '../../core/audio/dspadpcm'
 import { type BankInfo, type Catalog, gameRef, MAX_BANK, type Sound, soundName, soundUse } from '../../core/build/sounds'
 import { keys, label, VOICES } from '../../core/game/roster'
-import { type Character, MAX_SOUND_SECONDS, type SoundSource } from '../../core/package/imperfect'
+import { DEFAULT_RATE } from '../../core/mnroi/abktool'
+import { type Character, MAX_SOUND_SECONDS, MAX_VOICE_SECONDS, type SoundSource, voiceFile } from '../../core/package/imperfect'
 import { pickFile } from '../../io/files'
 import { decodeSound, play, setVolume, useVolume } from '../audio'
 import { Note, Warning } from '../components/common'
@@ -13,7 +14,7 @@ const AUDIO = 'audio/*,.wav,.mp3,.ogg,.m4a,.flac'
 // Rates offered for uploads besides the slot's own: smaller sounds for long clips.
 const RATES = [16000, 11025]
 
-const seconds = (s: Sound) => `${(s.samples / s.rate).toFixed(2)} s`
+const seconds = (s: { samples: number; rate: number }) => `${(s.samples / s.rate).toFixed(2)} s`
 const soundLabel = (base: string, i: number) => [soundName(base, i), soundUse(base, i)].filter(Boolean).join(' · ')
 const kb = (n: number) => `${Math.round(n / 1024).toLocaleString('en-US')} KB`
 const align = (n: number) => Math.ceil(n / 0x20) * 0x20
@@ -46,6 +47,10 @@ function estimate(cat: Catalog, mine: BankInfo, files: Map<string, Uint8Array>, 
 }
 
 const uploads = (c: Character) => [...c.files.keys()].filter((k) => k.startsWith('sounds/')).sort()
+const fits = (body: Uint8Array) => {
+  const d = dsp.readDsp(body)
+  return d.samples / d.rate <= MAX_VOICE_SECONDS
+}
 const uploadName = (member: string) => member.slice('sounds/'.length, -'.dsp'.length)
 
 function newMember(fileName: string): string {
@@ -64,11 +69,36 @@ async function preview(base: string, index: number) {
   }
 }
 
+async function previewVoice(name: string) {
+  try {
+    const [pcm, rate] = await engine.call<[Int16Array, number]>('voicePcm', [name])
+    play([pcm], rate)
+  } catch (e) {
+    store.fail(e)
+  }
+}
+
+function dropUnused(member: string) {
+  const c = store.character
+  if (voiceFile(c) !== member && !Object.values(c.sounds).some((s) => 'file' in s && s.file === member)) c.files.delete(member)
+}
+
+function setVoice(value: string | null) {
+  store.character.ui.ready_voice = value
+  store.touch('character')
+}
+
+function removeVoice(member: string) {
+  store.character.ui.ready_voice = null
+  dropUnused(member)
+  store.touch('character')
+}
+
 function clear(slot: number) {
   const c = store.character
   const from = c.sounds[slot]
   delete c.sounds[slot]
-  if (from && 'file' in from && !Object.values(c.sounds).some((s) => 'file' in s && s.file === from.file)) c.files.delete(from.file)
+  if (from && 'file' in from) dropUnused(from.file)
 }
 
 function setFile(slot: number, member: string) {
@@ -96,16 +126,49 @@ export function SoundsPage() {
   const c = store.character
   const cat = store.soundCatalog()
   const [rate, setRate] = useState(0)
-  const [busy, setBusy] = useState<number | null>(null)
+  const [busy, setBusy] = useState<ReadonlySet<number | 'voice'>>(new Set())
   const volume = useVolume()
 
+  const addFile = async (slot: number | 'voice', r: number, maxSeconds: number, set: (member: string) => void) => {
+    const file = await pickFile(AUDIO)
+    if (!file) return
+    setBusy((b) => new Set(b).add(slot))
+    await store.edit(async () => {
+      try {
+        const [pcm] = await decodeSound(file, r, maxSeconds, 1)
+        const body = await engine.call<Uint8Array>('encodeSound', [pcm, r])
+        if (slot !== 'voice') clear(slot)
+        const member = newMember(file.name)
+        store.character.files.set(member, body)
+        set(member)
+      } catch (e) {
+        store.fail(`The sound could not be used:\n${errorText(e)}`)
+      } finally {
+        setBusy((b) => new Set([...b].filter((x) => x !== slot)))
+      }
+    })
+  }
+
+  const voiceName = c.ui.ready_voice, voiceMember = voiceFile(c)
+  const voiceUploads = uploads(c).filter((m) => m === voiceMember || fits(c.files.get(m)!))
   const voice = (
     <div className="row">
       <label>Versus Mode menu selection sound effect:</label>
-      <select value={c.ui.ready_voice ?? ''} onChange={(e) => { c.ui.ready_voice = e.target.value || null; store.touch('character') }}>
+      <select value={voiceName ?? ''} disabled={busy.has('voice')} onChange={(e) => {
+        if (e.target.value === 'upload') addFile('voice', DEFAULT_RATE, MAX_VOICE_SECONDS, setVoice)
+        else setVoice(e.target.value || null)
+      }}>
         <option value="">none (no sound effect)</option>
         {keys().map((k) => <option key={k} value={VOICES[k]}>{label(k)}'s</option>)}
+        {voiceUploads.map((m) => <option key={m} value={m}>your sound file: {uploadName(m)}</option>)}
+        <option value="upload">upload a sound file (up to {MAX_VOICE_SECONDS} seconds)...</option>
       </select>
+      {voiceName && (
+        <button className="small" title={voiceMember || store.game ? 'Play' : 'Choose your game disc first'} disabled={!voiceMember && !store.game}
+          onClick={() => (voiceMember ? previewFile(c.files.get(voiceMember)) : previewVoice(voiceName))}>▶</button>
+      )}
+      {voiceMember && <button className="small" disabled={busy.has('voice')} onClick={() => removeVoice(voiceMember)}>Remove</button>}
+      {busy.has('voice') && <span className="muted">converting...</span>}
     </div>
   )
   if (!store.game) {
@@ -126,27 +189,7 @@ export function SoundsPage() {
     for (const slot of Object.keys(c.sounds)) clear(Number(slot))
     store.touch('character')
   }
-  const upload = async (slot: number, own: number) => {
-    const file = await pickFile(AUDIO)
-    if (!file) return
-    const r = rate || own
-    setBusy(slot)
-    await store.edit(async () => {
-      try {
-        const [pcm] = await decodeSound(file, r, MAX_SOUND_SECONDS, 1)
-        const body = await engine.call<Uint8Array>('encodeSound', [pcm, r])
-        clear(slot)
-        const member = newMember(file.name)
-        store.character.files.set(member, body)
-        store.character.sounds[slot] = { file: member }
-        store.touch('character')
-      } catch (e) {
-        store.fail(`The sound could not be used:\n${errorText(e)}`)
-      } finally {
-        setBusy(null)
-      }
-    })
-  }
+  const upload = (slot: number, own: number) => addFile(slot, rate || own, MAX_SOUND_SECONDS, (member) => setFile(slot, member))
 
   return (
     <div className="page">
@@ -193,7 +236,7 @@ export function SoundsPage() {
           )}
           <table className="gameplay">
             <thead><tr><th>#</th><th>{label(c.base)}'s sound</th><th>Used for</th><th>Replace with</th><th>New sound</th></tr></thead>
-            <tbody>{mine.sounds.map((s, i) => <SoundRow key={i} cat={cat} index={i} sound={s} busy={busy === i} upload={upload} />)}</tbody>
+            <tbody>{mine.sounds.map((s, i) => <SoundRow key={i} cat={cat} index={i} sound={s} busy={busy.has(i)} upload={upload} />)}</tbody>
           </table>
         </>
       )}

@@ -1,5 +1,6 @@
 // A character's own sound bank: a copy of its base's with some samples replaced (docs/LIMITATIONS.md, Sounds).
 import * as dsp from '../audio/dspadpcm'
+import { concat, equal, putF32be, putU16be, putU32be, u32be } from '../bytes'
 import { LabError } from '../errors'
 import * as D from '../game/dol'
 import { BASES } from '../game/roster'
@@ -8,6 +9,7 @@ import * as abktool from '../mnroi/abktool'
 import type { Character, SoundSource } from '../package/imperfect'
 import uses from '../game/sound-uses.json'
 import names from '../game/sounds.json'
+import * as ui from './ui'
 
 // SFX_Roekel.abk, the largest character bank. A Roekel mirror match loads two, so a bank this size fits any match.
 export const MAX_BANK = 969672
@@ -119,5 +121,47 @@ export function build(src: GameSource, c: Character): Uint8Array | null {
   if (out.length > MAX_BANK) {
     throw new LabError(`the new sounds make the sound bank ${out.length} bytes, more than the ${MAX_BANK} a match can load: shorten them or lower their rate`)
   }
+  return out
+}
+
+export const MENU_BANK = bankPath('SFX_FE')
+const VOICE_MODULE = 0x406
+export const FIRST_VOICE = 20 // slots 20-29 empty, unused by any module
+const SPARE_VOICES = 10
+const PLAYS = 0x88
+const PLAYS_ROOM = 51
+
+export function voicePcm(src: GameSource, name: string): [Int16Array, number] {
+  const value = ui.sfxValues(src.entry(ui.P + 'main.big')).get(name)
+  if (value === undefined) throw new LabError(`the game has no select-screen voice ${name}`)
+  const bank = abktool.read(src.entry(MENU_BANK))
+  const s = bank.samples[u32be(bank.abk, abktool.poolEntry(bank, abktool.moduleOf(bank, VOICE_MODULE), value)) - 1]
+  if (!s) throw new LabError(`the game has no sound for ${name}`)
+  return [dsp.decode(abktool.channel0(s)), abktool.info(s).rate]
+}
+
+// Plays 20-47. The game's are 30-47.
+// Numbers past either end take that end's entry, so both are 0.
+function voiceTable(): Uint8Array {
+  const first = FIRST_VOICE - 1, last = 48, n = last - first + 1
+  const head = new Uint8Array(16)
+  head[0] = 1
+  putU16be(head, 2, n)
+  putU32be(head, 4, first)
+  putU32be(head, 8, last)
+  putF32be(head, 12, 1)
+  return concat([head, Uint8Array.from({ length: PLAYS_ROOM }, (_, i) => (i > 0 && i < n - 1 ? 1 : 0))])
+}
+
+export function addVoice(abk: Uint8Array, slot: number, d: dsp.DspFile): Uint8Array {
+  if (!(slot >= 0 && slot < SPARE_VOICES)) throw new LabError(`the menus have room for ${SPARE_VOICES} more voices`)
+  const bank = abktool.read(abk)
+  const m = abktool.moduleOf(bank, VOICE_MODULE)
+  const entry = abktool.poolEntry(bank, m, FIRST_VOICE + slot), plays = u32be(abk, m.data + PLAYS), table = voiceTable()
+  const stock = u32be(abk, plays) === 0x01000033 && u32be(abk, plays + 4) === 28 && u32be(abk, plays + 8) === 50
+  if (u32be(abk, entry) || !(stock || equal(abk.subarray(plays, plays + table.length), table))) throw new LabError("the menus' sound bank is not the game's own")
+  const out = abktool.build(bank, new Map(), false, [{ ...d, loop: false }])
+  out.set(table, plays)
+  putU32be(out, entry, bank.samples.length + 1)
   return out
 }

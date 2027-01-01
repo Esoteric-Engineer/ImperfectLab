@@ -41,8 +41,10 @@ export const UI_SLOTS = ['select_rest', 'select_ready', 'select_readyalt', 'load
   'load_narrow_alt', 'tile', 'tile_selected', 'hud', 'hud_rage', 'hud_alt', 'hud_alt_rage', 'banner']
 export const MEMBER = new RegExp(`^(manifest\\.json|model/model\\.glb|textures/[A-Za-z0-9_-]{1,48}\\.png|ui/(${UI_SLOTS.join('|')})\\.png|cutscenes/[A-Za-z0-9_-]{1,48}\\.(asf|glb)|sounds/[A-Za-z0-9_-]{1,48}\\.dsp|animations/[A-Za-z0-9_-]{1,48}\\.glb)$`)
 const SOUND_FILE = /^sounds\/[A-Za-z0-9_-]{1,48}\.dsp$/
+const VOICE = /^(FE_SFX_[A-Z0-9_]{1,33}|sounds\/[A-Za-z0-9_-]{1,48}\.dsp)$/
 const GAME_SOUND = /^[a-z]+:\d{1,3}$/
 export const MAX_SOUND_SECONDS = 30
+export const MAX_VOICE_SECONDS = 10
 const INTERNAL = /^[A-Za-z][A-Za-z0-9]{0,9}$/
 const DISPLAY = /^[A-Z0-9 .'&!-]{1,16}$/
 const SUFFIX = /^(_[A-Za-z0-9]{1,7})?$/
@@ -551,6 +553,8 @@ export type Cutscenes = Partial<Record<CutsceneKind, string>> & { audio: Record<
 
 export type SoundSource = { game: string } | { file: string }
 
+export const voiceFile = (c: { ui: Pick<Character['ui'], 'ready_voice'> }): string | null => (c.ui.ready_voice?.startsWith('sounds/') ? c.ui.ready_voice : null)
+
 // A Z costume texture: 'normal' or 'alt' (that costume's), 'hue:<degrees>' (costume 1's, shifted) or a textures/ member.
 export const Z_COSTUMES = ['normal', 'alt'] as const
 export type ZCostume = (typeof Z_COSTUMES)[number]
@@ -1058,6 +1062,19 @@ export function problems(c: Character): Problem[] {
   for (const [slot, from] of Object.entries(c.sounds)) {
     if ('file' in from && !c.files.has(from.file)) out.push(['error', `the new sound for sound ${Number(slot) + 1} is missing`])
     if ('game' in from && !(GAME_SOUND.test(from.game) && Object.hasOwn(BASES, from.game.split(':')[0]))) out.push(['error', `sound ${Number(slot) + 1} is taken from an unknown character`])
+  }
+  const voice = voiceFile(c)
+  const played = new Set([voice, ...Object.values(c.sounds).map((s) => ('file' in s ? s.file : null))])
+  for (const member of c.files.keys()) {
+    if (SOUND_FILE.test(member) && !played.has(member)) out.push(['warning', `the sound file ${member.slice('sounds/'.length)} is in the project, but nothing plays it: remove it on the Sounds page to keep the file small`])
+  }
+  if (voice) {
+    const body = c.files.get(voice)
+    if (!body) out.push(['error', 'the menu selection sound is missing'])
+    else {
+      const d = readDsp(body)
+      if (d.samples / d.rate > MAX_VOICE_SECONDS) out.push(['error', `the menu selection sound is longer than ${MAX_VOICE_SECONDS} seconds: pick a shorter one on the Sounds page`])
+    }
   }
   const g = gunOf(c)
   if (g) {
@@ -1682,10 +1699,12 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     select: {},
     fade: num(ui.fade ?? 36, 'ui.fade', 0, 256, false, true)!,
     strip_scale: num(ui.strip_scale, 'ui.strip_scale', 0.01, 50.0),
-    ready_voice: str(ui.ready_voice, 'ui.ready_voice', 40, /^FE_SFX_[A-Z0-9_]+$/, true),
+    ready_voice: str(ui.ready_voice, 'ui.ready_voice', 80, VOICE, true),
     banner: Boolean(ui.banner ?? true),
     background: ui.background === null || ui.background === undefined ? null : color(ui.background, 'ui.background').slice(0, 7),
   }
+  const voice = voiceFile(c)
+  if (voice && !files.has(voice)) throw new LabError(`manifest: ui.ready_voice names ${voice}, which the file lacks`)
   for (const [pose, p0] of Object.entries(sel)) {
     const p = keys(p0, ['scale', 'anchor', 'glow'], 'ui.select.' + pose)
     const anchor = typed<unknown[]>(p.anchor, 'array', 'anchor')
