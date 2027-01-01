@@ -3,7 +3,7 @@ import { NO_SHOTS, PROJECTILE_FROM, PROJECTILE_POSITION, type ProjectileFrom, pr
 import { BoneSelect, PositionTable } from '../components/bones'
 import { Note, ToggleCard } from '../components/common'
 import { store, useStore } from '../store'
-import { clubTip, giveProjectile } from '../projectiles'
+import { batonTip, giveProjectile } from '../projectiles'
 import { DonorPicker, GrenadeCard, ShotCard } from './AddedProjectiles'
 import { PlacementView } from './MovesPage'
 
@@ -46,7 +46,7 @@ export function ProjectilesPage() {
           ? <>
             {reading && <>Reading every character's moves...<br /></>}
             {name} has no projectile of its own, so the chosen one becomes its projectile. It hits as hard as it does for its own character, explosion included.<br />
-            {c.base === 'daredevil' ? clubTip('Daredevil-specific moves on the Moves page') : `${name}'s moves don't launch one, so ticking this also gives it a super ranged attack and super moves that shoot, taken from a character with the same build. Change them under Projectile moves on the Moves page.`}
+            {c.base === 'daredevil' ? batonTip('Daredevil-specific moves on the Moves page') : `${name}'s moves don't launch one, so ticking this also gives it a super ranged attack and super moves that shoot, taken from a character with the same build. Change them under Projectile moves on the Moves page.`}
           </>
           : "Every move that launches a shot launches the chosen projectile instead. It hits as hard as it does for its own character, explosion included."}>
         <DonorPicker p={p} onChange={(d) => { Object.assign(p, d); edited() }} />

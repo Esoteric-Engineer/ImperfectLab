@@ -48,4 +48,4 @@ export function giveProjectile(cat: Catalog | null, on: boolean) {
   if (cat?.[c.base] && c.base !== 'daredevil') takeShots(cat, shotFrom(cat), true)
 }
 
-export const clubTip = (where: string) => `The ranged attack, super attack far and dodge exit super attack launch it as the club leaves the hand, and the club still flies. For the shot alone, set Baton throw to "off, club in hand" under ${where}.`
+export const batonTip = (where: string) => `The ranged attack, super attack far and dodge exit super attack launch it as the baton leaves the hand, and the baton still flies. For the shot alone, set Baton throw to "off, baton in hand" under ${where}.`

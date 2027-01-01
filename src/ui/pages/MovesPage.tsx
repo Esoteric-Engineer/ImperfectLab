@@ -5,7 +5,7 @@ import { addOptions, animatable, animations, CATEGORIES, GLIDE, hasHits, shotAt,
 import * as basemoves from '../../core/build/basemoves'
 import * as projectileswap from '../../core/build/projectileswap'
 import { holdable, propBones } from '../../core/build/props'
-import { clubTip, giveProjectile, launchable, launchMoves, rangedAdded, shooters, takeShots } from '../projectiles'
+import { batonTip, giveProjectile, launchable, launchMoves, rangedAdded, shooters, takeShots } from '../projectiles'
 import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
 import { formatG, megabytes } from '../../core/format'
@@ -460,7 +460,7 @@ function InHand({ move }: { move: Move }) {
   const def = holster.defaultDrawn(move.states)
   if (def === null) return <span className="muted">{HOLSTER_SAYS[move.id] ?? '-'}</span>
   const now = h.drawn?.[move.id] ?? def
-  const locked = (holster.CLUB_MOVES.includes(move.id) || (move.id === basemoves.AIR_STATE && airThrows(store.character))) && now
+  const locked = (holster.BATON_MOVES.includes(move.id) || (move.id === basemoves.AIR_STATE && airThrows(store.character))) && now
   const title = locked ? 'This move throws or hits with the prop, so it stays in hand' : `${def ? 'In hand' : 'On the back'} by default`
   return (
     <label className="check" title={title}>
@@ -856,7 +856,7 @@ function StretchRow({ move, plan }: { move: Move; plan: reach.Summary | null }) 
   const far = (kind: reach.Kind) => (kind === 'line' ? 'out to the opponent' : kind === 'jump' ? 'longer' : 'further')
   const range = plan?.kind === 'jump' ? reach.JUMP_DISTANCE : reach.DISTANCE
   const lock = move.id === 'SuperAttackFar' && c.baseMoves.throw_reach !== undefined ? 'The baton throw reach changes this move: untick it above to stretch the move'
-    : reach.RETURNS.includes(move.id) && longThrows(c) ? `${sentence(throwReachName(c))} needs the club's long hit segment: untick it above to stretch the move`
+    : reach.RETURNS.includes(move.id) && longThrows(c) ? `${sentence(throwReachName(c))} needs the baton's long hit segment: untick it above to stretch the move`
       : move.id === basemoves.AIR_STATE && airThrows(c) ? 'The air throw plays here: untick it above to stretch the move' : undefined
   return (
     <tr>
@@ -912,23 +912,23 @@ function BaseMoves() {
   const airReach = mv.air_throw_reach !== undefined
   const shield = shieldThrows(c)
   const back = throwReturns(c)
-  const backClash = off ? 'The baton throw is off: tick it back on to bounce the club back off an enemy' : shield ? 'The shield throw is on: it has its own return' : undefined
+  const backClash = off ? 'The baton throw is off: tick it back on to bounce the baton back off an enemy' : shield ? 'The shield throw is on: it has its own return' : undefined
   const clash = airThrowClashes(c)[0]
-  const shieldClash = reach ? 'The baton throw reach is set: untick it to throw the shield' : off ? 'The baton throw is off: tick it back on to throw the shield' : air ? 'The air throw throws the club: untick it to throw the shield' : back ? 'The baton bounces back off an enemy: untick that to throw the shield' : undefined
-  const stretchedTitle = longHit ? `${sentence(longHit)} is stretched below and takes the club's long hit segment: untick it to set the reach` : undefined
+  const shieldClash = reach ? 'The baton throw reach is set: untick it to throw the shield' : off ? 'The baton throw is off: tick it back on to throw the shield' : air ? 'The air throw throws the baton: untick it to throw the shield' : back ? 'The baton bounces back off an enemy: untick that to throw the shield' : undefined
+  const stretchedTitle = longHit ? `${sentence(longHit)} is stretched below and takes the baton's long hit segment: untick it to set the reach` : undefined
   return (
     <>
       <OptionCard plain head={`${label(c.base)}-specific moves`} note={<>
-        Whatever is fixed to game bone 39, the club/baton, is what flies. On the Materials page, fix a prop to that bone.<br />
+        Whatever is fixed to game bone 39, the baton, is what flies. On the Materials page, fix a prop to that bone.<br />
         The cable is drawn from the forearm to the baton all the time. Setting a custom holster location requires the baton cable to be off.
-        {gripped && <><br />The club is held where it is modeled in the {mv.grip!.hand} hand (moved by the grip below) instead of in {label(c.base)}'s animated grip, and throws leave from that hand and come back to it.{mv.grip!.hand === 'left' && ' The cable runs from the right forearm, so it has to be off.'}</>}
+        {gripped && <><br />The baton is held where it is modeled in the {mv.grip!.hand} hand (moved by the grip below) instead of in {label(c.base)}'s animated grip, and throws leave from that hand and come back to it.{mv.grip!.hand === 'left' && ' The cable runs from the right forearm, so it has to be off.'}</>}
         {farSwapped && <><br />Super attack far is swapped above, so the reach can't be changed.</>}
         {longHit && <><br />{sentence(longHit)} is stretched below, so the throw reaches can't be changed.</>}
-        {mv.no_throw === 'in_hand' && <><br />With the throw off, super attack far, ranged attack and dodge exit super attack keep their animation, but the club stays in the hand and hits up close.</>}
+        {mv.no_throw === 'in_hand' && <><br />With the throw off, super attack far, ranged attack and dodge exit super attack keep their animation, but the baton stays in the hand and hits up close.</>}
         {mv.no_throw === 'attack_far' && <><br />With the throw off, super attack far, ranged attack and dodge exit super attack play the "Attack far" lunge instead and hit with its damage. Super moves still cost their energy, and any of them changed above keeps its animation.</>}
-        {back && <><br />When the thrown club hits an enemy it bounces back at once, as it does off a prop, instead of flying on to its full reach. The air throw still flies its full reach.</>}
-        {air && <><br />The air throw makes the super jump attack throw the club from the air, aimed at the opponent's height (up to 45° down), instead of diving at them. It hits with the baton throw's damage. Its reach is the baton throw's unless the air throw reach is set: the shorter the reach, the sooner the club comes back and the shorter the hover.</>}
-        {airReach && !reach && <><br />The air throw reach also makes the club's hit {formatG(basemoves.HIT_REACH)} m longer at each end, so the club's ground moves hit a little further too.</>}
+        {back && <><br />When the thrown baton hits an enemy it bounces back at once, as it does off a prop, instead of flying on to its full reach. The air throw still flies its full reach.</>}
+        {air && <><br />The air throw makes the super jump attack throw the baton from the air, aimed at the opponent's height (up to 45° down), instead of diving at them. It hits with the baton throw's damage. Its reach is the baton throw's unless the air throw reach is set: the shorter the reach, the sooner the baton comes back and the shorter the hover.</>}
+        {airReach && !reach && <><br />The air throw reach also makes the baton's hit {formatG(basemoves.HIT_REACH)} m longer at each end, so the baton's ground moves hit a little further too.</>}
         {shield && <><br />PSP Captain America Shield Throw: Super attack far and ranged attacks throw the prop, with the ranged attack's animation, as a projectile that survives what it hits (21 damage). {mv.shield_throw!.return === 'physics' ? 'It bounces off enemies and walls, and comes back only if a bounce brings it within reach, otherwise reappearing on the arm after 2 seconds.' : 'After a hit, a bounce, or 20 m of flight, it flies back without dealing damage. One that can\'t get back reappears on the arm after 4 seconds.'} While it's away it can't be thrown again, and while it's on the arm the character takes 10% less damage (20% while blocking).</>}
       </>}>
         <table className="gameplay grid">
@@ -947,14 +947,14 @@ function BaseMoves() {
             }} /> m</span></td>
           </tr>
           <tr>
-            <td><label className="check" title={off ? undefined : reach ? 'The baton throw reach is set: untick it to turn the throw off' : air ? 'The air throw throws the club: untick it to turn the throw off' : shield ? 'The shield throw is on: untick it to turn the throw off' : back ? 'The baton bounces back off an enemy: untick that to turn the throw off' : undefined}><input type="checkbox" checked={off} disabled={(reach || air || shield || back) && !off} onChange={(e) => {
+            <td><label className="check" title={off ? undefined : reach ? 'The baton throw reach is set: untick it to turn the throw off' : air ? 'The air throw throws the baton: untick it to turn the throw off' : shield ? 'The shield throw is on: untick it to turn the throw off' : back ? 'The baton bounces back off an enemy: untick that to turn the throw off' : undefined}><input type="checkbox" checked={off} disabled={(reach || air || shield || back) && !off} onChange={(e) => {
               if (e.target.checked) mv.no_throw = 'in_hand'
               else delete mv.no_throw
               edited()
             }} /> Baton throw</label></td>
             <td className="num">thrown</td>
             <td><select disabled={!off} value={mv.no_throw ?? 'in_hand'} onChange={(e) => { mv.no_throw = e.target.value as NoThrow; edited() }}>
-              <option value="in_hand">off, club in hand</option><option value="attack_far">off, Attack far</option></select></td>
+              <option value="in_hand">off, baton in hand</option><option value="attack_far">off, Attack far</option></select></td>
           </tr>
           <tr>
             <td><label className="check" title={back ? undefined : backClash}><input type="checkbox" checked={back} disabled={!back && backClash !== undefined} onChange={(e) => {
@@ -966,7 +966,7 @@ function BaseMoves() {
             <td>{back ? 'bounces back' : '-'}</td>
           </tr>
           <tr>
-            <td><label className="check" title={!air && clash ? sentence(clash) : !air && shield ? 'The shield throw is on: untick it to throw the club from the air' : undefined}><input type="checkbox" checked={air} disabled={!air && (clash !== undefined || shield)} onChange={(e) => {
+            <td><label className="check" title={!air && clash ? sentence(clash) : !air && shield ? 'The shield throw is on: untick it to throw the baton from the air' : undefined}><input type="checkbox" checked={air} disabled={!air && (clash !== undefined || shield)} onChange={(e) => {
               if (e.target.checked) mv.air_throw = true
               else {
                 delete mv.air_throw
@@ -1040,7 +1040,7 @@ function BaseMoves() {
         </tbody>
       </table>
       {gripped && mv.grip!.hand === 'left' && !off && !shield && <Warning title="Left-hand throws can't aim up or down">
-        The game aims the far super attack{air ? ' and the air throw' : ''} by bending {label(c.base)}'s right arm, so a club thrown from the left hand doesn't have much success with hitting opponents above or below Daredevil. Using the right hand is recommended.
+        The game aims the far super attack{air ? ' and the air throw' : ''} by bending {label(c.base)}'s right arm, so a baton thrown from the left hand doesn't have much success with hitting opponents above or below Daredevil. Using the right hand is recommended.
       </Warning>}
       {held && <Holster />}
       {gripped && <GripPlace />}
@@ -1062,14 +1062,14 @@ function Holster() {
 function GripPlace() {
   const c = store.character
   const g = c.baseMoves.grip!
-  return <HolsterPlace h={{ position: g.position, rotation: g.rotation }} from="where it is modeled, turning about its middle" view="front" kind="grip" title="Grip" what="the club" onChange={(next) => {
+  return <HolsterPlace h={{ position: g.position, rotation: g.rotation }} from="where it is modeled, turning about its middle" view="front" kind="grip" title="Grip" what="the baton" onChange={(next) => {
     c.baseMoves.grip = { hand: g.hand, position: next.position, rotation: next.rotation }
     store.touch('character')
   }} />
 }
 
 // Where a holster sits from its bone (from), as numbers and in 3D.
-export function HolsterPlace({ h, from, view, kind = 'club', title = 'Holster Location', what = "the prop's middle", previewArgs, onChange }: {
+export function HolsterPlace({ h, from, view, kind = 'baton', title = 'Holster Location', what = "the prop's middle", previewArgs, onChange }: {
   h: HolsterPlan; from: string; view: 'back' | 'right' | 'front'; kind?: HolsterKind; title?: string; what?: string; previewArgs?: unknown[]; onChange: (h: HolsterPlan) => void
 }) {
   const changed = Object.keys(h.drawn ?? {}).length
@@ -1083,7 +1083,7 @@ export function HolsterPlace({ h, from, view, kind = 'club', title = 'Holster Lo
       <h4>{title}</h4>
       <Note>
         Where {what} sits from {from}.
-        {kind === 'club' && <><br />The "Prop in Hand" column of the Moves tables above picks where it is during each move.</>}
+        {kind === 'baton' && <><br />The "Prop in Hand" column of the Moves tables above picks where it is during each move.</>}
       </Note>
       {changed > 0 && <div className="row"><span>{changed} move{changed === 1 ? '' : 's'} changed from the default</span><button onClick={() => onChange({ position: h.position, rotation: h.rotation })}>Set all back</button></div>}
       <div className="row">
@@ -1105,7 +1105,7 @@ export function HolsterPlace({ h, from, view, kind = 'club', title = 'Holster Lo
   )
 }
 
-export type HolsterKind = 'club' | 'gun' | 'swap' | 'grip' | 'prop' | 'propgrip'
+export type HolsterKind = 'baton' | 'gun' | 'swap' | 'grip' | 'prop' | 'propgrip'
 
 // The fitted model from a worker preview (holsterPreview, eyesPreview), turnable to three views.
 export function PlacementView({ first, method, args = [], what }: { first: 'back' | 'right' | 'front'; method: string; args?: unknown[]; what: string }) {
@@ -1483,7 +1483,7 @@ function ProjectileMoves({ cat }: { cat: Catalog }) {
       store.touch('character')
     }} note={<>
       {label(c.base)} has no projectile of its own. Ticked, it launches {projectileswap.labelOf(p)} from the moves below. Customize the projectile on the Projectiles page.
-      {c.base === 'daredevil' && <><br />{clubTip(`${label(c.base)}-specific moves below`)}</>}
+      {c.base === 'daredevil' && <><br />{batonTip(`${label(c.base)}-specific moves below`)}</>}
     </>}>
       {p.on && (
         <>

@@ -349,7 +349,7 @@ export function effectFit(src: GameSource, baseKey: string, c: EffectChoices): E
   return out
 }
 
-// `stow` reworks the character's animation in the intros (club on the back, or gun at the hip), `hold` in the others (club fixed in a hand).
+// `stow` reworks the character's animation in the intros (baton on the back, or gun at the hip), `hold` in the others (baton fixed in a hand).
 export function plan(src: GameSource, base: R.BaseCharacter, c: Character, given = moveSlots(src, base, { ...c, off: auraOff(c), set: auraSet(c) }),
   stow: ((rec: ngbtool.Record) => ngbtool.Record) | null = null, hold: ((rec: ngbtool.Record) => ngbtool.Record) | null = null): Plan {
   const out: Plan = { fields: new Map(), files: new Map(), notes: [] }
@@ -421,7 +421,7 @@ export function plan(src: GameSource, base: R.BaseCharacter, c: Character, given
         if (cross) remap(cut, boneMap(from.body, base.body, nodes!))
         if (effectCopy) retarget(cut, effects)
         if (stripCopy) strip(cut)
-        // a new animation places the club itself
+        // a new animation places the baton itself
         if (stowed && !glb) for (const a of performers(cut)) cuttool.setRecord(a, stowed(cuttool.record(a)))
         for (const [j, n] of changes) cuttool.setStream(cut, j, n)
         cut.chunks.forEach((ch, i) => {
@@ -434,7 +434,7 @@ export function plan(src: GameSource, base: R.BaseCharacter, c: Character, given
       }
     }
     for (const [f, fid] of FIELDS[kind].entries()) out.fields.set(fid, names[f].map((v) => renamed.get(v.trim().toLowerCase())!))
-    const what = [from !== base ? `${from.label}'s` : '', clipFor.size > silent.length ? `${clipFor.size - silent.length} new audio` : '', silent.length ? `no audio (${silent.join('; ')})` : '', anims.length ? `${anims.length} new animation${anims.length === 1 ? '' : 's'}` : '', stowed && anims.length < firsts.length ? (kind === 'intro' && stow ? (gunOf(c) && !c.baseMoves.holster ? 'gun holstered' : 'club on the back') : `club held in the ${c.baseMoves.grip?.hand ?? 'right'} hand`) : ''].filter(Boolean).join(', ')
+    const what = [from !== base ? `${from.label}'s` : '', clipFor.size > silent.length ? `${clipFor.size - silent.length} new audio` : '', silent.length ? `no audio (${silent.join('; ')})` : '', anims.length ? `${anims.length} new animation${anims.length === 1 ? '' : 's'}` : '', stowed && anims.length < firsts.length ? (kind === 'intro' && stow ? (gunOf(c) && !c.baseMoves.holster ? 'gun holstered' : 'baton on the back') : `baton held in the ${c.baseMoves.grip?.hand ?? 'right'} hand`) : ''].filter(Boolean).join(', ')
     let note = `cutscenes: ${LABELS[kind].toLowerCase()} ${what}`
     if (c.cutscenes.effects[kind] === 'theirs' && from !== base) {
       const lost = missed.get(kind) ?? 0

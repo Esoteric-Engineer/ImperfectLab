@@ -203,7 +203,7 @@
   "notes": [
    "BATZA: model: 2 parts, 120 positions, 120 vertices, 40 triangles; scale 1.078; .ngm 48410 bytes, .tpl 4384 bytes",
    "BATZA: baton throw: hits for 40",
-   "BATZA: air throw: the super jump attack throws the club, at the nearest opponent",
+   "BATZA: air throw: the super jump attack throws the baton, at the nearest opponent",
    "BATZA: HUD portraits not supplied (plr_altbatza, plr_altbatza_rage, plr_batza, plr_batza_rage): Daredevil's are used",
    "BATZA: no select-screen portrait: Daredevil's portraits are used"
   ],

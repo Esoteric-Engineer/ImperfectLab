@@ -747,7 +747,7 @@ export interface AirThrow {
   reach?: number
 }
 
-// A record that throws the club: its source (whose club path it flies), the source's release and catch, and frame maps both ways.
+// A record that throws the baton: its source (whose baton path it flies), the source's release and catch, and frame maps both ways.
 interface Flying {
   rec: ngbtool.Record
   release: number
@@ -756,7 +756,7 @@ interface Flying {
   toSrc: (t: number) => number
 }
 
-// club offsets from the forearm past this (× size) are a throw; the cable swings reach 1.2 m, the throws 8 m and more
+// baton offsets from the forearm past this (× size) are a throw; the cable swings reach 1.2 m, the throws 8 m and more
 const FLYING = 2
 
 function inverse(fn: (f: number) => number, hi: number): (t: number) => number {
@@ -771,10 +771,10 @@ function inverse(fn: (f: number) => number, hi: number): (t: number) => number {
   }
 }
 
-// A throw found in the record itself (one no other pass named): from where the club leaves the hand to where it's back.
+// A throw found in the record itself (one no other pass named): from where the baton leaves the hand to where it's back.
 function selfFlight(rec: ngbtool.Record, model: Pick<ngmtool.Model, 'nodes'>, size: number): Flying | null {
-  const keys = rec.tracks.find(([b, ch]) => (b & 0xffff) === basemoves.CLUB && ch === 1)?.[2]
-  if (!keys?.length || basemoves.CLUB >= model.nodes.length) return null
+  const keys = rec.tracks.find(([b, ch]) => (b & 0xffff) === basemoves.BATON && ch === 1)?.[2]
+  if (!keys?.length || basemoves.BATON >= model.nodes.length) return null
   const lin = keys.map(([f, v]): [number, ngbtool.Vec3] => [f, ngbtool.translation(v)])
   const d = holster.frameList(0, rec.length).map((t): [number, number] => [t, Math.hypot(...ngbtool.sample(lin, t))])
   const out = d.map(([, x]) => x > FLYING * size)
@@ -830,22 +830,22 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   }
   const displaced = new Set<string>()
   const arm = onBack ? holster.armOf(new Skeleton(models[0], base.body)) : null
-  const keepClub = noThrow !== null && !noThrow.melee
+  const keepBaton = noThrow !== null && !noThrow.melee
   if (noThrow && throwReach !== undefined) throw new LabError('the baton throw reach does nothing once the throw is off')
   let thrown = basemoves.THROW
-  if (airThrow && noThrow) throw new LabError('the air throw throws the club, but the baton throw is off')
+  if (airThrow && noThrow) throw new LabError('the air throw throws the baton, but the baton throw is off')
   const flights = new Map<string, Flying>()
   let longPick: { anim: string; reach: number } | null = null
-  if (throwReach !== undefined || throwDamage || arm || keepClub || airThrow || grip) {
+  if (throwReach !== undefined || throwDamage || arm || keepBaton || airThrow || grip) {
     const main = bundles.get('') ?? []
     const at = main.findIndex((r) => r.name.toLowerCase() === basemoves.THROW)
     if (at < 0) throw new LabError(`${base.label}'s animations have no ${basemoves.THROW}`)
     let rec = main[at]
-    if (keepClub) rec = holster.inHand(rec, models[0], holster.armOf(new Skeleton(models[0], base.body)).hand)
+    if (keepBaton) rec = holster.inHand(rec, models[0], holster.armOf(new Skeleton(models[0], base.body)).hand)
     if (arm && !grip) {
       const anim = own.motions().get('powerstand')?.anim.toLowerCase()
       const stand = main.find((r) => r.name.toLowerCase() === anim)
-      if (!stand) throw new LabError(`${base.label}'s animations have no power-stand to take the club's grip from`)
+      if (!stand) throw new LabError(`${base.label}'s animations have no power-stand to take the baton's grip from`)
       rec = holster.regrip(rec, models[0], stand, arm.hand)
     }
     const gripped = rec
@@ -865,7 +865,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       if (throwReach !== undefined) longPick = { anim: rec.name.toLowerCase(), reach: throwReach }
     }
     thrown = rec.name.toLowerCase()
-    if (grip && !keepClub) flights.set(thrown, { rec, release: basemoves.RELEASE, caught: basemoves.CATCH + rec.length - plain.length, toOut: (f) => f, toSrc: (t) => t })
+    if (grip && !keepBaton) flights.set(thrown, { rec, release: basemoves.RELEASE, caught: basemoves.CATCH + rec.length - plain.length, toOut: (f) => f, toSrc: (t) => t })
     if (airThrow) {
       const recOf = (state: string) => {
         const anim = mine.get(state.toLowerCase())?.anim.toLowerCase()
@@ -890,7 +890,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       if (grip) flights.set(air.name.toLowerCase(), { rec: air, release: basemoves.RELEASE, caught: basemoves.CATCH + flown.length - plain.length, toOut: (f) => f, toSrc: (t) => t })
       displaced.add(state.anim.toLowerCase())
       own.set({ ...state, anim: air.name })
-      notes.push(`air throw: the super jump attack throws the club${reach !== undefined ? ` ${formatG(reach)} m` : ''}, at the nearest opponent`)
+      notes.push(`air throw: the super jump attack throws the baton${reach !== undefined ? ` ${formatG(reach)} m` : ''}, at the nearest opponent`)
     }
   }
   const shots = given ? projectiles.FIELDS.map(() => true) : Object.keys(moves).length ? projectiles.filled(new tuning.Tuning(src, base)) : []
@@ -1018,7 +1018,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
         stretch = found[0][1].length > 0 ? fitted / found[0][1].length : 1
         const hold = flight && basemoves.throwHold(long!, flight)
         if (hold) {
-          held = ` and held ${hold.shift} frames while the club flies ${formatG(long!)} m`
+          held = ` and held ${hold.shift} frames while the baton flies ${formatG(long!)} m`
           if (timed) timed = { ...timed, moved: timed.moved.map((w) => ({ ...w, from: hold.remap(w.from), to: hold.remap(w.to) })) }
         }
         length = out[0][1].length
@@ -1157,7 +1157,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   }
   if (noThrow) {
     const swapped = noThrow.melee ? toAttackFar(basemoves.THROW_MOVES, noThrow.keep, (anim) => anim.toLowerCase() === thrown, 'the baton throw') : null
-    notes.push(`baton throw: ${noThrow.melee ? swapped ?? 'every move that threw is changed on the Moves page' : 'the club stays in the hand, and hits up close'}`)
+    notes.push(`baton throw: ${noThrow.melee ? swapped ?? 'every move that threw is changed on the Moves page' : 'the baton stays in the hand, and hits up close'}`)
   }
   if (noShots) {
     const recOf = (anim: string) => [...bundles.values()].flat().find((r) => r.name.toLowerCase() === anim.toLowerCase())
@@ -1257,7 +1257,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
     return holster.throwHeld(rec, models[0], prop, holster.flightOf(models[0], flying.rec, flying.release, flying.caught, flying.toSrc, flying.toOut))
   }
   const handName = (prop: holster.Prop) => (prop.side === 'L' ? 'left' : 'right')
-  // a club held fixed is left alone by the IK poses played over the moves
+  // a baton held fixed is left alone by the IK poses played over the moves
   const gripRole = (state: string, own: holster.Role | null): holster.Role | null => {
     const s = state.toLowerCase()
     return grip && !s.includes('victim') && s.startsWith('ik') ? 'free' : own
@@ -1284,17 +1284,17 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
     notes.push(shooter
       ? `gun: holstered ${gun.PLACE_TEXT[shooter.place]} (${held} animations), and drawn while Z is held${shooter.swap ? `, when what the ${shooter.holster.prop!.side === 'R' ? 'right' : 'left'} hand holds (game bone ${shooter.swap.bone}) goes into the holster in its place` : ''}`
       : grip
-        ? `holster: ${base.label}'s club rides on the back outside power mode (${held} animations); power-on draws it with the ${handName(grip)} hand and power-off puts it back`
-        : `holster: ${base.label}'s club rides on the back outside power mode (${held} animations); power-on draws it and power-off puts it back; the baton throw's catch ends in the power-stand grip`)
+        ? `holster: ${base.label}'s baton rides on the back outside power mode (${held} animations); power-on draws it with the ${handName(grip)} hand and power-off puts it back`
+        : `holster: ${base.label}'s baton rides on the back outside power mode (${held} animations); power-on draws it and power-off puts it back; the baton throw's catch ends in the power-stand grip`)
   }
   if (sizedGrip && (!onBack || shooter)) {
     const held = rework((m) => {
       const r = gripRole(m.state, holster.role(m.state))
       return r === null || r === 'free' ? r : 'drawn'
     }, (role, anim, rec) => twinned(sizedGrip, role, role === 'free' ? holster.free(rec, sizedGrip.bone) : gripped(sizedGrip, anim, rec)))
-    notes.push(`grip: ${base.label}'s club stays where it is modeled in the ${handName(grip!)} hand (${held} animations)`)
+    notes.push(`grip: ${base.label}'s baton stays where it is modeled in the ${handName(grip!)} hand (${held} animations)`)
   }
-  if (grip && thrownHeld) notes.push(`grip: ${thrownHeld} throw animation${thrownHeld === 1 ? '' : 's'} throw the club from the ${handName(grip)} hand and catch it there`)
+  if (grip && thrownHeld) notes.push(`grip: ${thrownHeld} throw animation${thrownHeld === 1 ? '' : 's'} throw the baton from the ${handName(grip)} hand and catch it there`)
   if (fxEvents) {
     const borrowed = new Set(Object.keys(moves).flatMap((id) => MOVE_IDS.get(id)?.states.map((st) => st.toLowerCase()) ?? []))
     let changed = 0

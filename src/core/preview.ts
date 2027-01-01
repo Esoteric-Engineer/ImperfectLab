@@ -8,7 +8,7 @@ import { hueShift } from './image/filters'
 import * as gxtex from './mnroi/gxtex'
 import * as ngmtool from './mnroi/ngmtool'
 import * as shaders from './build/shaders'
-import { CLUB } from './build/basemoves'
+import { BATON } from './build/basemoves'
 import { readAt, widthKey } from './build/cloth'
 import * as holster from './build/holster'
 import { conv, type Tri, unit } from './model/fit'
@@ -209,7 +209,7 @@ export function pointMeshes(points: [number, number, number][], radius: number, 
 }
 
 // What is fixed to the prop bone alone, moved into the holster on the anchor bone.
-export function holsteredTris(trisByMat: Map<number, Tri[]>, skeleton: Skeleton, h: Pick<Holster, 'position' | 'rotation'>, bone = CLUB, anchor = holster.CHEST): Map<number, Tri[]> {
+export function holsteredTris(trisByMat: Map<number, Tri[]>, skeleton: Skeleton, h: Pick<Holster, 'position' | 'rotation'>, bone = BATON, anchor = holster.CHEST): Map<number, Tri[]> {
   const C = holster.center(trisByMat.values(), bone)
   const chest = skeleton.positions()[anchor]
   const R = holster.turn(h.rotation)
@@ -217,20 +217,20 @@ export function holsteredTris(trisByMat: Map<number, Tri[]>, skeleton: Skeleton,
     const v = holster.apply(R, [p[0] - C[0], p[1] - C[1], p[2] - C[2]])
     return [0, 1, 2].map((k) => chest[k] + h.position[k] + v[k]) as [number, number, number]
   }
-  const onClub = (w: [number, number][]) => w.some(([b, x]) => b === bone && x > 0) && !w.some(([b, x]) => b !== bone && x > 0)
-  return new Map([...trisByMat].map(([slot, tris]) => [slot, tris.map((t) => t.map((v): Tri[number] => (onClub(v[3]) ? [at(v[0]), holster.apply(R, v[1]), v[2], v[3]] : v)) as Tri)]))
+  const onBaton = (w: [number, number][]) => w.some(([b, x]) => b === bone && x > 0) && !w.some(([b, x]) => b !== bone && x > 0)
+  return new Map([...trisByMat].map(([slot, tris]) => [slot, tris.map((t) => t.map((v): Tri[number] => (onBaton(v[3]) ? [at(v[0]), holster.apply(R, v[1]), v[2], v[3]] : v)) as Tri)]))
 }
 
 // What is fixed to the prop bone alone, turned about its middle and moved by the grip's nudge.
-export function grippedTris(trisByMat: Map<number, Tri[]>, g: Pick<Holster, 'position' | 'rotation'>, bone = CLUB): Map<number, Tri[]> {
+export function grippedTris(trisByMat: Map<number, Tri[]>, g: Pick<Holster, 'position' | 'rotation'>, bone = BATON): Map<number, Tri[]> {
   const C = holster.center(trisByMat.values(), bone)
   const R = holster.turn(g.rotation)
   const at = (p: number[]) => {
     const v = holster.apply(R, [p[0] - C[0], p[1] - C[1], p[2] - C[2]])
     return [0, 1, 2].map((k) => C[k] + g.position[k] + v[k]) as [number, number, number]
   }
-  const onClub = (w: [number, number][]) => w.some(([b, x]) => b === bone && x > 0) && !w.some(([b, x]) => b !== bone && x > 0)
-  return new Map([...trisByMat].map(([slot, tris]) => [slot, tris.map((t) => t.map((v): Tri[number] => (onClub(v[3]) ? [at(v[0]), holster.apply(R, v[1]), v[2], v[3]] : v)) as Tri)]))
+  const onBaton = (w: [number, number][]) => w.some(([b, x]) => b === bone && x > 0) && !w.some(([b, x]) => b !== bone && x > 0)
+  return new Map([...trisByMat].map(([slot, tris]) => [slot, tris.map((t) => t.map((v): Tri[number] => (onBaton(v[3]) ? [at(v[0]), holster.apply(R, v[1]), v[2], v[3]] : v)) as Tri)]))
 }
 
 export function baseMeshes(source: GameSource, base: BaseCharacter, alpha = 1.0): MeshData[] {

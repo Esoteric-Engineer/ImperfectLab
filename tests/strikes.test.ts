@@ -37,7 +37,7 @@ describe('strikes', () => {
 
   it("knows which arms have a power-mode volume (both ends, kinds 3 and 5)", () => {
     const at = (node: number, kind: number, index: number): [number, number, number, number[]] => [node, kind, index, []]
-    // Daredevil: only the club
+    // Daredevil: only the baton
     expect([...powerArms([at(39, 3, 2), at(39, 5, 2), at(26, 21, 1), at(26, 23, 1)])]).toEqual(['right_arm'])
     expect([...powerArms([at(1, 3, 1), at(1, 5, 1), at(2, 3, 2)])]).toEqual(['left_arm'])
   })

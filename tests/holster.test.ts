@@ -77,20 +77,20 @@ describe('holster', () => {
     expect(holster.defaultDrawn(['ThrowVictim'])).toBeNull()
   })
 
-  it('takes the club out of a clip and keeps the rest', () => {
+  it('takes the baton out of a clip and keeps the rest', () => {
     const out = holster.free(record(10))
     expect(out.tracks.map(([b, ch]) => [b, ch])).toEqual([[0, 1], [3, 0], [25, 0]])
     expect(out.pointers).toEqual([1, 2, 3])
   })
 
-  it('finds the middle of what is fixed to the club alone', () => {
+  it('finds the middle of what is fixed to the baton alone', () => {
     const v = (p: V3, w: [number, number][]): [V3, V3, [number, number], [number, number][]] => [p, [0, 0, 1], [0, 0], w]
     const tris = [[v([0, 0, 0], [[39, 1]]), v([1, 2, 4], [[39, 1]]), v([9, 9, 9], [[39, 0.5], [27, 0.5]])]] as const
     expect(holster.center([tris.map((t) => [...t]) as never])).toEqual([0.5, 1, 2])
     expect(() => holster.center([])).toThrow(/nothing is fixed/)
   })
 
-  it('holds the club on the back as the chest and arm move', () => {
+  it('holds the baton on the back as the chest and arm move', () => {
     const rec = record(10)
     const out = holster.stow(rec, MODEL, PLAN)
     expect(out.length).toBe(10)
@@ -104,7 +104,7 @@ describe('holster', () => {
     }
   })
 
-  it('reaches back for the club on power-on and keeps its own after', () => {
+  it('reaches back for the baton on power-on and keeps its own after', () => {
     const rec = record(20)
     const out = holster.draw(rec, MODEL, PLAN, ARM, 'on')
     close(posed(out, 0)[27][1], posed(rec, 0)[27][1], 1e-3)
@@ -207,7 +207,7 @@ describe('holster', () => {
     expect(holster.armOf(sk as never)).toEqual(ARM)
   })
 
-  it('puts the club back on power-off', () => {
+  it('puts the baton back on power-off', () => {
     const rec = record(20)
     const out = holster.draw(rec, MODEL, PLAN, ARM, 'off')
     for (const t of [0, 1]) close(posed(out, t)[39][1], posed(rec, t)[39][1], 2e-3)

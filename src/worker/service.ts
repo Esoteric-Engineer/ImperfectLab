@@ -464,7 +464,7 @@ export class Service {
     }
   }
 
-  holsterPreview(c: imperfect.Character, kind: 'club' | 'gun' | 'swap' | 'grip' | 'prop' | 'propgrip' = 'club', index = 0, move = ''): { meshes: MeshData[]; bones: BoneLine[] } | string {
+  holsterPreview(c: imperfect.Character, kind: 'baton' | 'gun' | 'swap' | 'grip' | 'prop' | 'propgrip' = 'baton', index = 0, move = ''): { meshes: MeshData[]; bones: BoneLine[] } | string {
     if (kind === 'prop' || kind === 'propgrip') {
       const p = c.props[index]
       if (!p) return 'the prop is gone'
@@ -490,7 +490,7 @@ export class Service {
     }
     if (kind === 'grip') {
       const grip = c.baseMoves.grip
-      if (!grip) return 'the club is held in Daredevil\'s grip'
+      if (!grip) return 'the baton is held in Daredevil\'s grip'
       try {
         const { m, sk, included, tris } = this.fitted(c)
         const images = materialImages(m, c)
@@ -501,7 +501,7 @@ export class Service {
         return e.message
       }
     }
-    const g = kind === 'club' ? null : imperfect.gunOf(c), h = kind === 'club' ? c.baseMoves.holster : kind === 'gun' ? g?.holster : g?.swap
+    const g = kind === 'baton' ? null : imperfect.gunOf(c), h = kind === 'baton' ? c.baseMoves.holster : kind === 'gun' ? g?.holster : g?.swap
     if (!h) return 'the holster is off'
     try {
       const { m, sk, included, tris } = this.fitted(c)

@@ -626,7 +626,7 @@ describe.skipIf(!ISO)('retargeting a clip', () => {
     expect(at('CarryTossSmall')).toBeNull()
   })
 
-  it("plays a clip on Daredevil's throw moves over the long throw, held while the club flies at the base's pace", () => {
+  it("plays a clip on Daredevil's throw moves over the long throw, held while the baton flies at the base's pace", () => {
     const src = gameSource()
     const base = new R.BaseCharacter(src, 'daredevil')
     const c = imperfect.newCharacter()
@@ -645,14 +645,14 @@ describe.skipIf(!ISO)('retargeting a clip', () => {
       expect(played.length).toBeGreaterThan(0)
       for (const { rec } of played) {
         expect(rec.events.some(([, t]) => t === basemoves.MIRROR_EVENT)).toBe(true)
-        const club = Array.from({ length: rec.length + 1 }, (_, f) => ngbtool.pose(model, rec, f)[basemoves.CLUB][1])
-        const steps = club.slice(1).map((p, f) => Math.hypot(p[0] - club[f][0], p[1] - club[f][1], p[2] - club[f][2]))
-        expect(Math.max(...club.map((p) => Math.hypot(p[0] - club[0][0], p[1] - club[0][1], p[2] - club[0][2])))).toBeGreaterThan(34)
+        const baton = Array.from({ length: rec.length + 1 }, (_, f) => ngbtool.pose(model, rec, f)[basemoves.BATON][1])
+        const steps = baton.slice(1).map((p, f) => Math.hypot(p[0] - baton[f][0], p[1] - baton[f][1], p[2] - baton[f][2]))
+        expect(Math.max(...baton.map((p) => Math.hypot(p[0] - baton[0][0], p[1] - baton[0][1], p[2] - baton[0][2])))).toBeGreaterThan(34)
         // 36 frames out and back at Daredevil's 2 m a frame, the last a snap back to the hand
         expect(steps.filter((d) => d > 1.8 && d < 2)).toHaveLength(35)
         expect(steps.filter((d) => d >= 2).length).toBeLessThanOrEqual(1)
       }
     }
-    expect(mf.notes.filter((n) => n.includes('while the club flies 35 m'))).toHaveLength(basemoves.THROW_MOVES.length)
+    expect(mf.notes.filter((n) => n.includes('while the baton flies 35 m'))).toHaveLength(basemoves.THROW_MOVES.length)
   })
 })

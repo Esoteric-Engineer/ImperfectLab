@@ -207,7 +207,7 @@ describe('round trip', () => {
     expect(d.baseMoves).toEqual({ throw_reach: 35, throw_cable: false })
   })
 
-  it('saves and loads the holster, which needs a prop on the club and the cable off', () => {
+  it('saves and loads the holster, which needs a prop on the baton and the cable off', () => {
     const c = character()
     c.base = 'daredevil'
     c.baseMoves = { holster: { position: [0.05, -0.2, 0.1], rotation: [0, 90, -45] } }
@@ -226,7 +226,7 @@ describe('round trip', () => {
     expect(errors(d)).toContain('Daredevil')
   })
 
-  it('saves and loads the grip, which needs a prop on the club, and in the left hand the cable off', () => {
+  it('saves and loads the grip, which needs a prop on the baton, and in the left hand the cable off', () => {
     const c = character()
     c.base = 'daredevil'
     c.baseMoves = { grip: { hand: 'left', position: [0.01, -0.02, 0.03], rotation: [0, 0, 45] } }
@@ -281,7 +281,7 @@ describe('round trip', () => {
     }
     clash((x) => (x.baseMoves.no_throw = 'in_hand'), 'baton throw, which is off')
     clash((x) => (x.baseMoves.throw_reach = 20), 'reach does nothing')
-    clash((x) => (x.baseMoves.air_throw = true), 'air throw flies the club')
+    clash((x) => (x.baseMoves.air_throw = true), 'air throw flies the baton')
     clash((x) => (x.projectile.remove = true), 'projectile removal')
     c.baseMoves.shield_throw = { return: 'fly_back' }
     expect(imperfect.load(imperfect.save(c)).baseMoves).toEqual(c.baseMoves)
@@ -301,7 +301,7 @@ describe('round trip', () => {
     expect(errors(c)).toBe('')
     expect(imperfect.load(imperfect.save(c)).baseMoves).toEqual(c.baseMoves)
     c.baseMoves.holster!.drawn = { SuperAttackFar: false }
-    expect(errors(c)).toContain('throws or hits with the club')
+    expect(errors(c)).toContain('throws or hits with the baton')
     c.baseMoves.holster!.drawn = { PowerOn: true }
     expect(errors(c)).toContain('the holster decides')
   })
@@ -597,8 +597,8 @@ describe('round trip', () => {
     expect(errors()).toBe('')
     c.props = [prop(39, { SuperAttack1: null })]
     c.mapping.set(39, 'mixamorig:Hips')
-    expect(errors()).toContain("Daredevil's club")
-    expect([...imperfect.propTakenBones(c)]).toEqual([[39, "Daredevil's club"]])
+    expect(errors()).toContain("Daredevil's baton")
+    expect([...imperfect.propTakenBones(c)]).toEqual([[39, "Daredevil's baton"]])
     c.baseMoves = { grip: imperfect.defaultGrip('left') }
     expect([...imperfect.propTakenBones(c).keys()]).toEqual([39, 59])
     c.baseMoves = {}
@@ -668,7 +668,7 @@ describe('round trip', () => {
     expect(imperfect.problems(c).some(([l, m]) => l === 'error' && m.includes('reach does nothing'))).toBe(true)
   })
 
-  it('throws the club from the air', () => {
+  it('throws the baton from the air', () => {
     const c = character()
     c.base = 'daredevil'
     c.baseMoves = { air_throw: true }
@@ -693,7 +693,7 @@ describe('round trip', () => {
     expect(says((x) => ((x.baseMoves.throw_cable = false), (x.baseMoves.holster = { ...imperfect.defaultHolster(), drawn: { SuperJumpAttack: false } })), 'on the back')).toBe(true)
   })
 
-  it('brings the club back off a fighter', () => {
+  it('brings the baton back off a fighter', () => {
     const c = character()
     c.base = 'daredevil'
     c.baseMoves = { throw_return: true, throw_reach: 10 }
@@ -707,8 +707,8 @@ describe('round trip', () => {
     }
     expect(says((x) => (delete x.baseMoves.throw_reach, (x.baseMoves.no_throw = 'in_hand')), 'error', 'baton throw is off')).toBe(true)
     expect(says((x) => (x.baseMoves.shield_throw = { return: 'physics' }), 'error', 'its own return')).toBe(true)
-    expect(says((x) => ((x.moves.SuperAttackFar = 'wolverine'), (x.moveIdle = ['SuperRiseAttack'])), 'warning', 'no club throw is left')).toBe(true)
-    expect(says((x) => (x.moves.SuperAttackFar = 'wolverine'), 'warning', 'no club throw is left')).toBe(false)
+    expect(says((x) => ((x.moves.SuperAttackFar = 'wolverine'), (x.moveIdle = ['SuperRiseAttack'])), 'warning', 'no baton throw is left')).toBe(true)
+    expect(says((x) => (x.moves.SuperAttackFar = 'wolverine'), 'warning', 'no baton throw is left')).toBe(false)
   })
 
   it.each(['daredevil', 'thing'])('asks the range grab for its animation on %s', (base) => {

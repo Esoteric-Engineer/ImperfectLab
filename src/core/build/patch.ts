@@ -469,7 +469,7 @@ export class Builder {
       const ownModels: ngmtool.Model[] = []
       if (shieldThrows(c)) {
         const bone = shieldBone(c), prop = shield.propTris(copy, bone)
-        if (!prop.size) throw new LabError(`the shield throw throws what is fixed to game bone ${basemoves.CLUB}, and nothing is`)
+        if (!prop.size) throw new LabError(`the shield throw throws what is fixed to game bone ${basemoves.BATON}, and nothing is`)
         const center = holster.center(prop.values(), bone)
         shield.marker(render, bone, center, sk.nodes[bone].pos as [number, number, number])
         const lit = mats.map((_, i) => shield.materialName(c.internalName, alt, included[i].suffix))
@@ -828,12 +828,12 @@ export class Builder {
         const model = c.size !== 1 ? bundle.scaleModel(own, c.size) : own
         if (onBack) {
           const plan = holster.sized(onBack, c.size)
-          stow = (rec) => holster.withTwin(holster.stow(rec, model, plan), model, plan.prop ?? holster.CLUB_PROP)
+          stow = (rec) => holster.withTwin(holster.stow(rec, model, plan), model, plan.prop ?? holster.BATON_PROP)
         }
         if (grip) {
           const prop = holster.sizedProp(grip, c.size)
           hold = (rec) => holster.withTwin(holster.holdProp(rec, model, prop), model, prop)
-          // the club holster's intro keeps the club on the back; the gun's still holds it
+          // the baton holster's intro keeps the baton on the back; the gun's still holds it
           if (stow && !this.onBack()) {
             const gunStow = stow
             stow = (rec) => hold!(gunStow(rec))
@@ -860,7 +860,7 @@ export class Builder {
     return onBackPlan(this.c, this.propCenter, this.gripProp())
   }
 
-  // The club held fixed in a hand, once the model has given the club's middle.
+  // The baton held fixed in a hand, once the model has given the baton's middle.
   gripProp(): holster.Prop | null {
     return gripPropOf(this.c, ngmtool.read(this.base.bundleFiles()[0])[1][0], this.base.body, this.gripCenter)
   }
@@ -1141,26 +1141,26 @@ export function onBackPlan(c: Character, center: ngbtool.Vec3 | null, grip: hols
   return h && center ? { ...h, center, ...(grip ? { prop: grip } : {}) } : null
 }
 
-export const shieldBone = (c: Character) => (c.baseMoves.grip?.hand === 'left' ? basemoves.LEFT_CLUB : basemoves.CLUB)
-export const gripCenterOf = (c: Character, tris: Map<number, Tri[]>): ngbtool.Vec3 | null => (c.baseMoves.grip ? holster.center(tris.values(), basemoves.CLUB) : null)
+export const shieldBone = (c: Character) => (c.baseMoves.grip?.hand === 'left' ? basemoves.LEFT_BATON : basemoves.BATON)
+export const gripCenterOf = (c: Character, tris: Map<number, Tri[]>): ngbtool.Vec3 | null => (c.baseMoves.grip ? holster.center(tris.values(), basemoves.BATON) : null)
 
-// In the left hand, what is fixed to the club is drawn on the left forearm prop, and the club (its hit volume) follows its middle.
+// In the left hand, what is fixed to the baton is drawn on the left forearm prop, and the baton (its hit volume) follows its middle.
 export function gripPropOf(c: Character, baseModel: ngmtool.Model, body: string, center: ngbtool.Vec3 | null): holster.Prop | null {
   const g = c.baseMoves.grip
   if (!g || !center) return null
   const side: holster.Side = g.hand === 'left' ? 'L' : 'R'
   const hand = new Skeleton(baseModel, body).node(`${side}.hand`)
-  if (hand === undefined) throw new LabError(`the skeleton has no ${g.hand} hand to hold the club`)
+  if (hand === undefined) throw new LabError(`the skeleton has no ${g.hand} hand to hold the baton`)
   const grip = { position: g.position, rotation: g.rotation, center }
-  if (side === 'R') return { bone: basemoves.CLUB, anchor: holster.CHEST, side, hand, grip }
-  if (basemoves.LEFT_CLUB >= baseModel.nodes.length) throw new LabError(`the skeleton has no game bone ${basemoves.LEFT_CLUB} to hold the club in the left hand`)
-  return { bone: basemoves.LEFT_CLUB, anchor: holster.CHEST, side, hand, grip, twin: basemoves.CLUB }
+  if (side === 'R') return { bone: basemoves.BATON, anchor: holster.CHEST, side, hand, grip }
+  if (basemoves.LEFT_BATON >= baseModel.nodes.length) throw new LabError(`the skeleton has no game bone ${basemoves.LEFT_BATON} to hold the baton in the left hand`)
+  return { bone: basemoves.LEFT_BATON, anchor: holster.CHEST, side, hand, grip, twin: basemoves.BATON }
 }
 
 export function gripTris(c: Character, tris: Map<number, Tri[]>): Map<number, Tri[]> {
   if (c.baseMoves.grip?.hand !== 'left') return tris
-  const to = basemoves.LEFT_CLUB
-  const moved = (w: [number, number][]): [number, number][] => w.map(([b, x]) => [b === basemoves.CLUB ? to : b, x])
+  const to = basemoves.LEFT_BATON
+  const moved = (w: [number, number][]): [number, number][] => w.map(([b, x]) => [b === basemoves.BATON ? to : b, x])
   return new Map([...tris].map(([slot, list]) => [slot, list.map((t) => t.map((v): Tri[number] => [v[0], v[1], v[2], moved(v[3])]) as Tri)]))
 }
 
@@ -1211,13 +1211,13 @@ export function gunPlanOf(c: Character, baseModel: ngmtool.Model, body: string, 
 
 export const pulls = (c: Character): boolean => rangeGrabs(c) && reach.PULLS.some((id) => c.moveReach[id])
 
-// The club, when the pickup's arm isn't holding it.
+// The baton, when the pickup's arm isn't holding it.
 export function pullStay(c: Character, limb: reach.Limb, ids: string[]): D.PullStay | null {
   const { holster: h, grip } = c.baseMoves
   const left = grip?.hand === 'left', arm = limb === 'left_arm'
   const stays = (id: string) => ids.includes(id) && ((left && !arm) || (Boolean(h) && left === arm && (gunOf(c) !== null || !h!.drawn?.[id])))
   const ground = stays('WirePull'), fly = stays('WirePullFly')
-  return ground || fly ? { bone: arm ? basemoves.LEFT_CLUB : basemoves.CLUB, ground, fly } : null
+  return ground || fly ? { bone: arm ? basemoves.LEFT_BATON : basemoves.BATON, ground, fly } : null
 }
 
 // A stretched hit that comes back from where it lands needs RETURN_ABILITY and main.dol's mirrored skip.
@@ -1335,7 +1335,7 @@ export function report(characters: Character | Character[], result: Result): str
   if (chars.length === 1) lines.push('main.dol: roster record 19, select-screen limits 18 -> 19')
   else lines.push(`main.dol: roster records 19 to ${18 + chars.length} in a new data section, select-screen limits 18 -> ${18 + chars.length}`, `main.dol: arena starts at 0x${D.arenaLo(result.dol!).toString(16).toUpperCase()}`)
   if (chars.some(mirrors)) lines.push('main.dol: fn_8019DB24 mirrors a long throw\'s or stretch\'s return on a hit')
-  if (chars.some(throwReturns)) lines.push('main.dol: fn_800E7A4C brings a thrown club back on a fighter hit, as on a prop')
+  if (chars.some(throwReturns)) lines.push('main.dol: fn_800E7A4C brings a thrown baton back on a fighter hit, as on a prop')
   if (chars.some(glides)) lines.push('main.dol: fn_800C0F48, fn_800CBF20, fn_800D3398 and fn_800D3DC0 turn flight into a glide for actors with ability 0x80000: no take-off from the ground or while rising, no climb, a steady sink, flying on through the super air ranged attack, and a landing')
   if (chars.some(airThrows)) lines.push('main.dol: fn_800DDCB4 aims the air throw\'s super jump attack at the opponent\'s height, and event 0x7F clears that aim')
   if (chars.some(splitsCharge)) lines.push('main.dol: fn_8009D71C adds tuning field 245 to the energy recharge rate while holding R')

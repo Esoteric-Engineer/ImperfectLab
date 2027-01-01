@@ -569,7 +569,7 @@ describe.skipIf(!ISO)('game', () => {
     const male = Skeleton.ofBase(new R.BaseCharacter(src(), 'johnnyohm'))
     for (const key of ['storm', 'thing']) {
       const other = Skeleton.ofBase(new R.BaseCharacter(src(), key))
-      const [m, o] = mapping.translate(new Map([[male.node('L.hand')!, 'hand'], [39, 'club']]), new Map([['mid', male.node('L.finger_a.0')!]]), male, other)
+      const [m, o] = mapping.translate(new Map([[male.node('L.hand')!, 'hand'], [39, 'baton']]), new Map([['mid', male.node('L.finger_a.0')!]]), male, other)
       expect(m).toEqual(new Map([[other.node('L.hand')!, 'hand']]))
       expect(o).toEqual(new Map([['mid', other.node('L.finger_a.0')!]]))
     }
@@ -1429,11 +1429,11 @@ describe.skipIf(!ISO)('base moves', () => {
     }
   })
 
-  it('flies the club straight out to the reach and back', () => {
+  it('flies the baton straight out to the reach and back', () => {
     const [, models] = ngmtool.read(src().entry('Bundles/daredevil.ngm'))
     const rec = ngbtool.parse(src().entry('Bundles/daredevil.ngb')).find((r) => r.name === 'Daredevil_RangedAttack.nad')!
     const out = basemoves.longThrow(rec, models[0], 35)
-    const at = (t: number) => ngbtool.pose(models[0], out, t)[basemoves.CLUB][1]
+    const at = (t: number) => ngbtool.pose(models[0], out, t)[basemoves.BATON][1]
     const start = at(13), turn = at(13 + 18)
     expect(out.length).toBe(rec.length + 25)
     expect(turn[1] - start[1]).toBeCloseTo(35, 1)
@@ -1443,7 +1443,7 @@ describe.skipIf(!ISO)('base moves', () => {
     // mirrored about the turn, the return passes where the way out did
     for (const i of [3, 9, 15]) expect(at(31 + i)[1]).toBeCloseTo(at(31 - i)[1], 1)
     // the rest of the body only moves in time
-    const other = (r: ngbtool.Record) => r.tracks.filter(([b]) => b !== basemoves.CLUB).map(([, , k]) => k.map(([, v]) => v))
+    const other = (r: ngbtool.Record) => r.tracks.filter(([b]) => b !== basemoves.BATON).map(([, , k]) => k.map(([, v]) => v))
     expect(other(out)).toEqual(other(rec))
   })
 
@@ -1465,7 +1465,7 @@ describe.skipIf(!ISO)('base moves', () => {
     for (const costume of ['', '_alt']) {
       const [, base] = ngmtool.read(src().entry(`Bundles/daredevil${costume}.ngm`))
       const [, built] = ngmtool.read(r.adds.get(`Bundles/synth${costume}.ngm`)!)
-      const end = (m: ngmtool.Model, kind: number) => m.attachments.find(([n, k]) => n === basemoves.CLUB && k === kind)![3][12]
+      const end = (m: ngmtool.Model, kind: number) => m.attachments.find(([n, k]) => n === basemoves.BATON && k === kind)![3][12]
       expect(end(built[0], 43) - end(base[0], 43)).toBeCloseTo(basemoves.HIT_REACH, 5)
       expect(end(built[0], 44) - end(base[0], 44)).toBeCloseTo(-basemoves.HIT_REACH, 5)
     }
@@ -1524,7 +1524,7 @@ describe.skipIf(!ISO)('base moves', () => {
     return { r, at }
   }
 
-  it('keeps the club in the hand with the throw off', () => {
+  it('keeps the baton in the hand with the throw off', () => {
     const c = daredevil()
     c.baseMoves = { no_throw: 'in_hand' }
     expect(imperfect.problems(c).filter(([l]) => l === 'error')).toEqual([])
@@ -1538,15 +1538,15 @@ describe.skipIf(!ISO)('base moves', () => {
     for (const s of ['RangedAttack', 'DodgeExitSuperAttack']) expect(at(s).anim).toBe(at('SuperAttackFar').anim)
     const gap = (r: ngbtool.Record, t: number) => {
       const p = ngbtool.pose(model, r, t)
-      return Math.hypot(...[0, 1, 2].map((k) => p[basemoves.CLUB][1][k] - p[hand][1][k]))
+      return Math.hypot(...[0, 1, 2].map((k) => p[basemoves.BATON][1][k] - p[hand][1][k]))
     }
     expect(Math.max(...[14, 16, 18, 20].map((t) => gap(stock, t)))).toBeGreaterThan(2)
     for (let t = 0; t <= rec.length; t += 0.5) expect(gap(rec, t), `frame ${t}`).toBeLessThan(0.25)
     for (const t of [5, 30, 38]) expect(gap(rec, t)).toBeCloseTo(gap(stock, t), 3)
     expect(rec.events).toEqual(stock.events)
-    const other = (x: ngbtool.Record) => x.tracks.filter(([b]) => b !== basemoves.CLUB)
+    const other = (x: ngbtool.Record) => x.tracks.filter(([b]) => b !== basemoves.BATON)
     expect(other(rec)).toEqual(other(stock))
-    expect(r.notes.some((n) => n.startsWith('baton throw: the club stays in the hand'))).toBe(true)
+    expect(r.notes.some((n) => n.startsWith('baton throw: the baton stays in the hand'))).toBe(true)
   })
 
   it('plays attack far in place of the baton throw', () => {
@@ -1564,7 +1564,7 @@ describe.skipIf(!ISO)('base moves', () => {
     expect(kept('RangedAttack').anim).toBe(far)
   })
 
-  it('throws the club from the air in the super jump attack', () => {
+  it('throws the baton from the air in the super jump attack', () => {
     const c = daredevil()
     c.baseMoves = { air_throw: true }
     expect(imperfect.problems(c).filter(([l]) => l === 'error')).toEqual([])
@@ -1581,8 +1581,8 @@ describe.skipIf(!ISO)('base moves', () => {
     expect(Math.max(...root.map((p) => Math.abs(p[1])))).toBeLessThan(1)
     expect(Math.max(...root.map((p) => p[2]))).toBeGreaterThan(0.4)
     expect(root[root.length - 1][2]).toBeLessThan(-15)
-    const club = (x: ngbtool.Record) => x.tracks.filter(([b]) => b === basemoves.CLUB)
-    expect(club(rec)).toEqual(club(throwRec))
+    const baton = (x: ngbtool.Record) => x.tracks.filter(([b]) => b === basemoves.BATON)
+    expect(baton(rec)).toEqual(baton(throwRec))
     const sk = new Skeleton(ngmtool.read(src().entry('Bundles/daredevil.ngm'))[1][0], 'male')
     const thigh = sk.node('R.thigh')!
     const leg = rec.tracks.find(([b, ch]) => b === thigh && ch === 0)![2]
@@ -1592,7 +1592,7 @@ describe.skipIf(!ISO)('base moves', () => {
     expect(types(0x53).length).toBe(1)
     expect(types(basemoves.CLEAR_AIM_EVENT)).toEqual([basemoves.CATCH])
     const model = ngmtool.read(src().entry('Bundles/daredevil.ngm'))[1][0]
-    for (let t = basemoves.RELEASE + 2; t <= 19; t++) expect(Math.abs(ngbtool.pose(model, rec, t)[basemoves.CLUB][1][2] - basemoves.AIM_FROM), `frame ${t}`).toBeLessThan(0.15)
+    for (let t = basemoves.RELEASE + 2; t <= 19; t++) expect(Math.abs(ngbtool.pose(model, rec, t)[basemoves.BATON][1][2] - basemoves.AIM_FROM), `frame ${t}`).toBeLessThan(0.15)
     expect(r.notes.some((n) => n.startsWith('air throw: '))).toBe(true)
     const dive = 'daredevil_superswingattack.nad'
     const bundled = (x: { adds: Map<string, Uint8Array> }) => ngbtool.names(x.adds.get('Bundles/synth.ngb')!).map((n) => n.toLowerCase())
@@ -1629,10 +1629,10 @@ describe.skipIf(!ISO)('base moves', () => {
     expect(clear(rec)).toBe(short)
     expect(far.length).toBeGreaterThan(rec.length)
     const model = ngmtool.read(src().entry('Bundles/daredevil.ngm'))[1][0]
-    const out = Math.max(...Array.from({ length: Math.ceil(rec.length) }, (_, t) => ngbtool.pose(model, rec, t)[basemoves.CLUB][1][1]))
+    const out = Math.max(...Array.from({ length: Math.ceil(rec.length) }, (_, t) => ngbtool.pose(model, rec, t)[basemoves.BATON][1][1]))
     expect(out).toBeGreaterThan(9)
     expect(out).toBeLessThan(13)
-    expect(r.notes.some((n) => n.startsWith('air throw: the super jump attack throws the club 10 m'))).toBe(true)
+    expect(r.notes.some((n) => n.startsWith('air throw: the super jump attack throws the baton 10 m'))).toBe(true)
     c.baseMoves = { air_throw: true, air_throw_reach: 12 }
     const b = new Builder(src(), c).build()
     expect(() => D.mirrorSkip(b.dol!)).toThrow(LabError)
@@ -1661,7 +1661,7 @@ describe.skipIf(!ISO)('base moves', () => {
 
   it('throws the shield from the ranged attack alone, as a model of the prop on its own', () => {
     const c = daredevil()
-    c.materials[0].bind = basemoves.CLUB
+    c.materials[0].bind = basemoves.BATON
     c.baseMoves = { throw_cable: false, grip: imperfect.defaultGrip('right'), shield_throw: { return: 'physics' } }
     const plain = new Builder(src(), daredevil()).build().dol!
     const r = new Builder(src(), c).build()
@@ -1678,7 +1678,7 @@ describe.skipIf(!ISO)('base moves', () => {
         expect(part.startsWith(alt ? 'Synth_altsh' : 'Synth_sh')).toBe(true)
         expect(lit.get(part.toLowerCase())?.get('shader')).toBe('normal')
       }
-      expect(models[0].attachments.some(([n, k, i]) => n === basemoves.CLUB && k === projectiles.SPAWN_KIND && i === projectiles.LAUNCH_INDEX)).toBe(true)
+      expect(models[0].attachments.some(([n, k, i]) => n === basemoves.BATON && k === projectiles.SPAWN_KIND && i === projectiles.LAUNCH_INDEX)).toBe(true)
     }
     const nvb = latin1(r.adds.get('Misc/PLAYER_Synth.nvb')!)
     for (const n of ['proj_SynthShield', 'proj_SynthAltShield']) expect(nvb).toContain(n)
@@ -1697,7 +1697,7 @@ describe.skipIf(!ISO)('base moves', () => {
       expect(events(state).some(([t]) => t === projectiles.FIRE)).toBe(false)
       expect(events(state).some(([t]) => t === 0x56)).toBe(true)
     }
-    expect(r.shield).toMatchObject({ internal: 'Synth', bone: basemoves.CLUB, flyBack: false })
+    expect(r.shield).toMatchObject({ internal: 'Synth', bone: basemoves.BATON, flyBack: false })
     expect(equal(r.dol!, D.moveHooks(plain, [], [r.shield!]))).toBe(true)
     delete c.baseMoves.grip
     expect(imperfect.problems(c).some(([l, m]) => l === 'error' && m.includes('Baton held in'))).toBe(true)
@@ -1716,8 +1716,8 @@ describe.skipIf(!ISO)('holster', () => {
   const dd = () => new R.BaseCharacter(src(), 'daredevil')
   const model = () => ngmtool.read(src().entry('Bundles/daredevil.ngm'))[1][0]
   const plan = (): holster.Plan => {
-    const club = ngbtool.pose(model(), null, 0)[basemoves.CLUB][1]
-    return { position: [0.05, -0.2, 0.1], rotation: [0, 90, 0], center: [club[0], club[1] + 0.05, club[2]] }
+    const baton = ngbtool.pose(model(), null, 0)[basemoves.BATON][1]
+    return { position: [0.05, -0.2, 0.1], rotation: [0, 90, 0], center: [baton[0], baton[1] + 0.05, baton[2]] }
   }
   const built = (mf: moves.MotionFiles) => ({
     set: nmstool.parse(mf.files.get('Motions/Synth.nms')!).motions(),
@@ -1726,10 +1726,10 @@ describe.skipIf(!ISO)('holster', () => {
   const onBack = (m: Pick<ngmtool.Model, 'nodes'>, p: holster.Plan, rec: ngbtool.Record, t: number) => {
     const posed = ngbtool.pose(m, rec, t)
     const [, T] = holster.stowedAt(m, p)(posed)
-    return Math.hypot(...posed[basemoves.CLUB][1].map((v, k) => v - T[k]))
+    return Math.hypot(...posed[basemoves.BATON][1].map((v, k) => v - T[k]))
   }
 
-  it('keeps the club on the back outside power mode, and in hand in it', () => {
+  it('keeps the baton on the back outside power mode, and in hand in it', () => {
     const p = plan()
     const { set, recs } = built(moves.motionFiles(src(), dd(), 'Synth', {}, undefined, {}, null, {}, null, 1, [], p))
     for (const state of ['stand', 'walk', 'run', 'attack1', 'block', 'hitreactlarge', 'jump']) {
@@ -1746,7 +1746,7 @@ describe.skipIf(!ISO)('holster', () => {
     expect(onBack(model(), p, on, 0)).toBeLessThan(5e-3)
     expect(onBack(model(), p, on, on.length)).toBeGreaterThan(0.2)
     const clip = recs.get(set.get('ikclaws')!.anim.toLowerCase())!
-    expect(clip.tracks.some(([b]) => b === basemoves.CLUB)).toBe(false)
+    expect(clip.tracks.some(([b]) => b === basemoves.BATON)).toBe(false)
     expect(clip.tracks.length).toBe(8)
     const off = recs.get(set.get('poweroff')!.anim.toLowerCase())!
     expect(onBack(model(), p, off, 0)).toBeGreaterThan(0.2)
@@ -1804,7 +1804,7 @@ describe.skipIf(!ISO)('holster', () => {
     expect(equal(cuttool.build(cut), body)).toBe(true)
   })
 
-  it('keeps the club on the back in the intros', () => {
+  it('keeps the baton on the back in the intros', () => {
     const p = plan(), c = tinted('daredevil')
     const out = cutscenes.plan(src(), dd(), c, undefined, (rec) => holster.stow(rec, model(), p))
     const stock = cuttool.read(src().entry('Cutscenes/mp_dd_int_2.cut'))
@@ -1822,27 +1822,27 @@ describe.skipIf(!ISO)('holster', () => {
     cut.chunks.forEach((ch, i) => ch.actors.forEach((a, j) => {
       const was = stock.chunks[i].actors[j]
       if (cuttool.recordName(a.record).toLowerCase() !== 'daredevil') expect(a.tracks).toEqual(was.tracks)
-      else expect(a.tracks.filter((t) => cuttool.bone(t) !== basemoves.CLUB)).toEqual(was.tracks.filter((t) => cuttool.bone(t) !== basemoves.CLUB))
+      else expect(a.tracks.filter((t) => cuttool.bone(t) !== basemoves.BATON)).toEqual(was.tracks.filter((t) => cuttool.bone(t) !== basemoves.BATON))
     }))
-    expect(out.notes).toEqual(['cutscenes: intro club on the back'])
+    expect(out.notes).toEqual(['cutscenes: intro baton on the back'])
   })
 
   it('builds a character with a holster', () => {
     const c = tinted('daredevil')
     c.aura = { ...c.aura, mode: 'base' }
-    c.materials[0].bind = basemoves.CLUB
+    c.materials[0].bind = basemoves.BATON
     c.baseMoves = { throw_cable: false, holster: imperfect.defaultHolster() }
     const r = new Builder(src(), c).build()
     expect(r.adds.has('Motions/Synth.nms')).toBe(true)
     expect(r.adds.has('Cutscenes/synth_intro1.cut')).toBe(true)
     expect(r.notes.some((n) => n.startsWith('holster:'))).toBe(true)
-    expect(r.notes.some((n) => n.includes('intro club on the back'))).toBe(true)
+    expect(r.notes.some((n) => n.includes('intro baton on the back'))).toBe(true)
   })
 
-  it('keeps the club in the hand with the throw off and a holster', () => {
+  it('keeps the baton in the hand with the throw off and a holster', () => {
     const c = tinted('daredevil')
     c.aura = { ...c.aura, mode: 'base' }
-    c.materials[0].bind = basemoves.CLUB
+    c.materials[0].bind = basemoves.BATON
     c.baseMoves = { throw_cable: false, holster: imperfect.defaultHolster(), no_throw: 'in_hand' }
     const r = new Builder(src(), c).build()
     const anim = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions().get('superattackfar')!.anim.toLowerCase()
@@ -1851,7 +1851,7 @@ describe.skipIf(!ISO)('holster', () => {
     const hand = holster.armOf(new Skeleton(model, dd().body)).hand
     for (const t of [14, 18, 22]) {
       const p = ngbtool.pose(model, rec, t)
-      expect(Math.hypot(...[0, 1, 2].map((k) => p[basemoves.CLUB][1][k] - p[hand][1][k])), `frame ${t}`).toBeLessThan(0.25)
+      expect(Math.hypot(...[0, 1, 2].map((k) => p[basemoves.BATON][1][k] - p[hand][1][k])), `frame ${t}`).toBeLessThan(0.25)
     }
   })
 })
@@ -2562,22 +2562,22 @@ describe.skipIf(!ISO)('stretching limbs', () => {
     }
   })
 
-  it("leaves a club that isn't in the hand out of the pickup", () => {
+  it("leaves a baton that isn't in the hand out of the pickup", () => {
     const c = tinted('daredevil')
     const stay = (limb: reach.Limb, moves: imperfect.BaseMoves, ids = ['WirePull']) => {
       c.baseMoves = { range_grab: true, throw_cable: false, ...moves }
       return pullStay(c, limb, ids)
     }
     const holster = imperfect.defaultHolster(), left: imperfect.BaseMoves = { grip: { hand: 'left', position: [0, 0, 0], rotation: [0, 0, 0] } }
-    const back = { bone: basemoves.CLUB, ground: true, fly: false }
+    const back = { bone: basemoves.BATON, ground: true, fly: false }
     expect(stay('right_arm', {})).toBeNull()
     expect(stay('right_arm', { holster })).toEqual(back)
     expect(stay('left_arm', { holster })).toBeNull()
     expect(stay('right_arm', { holster: { ...holster, drawn: { WirePull: true } } })).toBeNull()
-    expect(stay('right_arm', { holster: { ...holster, drawn: { WirePull: true } } }, ['WirePull', 'WirePullFly'])).toEqual({ bone: basemoves.CLUB, ground: false, fly: true })
+    expect(stay('right_arm', { holster: { ...holster, drawn: { WirePull: true } } }, ['WirePull', 'WirePullFly'])).toEqual({ bone: basemoves.BATON, ground: false, fly: true })
     expect(stay('right_arm', left)).toEqual(back)
     expect(stay('left_arm', left)).toBeNull()
-    expect(stay('left_arm', { ...left, holster })).toEqual({ bone: basemoves.LEFT_CLUB, ground: true, fly: false })
+    expect(stay('left_arm', { ...left, holster })).toEqual({ bone: basemoves.LEFT_BATON, ground: true, fly: false })
   })
 
   it('gives Daredevil a range grab that stretches, from further away', () => {
@@ -2666,7 +2666,7 @@ describe.skipIf(!ISO)('stretching limbs', () => {
     expect(abilities(c, 'plr_Storm')).toBe(storm)
   })
 
-  it('moves Daredevil\'s long hit segment from the club to a stretched arm', () => {
+  it('moves Daredevil\'s long hit segment from the baton to a stretched arm', () => {
     const c = tinted('daredevil')
     c.aura = { ...c.aura, mode: 'base' }
     c.moveReach = { SuperAttackFar: { distance: 20 } }
@@ -2932,27 +2932,27 @@ describe.skipIf(!ISO)('gun', () => {
     expect(r.notes.some((n) => n.includes('holstered on the back over the left shoulder') && n.includes('game bone 72'))).toBe(true)
   })
 
-  it('keeps a holstered club on the back in the intros beside a gun, and says so', () => {
+  it('keeps a holstered baton on the back in the intros beside a gun, and says so', () => {
     const intro = (r: { notes: string[] }) => r.notes.filter((n) => n.startsWith('cutscenes: intro'))
     const c = armed('daredevil')
     expect(intro(new Builder(src(), c).build())).toEqual(['cutscenes: intro gun holstered'])
     c.materials[0].bind = null
     for (const [bone, joint] of [...c.mapping]) if (['mixamorig:RightHandIndex3', 'mixamorig:RightHandRing3'].includes(joint)) c.mapping.delete(bone)
-    c.mapping.set(basemoves.CLUB, 'mixamorig:RightHandIndex3')
+    c.mapping.set(basemoves.BATON, 'mixamorig:RightHandIndex3')
     c.mapping.set(imperfect.gunBone('daredevil', 'right'), 'mixamorig:RightHandRing3')
     c.baseMoves = { throw_cable: false, holster: imperfect.defaultHolster() }
-    expect(intro(new Builder(src(), c).build())).toEqual(['cutscenes: intro club on the back'])
+    expect(intro(new Builder(src(), c).build())).toEqual(['cutscenes: intro baton on the back'])
     c.zButton!.gun!.cutscenes = true
     c.baseMoves.grip = { hand: 'right', position: [0, 0, 0], rotation: [0, 0, 0] }
     expect(imperfect.problems(c).filter(([l]) => l === 'error')).toEqual([])
     const r = new Builder(src(), c).build()
-    expect(intro(r)).toEqual(['cutscenes: intro club on the back'])
+    expect(intro(r)).toEqual(['cutscenes: intro baton on the back'])
     const model = ngmtool.read(src().entry('Bundles/daredevil.ngm'))[1][0]
     for (const ch of cuttool.read(r.adds.get('Cutscenes/synth_intro1.cut')!).chunks) {
       const rec = cuttool.record(ch.actors.find((a) => cuttool.recordName(a.record).toLowerCase() === 'daredevil')!)
       const fromChest = (t: number) => {
         const posed = ngbtool.pose(model, rec, t)
-        return Math.hypot(...posed[basemoves.CLUB][1].map((v, k) => v - posed[holster.CHEST][1][k]))
+        return Math.hypot(...posed[basemoves.BATON][1].map((v, k) => v - posed[holster.CHEST][1][k]))
       }
       for (const t of [rec.length / 4, rec.length / 2, rec.length]) expect(Math.abs(fromChest(t) - fromChest(0))).toBeLessThan(0.01)
     }

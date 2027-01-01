@@ -7,8 +7,8 @@ import { formatG } from '../format'
 import { decodeImage } from '../image/decode'
 import { encodePng, pngSize } from '../image/png'
 import type { RgbaImage } from '../image/rgba'
-import { CLUB, LEFT_CLUB, THROW_MOVES } from '../build/basemoves'
-import { CLUB_MOVES, defaultDrawn } from '../build/holster'
+import { BATON, LEFT_BATON, THROW_MOVES } from '../build/basemoves'
+import { BATON_MOVES, defaultDrawn } from '../build/holster'
 import { type DamageKey, KEYS as DAMAGE_KEYS } from '../build/damage'
 import { COSTS, type EnergyKey, FALLBACK, RECHARGE, type RechargeKey } from '../build/energy'
 import { BULLETS as GUN_BULLETS, COOLDOWN as GUN_COOLDOWN, DAMAGE as GUN_DAMAGE, PELLETS as GUN_PELLETS, RELOAD_MAX as GUN_RELOAD_MAX, SPREAD as GUN_SPREAD, DEFAULT_BULLETS, DEFAULT_DAMAGE, DEFAULT_ENERGY, ENERGY as GUN_ENERGY, FLASH_FULL as GUN_FLASH_FULL, PLACES as GUN_PLACES, type Place as GunPlace, type Sound as GunSound } from '../build/gun'
@@ -855,31 +855,31 @@ export function addedState(c: Character, id: string): boolean {
   if (RANGE_GRAB_FLY.includes(id)) return c.base !== 'magneto'
   return WALL_JUMPS.includes(id) || RECOVER.includes(id)
 }
-// the moves whose thrown club the game brings back on a hit (motions 0x33 and 0x36)
+// the moves whose thrown baton the game brings back on a hit (motions 0x33 and 0x36)
 export const RETURN_MOVES = ['SuperAttackFar', 'SuperRiseAttack']
 // a throw flying further than the base's
 export const longThrows = (c: Character) => c.baseMoves.throw_reach !== undefined || (airThrows(c) && c.baseMoves.air_throw_reach !== undefined)
 export const throwReachName = (c: Character) => (c.baseMoves.throw_reach !== undefined ? 'the baton throw reach' : 'the air throw reach')
-// a stretch that moves the club's long hit segment to an arm
+// a stretch that moves the baton's long hit segment to an arm
 export const longHitStretch = (c: Character) => (c.moveReach.SuperAttackFar ? 'super attack far' : c.moveReach.SuperRiseAttack ? 'super rise attack' : null)
 
 export function airThrowClashes(c: Character): string[] {
   const out: string[] = []
-  if (c.baseMoves.no_throw) out.push('the air throw throws the club, but the baton throw is off: untick one on the Moves page')
+  if (c.baseMoves.no_throw) out.push('the air throw throws the baton, but the baton throw is off: untick one on the Moves page')
   if (c.moves.SuperJumpAttack || c.moveAnims.SuperJumpAttack || c.moveIdle.includes('SuperJumpAttack')) out.push('the air throw is the super jump attack, which is also changed on the Moves page: set it back to the base\'s, or untick the air throw')
   if (c.moveReach.SuperJumpAttack) out.push('the air throw and a stretch both change the super jump attack: untick one of them on the Moves page')
-  if (c.baseMoves.holster?.drawn?.SuperJumpAttack === false) out.push("the air throw throws the club, so the super jump attack can't hold it on the back: tick it on the Moves page")
+  if (c.baseMoves.holster?.drawn?.SuperJumpAttack === false) out.push("the air throw throws the baton, so the super jump attack can't hold it on the back: tick it on the Moves page")
   return out
 }
 
 export function shieldThrowClashes(c: Character): string[] {
   const out: string[] = []
-  if (!c.mapping.has(CLUB) && !c.materials.some((m) => m.include && m.bind === CLUB)) out.push(`the shield throw throws what is fixed to game bone ${CLUB}, and nothing is: fix a prop to it on the Materials page`)
+  if (!c.mapping.has(BATON) && !c.materials.some((m) => m.include && m.bind === BATON)) out.push(`the shield throw throws what is fixed to game bone ${BATON}, and nothing is: fix a prop to it on the Materials page`)
   if (!c.baseMoves.grip) out.push('the shield throw keeps the shield fixed in the hand for every other move: tick "Baton held in" on the Moves page')
   if (c.baseMoves.no_throw) out.push('the shield throw replaces the baton throw, which is off: untick one on the Moves page')
   if (c.baseMoves.throw_reach !== undefined) out.push('the shield flies until it hits something, so the baton throw reach does nothing: untick one on the Moves page')
-  if (c.baseMoves.air_throw) out.push('the air throw flies the club, and the shield throw throws it as a projectile: untick one on the Moves page')
-  if (c.baseMoves.throw_cable !== false) out.push('the baton cable runs to the club, which the shield throw leaves in flight: set the baton cable to off on the Moves page')
+  if (c.baseMoves.air_throw) out.push('the air throw flies the baton, and the shield throw throws it as a projectile: untick one on the Moves page')
+  if (c.baseMoves.throw_cable !== false) out.push('the cable runs to the baton, which the shield throw leaves in flight: set the baton cable to off on the Moves page')
   if (c.projectile.on) out.push("the shield is the character's projectile, so another can't be swapped in: untick the projectile swap")
   if (c.projectile.remove) out.push('the projectile removal takes out the launch the shield throw needs: untick one of them')
   return out
@@ -983,34 +983,34 @@ export function problems(c: Character): Problem[] {
     if (RANGE_GRAB_FLY.some((id) => c.moves[id]) && !fliesOrGlides(c)) out.push(['warning', "a ranged pickup in flight is picked but the character neither flies nor glides, so it never plays"])
   } else if (baseMovesOf(c.base).includes('range_grab') && [...RANGE_GRAB, ...RANGE_GRAB_FLY].some((id) => c.moves[id])) out.push(['warning', 'ranged pickup animations are picked but the range grab is off, so they never play'])
   if (c.baseMoves.holster) {
-    if (c.baseMoves.throw_cable !== false) out.push(['error', 'the baton cable runs from the forearm to the club, which the holster puts on the back: set the baton cable to off on the Moves page'])
+    if (c.baseMoves.throw_cable !== false) out.push(['error', 'the cable runs from the forearm to the baton, which the holster puts on the back: set the baton cable to off on the Moves page'])
     for (const [id, inHand] of Object.entries(c.baseMoves.holster.drawn ?? {})) {
       const move = MOVE_IDS.get(id)
-      if (!move || defaultDrawn(move.states) === null) out.push(['error', `the holster decides where ${move?.label.toLowerCase() ?? id} holds the club: set it back on the Moves page`])
-      else if (!inHand && CLUB_MOVES.includes(id)) out.push(['error', `${move.label} throws or hits with the club, so it can't be on the back: tick it on the Moves page`])
+      if (!move || defaultDrawn(move.states) === null) out.push(['error', `the holster decides where ${move?.label.toLowerCase() ?? id} holds the baton: set it back on the Moves page`])
+      else if (!inHand && BATON_MOVES.includes(id)) out.push(['error', `${move.label} throws or hits with the baton, so it can't be on the back: tick it on the Moves page`])
     }
-    if (!c.mapping.has(CLUB) && !c.materials.some((m) => m.include && m.bind === CLUB)) out.push(['error', `the holster carries what is fixed to game bone ${CLUB}, and nothing is: fix a prop to it on the Materials page`])
+    if (!c.mapping.has(BATON) && !c.materials.some((m) => m.include && m.bind === BATON)) out.push(['error', `the holster carries what is fixed to game bone ${BATON}, and nothing is: fix a prop to it on the Materials page`])
   }
   if (c.baseMoves.grip) {
-    if (c.baseMoves.grip.hand === 'left' && c.baseMoves.throw_cable !== false) out.push(['error', 'the baton cable runs from the right forearm, and the club is held in the left hand: set the baton cable to off on the Moves page'])
-    if (!c.mapping.has(CLUB) && !c.materials.some((m) => m.include && m.bind === CLUB)) out.push(['error', `the grip holds what is fixed to game bone ${CLUB}, and nothing is: fix a prop to it on the Materials page`])
+    if (c.baseMoves.grip.hand === 'left' && c.baseMoves.throw_cable !== false) out.push(['error', 'the cable runs from the right forearm, and the baton is held in the left hand: set the baton cable to off on the Moves page'])
+    if (!c.mapping.has(BATON) && !c.materials.some((m) => m.include && m.bind === BATON)) out.push(['error', `the grip holds what is fixed to game bone ${BATON}, and nothing is: fix a prop to it on the Materials page`])
     if (c.baseMoves.grip.hand === 'left') {
-      if (!c.baseMoves.no_throw && !shieldThrows(c)) out.push(['warning', 'a club thrown from the left hand flies level and can\'t aim up or down: hold it in the right hand to aim'])
-      if (gunOf(c) && gunBone(c.base, gunOf(c)!.side) === LEFT_CLUB) out.push(['error', `a club in the left hand and a gun in the left hand both need game bone ${LEFT_CLUB}: hold one of them in the right hand`])
-      if (c.mapping.has(LEFT_CLUB) || c.materials.some((m) => m.include && m.bind === LEFT_CLUB)) out.push(['error', `a club in the left hand is drawn on game bone ${LEFT_CLUB}, which something else is fixed to: fix it to another bone on the Materials page`])
+      if (!c.baseMoves.no_throw && !shieldThrows(c)) out.push(['warning', 'a baton thrown from the left hand flies level and can\'t aim up or down: hold it in the right hand to aim'])
+      if (gunOf(c) && gunBone(c.base, gunOf(c)!.side) === LEFT_BATON) out.push(['error', `a baton in the left hand and a gun in the left hand both need game bone ${LEFT_BATON}: hold one of them in the right hand`])
+      if (c.mapping.has(LEFT_BATON) || c.materials.some((m) => m.include && m.bind === LEFT_BATON)) out.push(['error', `a baton in the left hand is drawn on game bone ${LEFT_BATON}, which something else is fixed to: fix it to another bone on the Materials page`])
     }
   }
   if (c.baseMoves.no_throw) {
     if (c.baseMoves.throw_reach !== undefined) out.push(['error', 'the baton throw is off, so its reach does nothing: untick one on the Moves page'])
     if (c.baseMoves.no_throw === 'attack_far' && c.gameplay.attack_damage_throw !== undefined && !THROW_MOVES.some((id) => c.moveReach[id])) {
-      out.push(['warning', 'the baton throw damage is set but no move throws the club, so it does nothing'])
+      out.push(['warning', 'the baton throw damage is set but no move throws the baton, so it does nothing'])
     }
   }
   if (shieldThrows(c)) for (const m of shieldThrowClashes(c)) out.push(['error', m])
   if (throwReturns(c)) {
     if (c.baseMoves.no_throw) out.push(['error', 'the baton is set to come back off a fighter, but the baton throw is off: untick one on the Moves page'])
     if (shieldThrows(c)) out.push(['error', 'the shield throw has its own return, so the baton coming back off a fighter does nothing: untick one on the Moves page'])
-    if (RETURN_MOVES.every((id) => c.moves[id] || c.moveAnims[id] || c.moveIdle.includes(id))) out.push(['warning', 'super attack far and super rise attack are both changed on the Moves page, so no club throw is left to come back off a fighter'])
+    if (RETURN_MOVES.every((id) => c.moves[id] || c.moveAnims[id] || c.moveIdle.includes(id))) out.push(['warning', 'super attack far and super rise attack are both changed on the Moves page, so no baton throw is left to come back off a fighter'])
   }
   if (c.baseMoves.air_throw_reach !== undefined && !c.baseMoves.air_throw) out.push(['error', 'the air throw reach is set but the air throw is off: tick it on the Moves page'])
   if (airThrows(c)) for (const m of airThrowClashes(c)) out.push(['error', m])
@@ -1360,15 +1360,15 @@ export function grenadeProblems(c: Character): Problem[] {
   return out
 }
 
-// Game bones the gun or the club uses.
+// Game bones the gun or the baton uses.
 function baseTakenBones(c: Character): Map<number, string> {
   const g = gunOf(c), taken = new Map<number, string>()
   if (g) {
     taken.set(gunBone(c.base, g.side), 'the gun')
     if (g.swap) taken.set(swapBone(c.base, g.side), "what swaps into the gun's holster")
   }
-  if (c.base === 'daredevil') taken.set(CLUB, "Daredevil's club")
-  if (c.baseMoves.grip?.hand === 'left') taken.set(LEFT_CLUB, 'the club in the left hand')
+  if (c.base === 'daredevil') taken.set(BATON, "Daredevil's baton")
+  if (c.baseMoves.grip?.hand === 'left') taken.set(LEFT_BATON, 'the baton in the left hand')
   return taken
 }
 

@@ -8,7 +8,7 @@
 #     --defsym fn_8042EC54=0x8042EC54 --defsym fn_801BE3C4=0x801BE3C4 -o airthrow.elf airthrow.o
 #   powerpc-eabi-objcopy -O binary -j .text airthrow.elf airthrow.bin
 # at_gate also aims an air-throw character's super jump attack (fn_800DDCB4 aims only super attack far), at_event clears the
-# aim at event 0x7F, at_elev aims from the club's height to the target's body.
+# aim at event 0x7F, at_elev aims from the baton's height to the target's body.
 # `data`: {u32 count, count x {char[32] entity name, char[32] alt entity name, f32 drop}}, written by dol.ts.
 	.text
 	.globl at_gate, at_event, at_elev

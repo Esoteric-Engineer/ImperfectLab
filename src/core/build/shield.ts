@@ -26,8 +26,8 @@ export const DAMAGE = 21
 const LIFE: Record<ShieldReturn, number> = { physics: 2000, fly_back: 4000 }
 const RADIUS_BODY = 0.25
 const ELASTICITY = 0.7
-// club volume on and off, hit skip, mirror skip: the projectile hits instead
-const CLUB_EVENTS = [0x56, 0x57, 0x53, 0x7e]
+// baton volume on and off, hit skip, mirror skip: the projectile hits instead
+const BATON_EVENTS = [0x56, 0x57, 0x53, 0x7e]
 
 export const templateName = (internal: string, alt: boolean) => `proj_${internal}${alt ? 'Alt' : ''}Shield`
 export const modelName = (internal: string, alt: boolean) => `${internal}${alt ? 'Alt' : ''}Shield.nod`
@@ -164,9 +164,9 @@ export function marker(render: ngmtool.Model, bone: number, center: Vec3, bind: 
     [bone, SPAWN_KIND, LAUNCH_INDEX, [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]]]
 }
 
-// Launches field 90 from the prop's marker, without the club's events
+// Launches field 90 from the prop's marker, without the baton's events
 export function throwRecord(rec: ngbtool.Record): ngbtool.Record {
-  const kept = { ...rec, events: rec.events.filter(([, t]) => !CLUB_EVENTS.includes(t)) }
+  const kept = { ...rec, events: rec.events.filter(([, t]) => !BATON_EVENTS.includes(t)) }
   return respawn(repick(kept, 0), LAUNCH_INDEX)
 }
 

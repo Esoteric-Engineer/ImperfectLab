@@ -1,10 +1,10 @@
-// A prop carried in a holster outside power mode: Daredevil's club on the back (manifest `base_moves.holster`) or a gun at the hip (`gun`).
+// A prop carried in a holster outside power mode: Daredevil's baton on the back (manifest `base_moves.holster`) or a gun at the hip (`gun`).
 import { LabError } from '../errors'
 import * as ngbtool from '../mnroi/ngbtool'
 import type * as ngmtool from '../mnroi/ngmtool'
 import type { Tri } from '../model/fit'
 import type { Skeleton } from '../model/skeleton'
-import { CATCH, CLUB, RELEASE } from './basemoves'
+import { BATON, CATCH, RELEASE } from './basemoves'
 import { withKeys } from './reach'
 
 type Vec3 = ngbtool.Vec3
@@ -14,12 +14,12 @@ type Model = Pick<ngmtool.Model, 'nodes'>
 type Posed = [Mat3, Vec3][]
 
 export const CHEST = 3
-// power-on's and power-off's reach as fractions of the animation: [arm leaves, hand at the club, arm back]
+// power-on's and power-off's reach as fractions of the animation: [arm leaves, hand at the baton, arm back]
 const ON: [number, number, number] = [0, 0.45, 0.9]
 const OFF: [number, number, number] = [0.1, 0.55, 1]
-// frames the club takes to jump between the back and the hand
+// frames the baton takes to jump between the back and the hand
 const SWITCH = 0.01
-// frames the club takes after the baton throw's catch to turn from Daredevil's reversed grip to the power-stand one
+// frames the baton takes after the throw's catch to turn from Daredevil's reversed grip to the power-stand one
 const REGRIP = 4
 
 // a prop held fixed in the hand
@@ -40,7 +40,7 @@ export interface Prop {
 
 export type Side = 'R' | 'L'
 
-export const CLUB_PROP: Prop = { bone: CLUB, anchor: CHEST, side: 'R', hand: null }
+export const BATON_PROP: Prop = { bone: BATON, anchor: CHEST, side: 'R', hand: null }
 
 export interface Plan {
   position: Vec3
@@ -50,7 +50,7 @@ export interface Plan {
   prop?: Prop
 }
 
-const propOf = (plan: Plan) => plan.prop ?? CLUB_PROP
+const propOf = (plan: Plan) => plan.prop ?? BATON_PROP
 
 export function sized(plan: Plan, size: number): Plan {
   const k = (v: Vec3) => v.map((x) => x * size) as Vec3
@@ -75,7 +75,7 @@ const DRAWN = ['powerstand', 'rangedattack', 'dodgeexitsuperattack']
 
 export function role(state: string): Role | null {
   const s = state.toLowerCase()
-  // IKClaws plays over every animation (events 0x40/0x41), so it must not key the club
+  // IKClaws plays over every animation (events 0x40/0x41), so it must not key the baton
   if (s === 'ikclaws') return 'free'
   if (s.includes('victim') || s.startsWith('ik')) return null
   if (s === 'poweron') return 'on'
@@ -83,7 +83,7 @@ export function role(state: string): Role | null {
   return s.startsWith('super') || DRAWN.includes(s) ? 'drawn' : 'stowed'
 }
 
-export const CLUB_MOVES = ['SuperAttackFar', 'RangedAttack', 'DodgeExitSuperAttack', 'SuperRiseAttack']
+export const BATON_MOVES = ['SuperAttackFar', 'RangedAttack', 'DodgeExitSuperAttack', 'SuperRiseAttack']
 
 export function defaultDrawn(states: string[]): boolean | null {
   const roles = states.map(role).filter((r) => r !== null)
@@ -97,7 +97,7 @@ export function armOf(sk: Skeleton, side: Side = 'R'): Arm {
   return { upper, fore, hand }
 }
 
-export function center(tris: Iterable<Tri[]>, bone = CLUB): Vec3 {
+export function center(tris: Iterable<Tri[]>, bone = BATON): Vec3 {
   const lo: Vec3 = [Infinity, Infinity, Infinity], hi: Vec3 = [-Infinity, -Infinity, -Infinity]
   for (const list of tris) {
     for (const tri of list) {
@@ -227,7 +227,7 @@ function propKeys(rec: ngbtool.Record, model: Model, bone: number, at: (posed: P
 
 export function holdProp(rec: ngbtool.Record, model: Model, prop: Prop): ngbtool.Record {
   const [rot, pos] = propKeys(rec, model, prop.bone, heldAt(model, prop), frameList(0, rec.length))
-  return withClub(rec, rot, pos, prop.bone)
+  return withBaton(rec, rot, pos, prop.bone)
 }
 
 // Half turn about y, so a left hand's twin points +x out past the hand, as the right's does.
@@ -245,10 +245,10 @@ export function withTwin(rec: ngbtool.Record, model: Model, prop: Prop): ngbtool
     const [R, T] = posed[prop.bone]
     return [prop.side === 'L' ? mul(R, ACROSS) : R, add(T, apply(R, off))]
   }, times)
-  return withClub(rec, rot, pos, prop.twin)
+  return withBaton(rec, rot, pos, prop.twin)
 }
 
-// A throw's club flight: the source record's own club (in its Root's frame) at a frame of the record being keyed.
+// A throw's baton flight: the source record's own baton (in its Root's frame) at a frame of the record being keyed.
 export interface Flight {
   release: number
   catch: number
@@ -259,7 +259,7 @@ const toRoot = (posed: Posed, [R, T]: [Mat3, Vec3]): [Mat3, Vec3] => [mul(tr(pos
 const fromRoot = (posed: Posed, [R, T]: [Mat3, Vec3]): [Mat3, Vec3] => [mul(posed[0][0], R), add(posed[0][1], apply(posed[0][0], T))]
 
 // toSrc and toOut map frames between the keyed record and the source.
-export function flightOf(model: Model, src: ngbtool.Record, release: number, caught: number, toSrc: (t: number) => number, toOut: (f: number) => number, bone = CLUB): Flight {
+export function flightOf(model: Model, src: ngbtool.Record, release: number, caught: number, toSrc: (t: number) => number, toOut: (f: number) => number, bone = BATON): Flight {
   return {
     release: toOut(release),
     catch: toOut(caught),
@@ -287,10 +287,10 @@ export function throwHeld(rec: ngbtool.Record, model: Model, prop: Prop, flight:
   }
   const times = [...new Set([...frameList(0, rec.length), a, b].filter((t) => t >= 0 && t <= rec.length))].sort((x, y) => x - y)
   const [rot, pos] = propKeys(rec, model, prop.bone, at, times)
-  return withClub(rec, rot, pos, prop.bone)
+  return withBaton(rec, rot, pos, prop.bone)
 }
 
-const clubKeys = (rec: ngbtool.Record, model: Model, plan: Plan, times: number[]) => propKeys(rec, model, propOf(plan).bone, stowedAt(model, plan), times)
+const batonKeys = (rec: ngbtool.Record, model: Model, plan: Plan, times: number[]) => propKeys(rec, model, propOf(plan).bone, stowedAt(model, plan), times)
 
 // The prop's keys in the hand: the record's own, or pinned to the hand for a prop it doesn't key.
 const own = (rec: ngbtool.Record, ch: number, model: Model, prop: Prop) => {
@@ -308,37 +308,37 @@ const own = (rec: ngbtool.Record, ch: number, model: Model, prop: Prop) => {
 }
 
 // The record without the prop's tracks.
-export function free(rec: ngbtool.Record, bone = CLUB): ngbtool.Record {
+export function free(rec: ngbtool.Record, bone = BATON): ngbtool.Record {
   const keep = rec.tracks.map((t, i) => [t, rec.pointers[i] ?? 0] as const).filter(([[b]]) => (b & 0xffff) !== bone)
   return { ...rec, tracks: keep.map(([t]) => t), pointers: keep.map(([, p]) => p) }
 }
 
-function withClub(rec: ngbtool.Record, rot: ngbtool.Key[], pos: ngbtool.Key[], bone = CLUB): ngbtool.Record {
+function withBaton(rec: ngbtool.Record, rot: ngbtool.Key[], pos: ngbtool.Key[], bone = BATON): ngbtool.Record {
   return withKeys(withKeys(free(rec, bone), bone, rot, 0), bone, pos, 1)
 }
 
 export function stow(rec: ngbtool.Record, model: Model, plan: Plan): ngbtool.Record {
-  const [rot, pos] = clubKeys(rec, model, plan, frameList(0, rec.length))
-  return withClub(rec, rot, pos, propOf(plan).bone)
+  const [rot, pos] = batonKeys(rec, model, plan, frameList(0, rec.length))
+  return withBaton(rec, rot, pos, propOf(plan).bone)
 }
 
 export function hold(rec: ngbtool.Record, model: Model, plan: Plan): ngbtool.Record {
   const prop = propOf(plan)
   const [rot, pos] = propKeys(rec, model, prop.bone, heldAt(model, prop), frameList(0, rec.length))
-  return withClub(rec, rot, pos, prop.bone)
+  return withBaton(rec, rot, pos, prop.bone)
 }
 
-// The club's place in the hand in a posed skeleton: rotation and offset in the hand's frame.
+// The baton's place in the hand in a posed skeleton: rotation and offset in the hand's frame.
 export function grip(posed: Posed, hand: number): [Mat3, Vec3] {
-  const [HR, HT] = posed[hand], [CR, CT] = posed[CLUB]
+  const [HR, HT] = posed[hand], [CR, CT] = posed[BATON]
   return [mul(tr(HR), CR), apply(tr(HR), sub(CT, HT))]
 }
 
-// After the baton throw's catch, turns the club into the stand record's grip and holds it there.
+// After the throw's catch, turns the baton into the stand record's grip and holds it there.
 export function regrip(rec: ngbtool.Record, model: Model, stand: ngbtool.Record, hand: number): ngbtool.Record {
   const [GR, GT] = grip(ngbtool.pose(model, stand, 0), hand)
-  const parent = model.nodes[CLUB][2]
-  const [ownRot, ownPos] = [0, 1].map((ch) => own(rec, ch, model, CLUB_PROP))
+  const parent = model.nodes[BATON][2]
+  const [ownRot, ownPos] = [0, 1].map((ch) => own(rec, ch, model, BATON_PROP))
   const rot: ngbtool.Key[] = ownRot.keys.filter(([f]) => f < CATCH), pos: ngbtool.Key[] = ownPos.keys.filter(([f]) => f < CATCH)
   let prev: Quat | null = null
   for (const t of frameList(CATCH, rec.length)) {
@@ -347,23 +347,23 @@ export function regrip(rec: ngbtool.Record, model: Model, stand: ngbtool.Record,
     const target = ngbtool.matQuat(mul(tr(posed[parent][0]), mul(HR, GR)))
     prev = near(nlerp(ngbtool.quat(ownRot.at(t)), target, w), prev)
     rot.push([t, ngbtool.encodeRotation(prev)])
-    const T = posed[CLUB][1]
-    pos.push([t, ngbtool.placeAt(model, rec, CLUB, t, add(T, scale(sub(add(HT, apply(HR, GT)), T), w)), posed)])
+    const T = posed[BATON][1]
+    pos.push([t, ngbtool.placeAt(model, rec, BATON, t, add(T, scale(sub(add(HT, apply(HR, GT)), T), w)), posed)])
   }
-  return withClub(rec, rot, pos)
+  return withBaton(rec, rot, pos)
 }
 
 export function inHand(rec: ngbtool.Record, model: Model, hand: number): ngbtool.Record {
   const [a, b] = [RELEASE, CATCH]
   const [AR, AT] = grip(ngbtool.pose(model, rec, a), hand), [BR, BT] = grip(ngbtool.pose(model, rec, b), hand)
   const qa = ngbtool.matQuat(AR), qb = ngbtool.matQuat(BR)
-  const [rot, pos] = propKeys(rec, model, CLUB, (posed, t) => {
+  const [rot, pos] = propKeys(rec, model, BATON, (posed, t) => {
     const w = smooth((t - a) / (b - a)), [HR, HT] = posed[hand]
     return [mul(HR, ngbtool.qmat(nlerp(qa, qb, w))), add(HT, apply(HR, add(AT, scale(sub(BT, AT), w))))]
   }, frameList(a, b))
-  const [ownRot, ownPos] = [0, 1].map((ch) => own(rec, ch, model, CLUB_PROP))
+  const [ownRot, ownPos] = [0, 1].map((ch) => own(rec, ch, model, BATON_PROP))
   const around = (o: typeof ownRot, mid: ngbtool.Key[]): ngbtool.Key[] => [...o.keys.filter(([f]) => f < a), ...mid, ...o.keys.filter(([f]) => f > b)]
-  return withClub(rec, around(ownRot, rot), around(ownPos, pos))
+  return withBaton(rec, around(ownRot, rot), around(ownPos, pos))
 }
 
 // Bends the arm from frame a to c so the hand reaches the prop in its holster, blended in by w(t).
@@ -418,14 +418,14 @@ export function draw(rec: ngbtool.Record, model: Model, plan: Plan, arm: Arm, ki
   const bone = propOf(plan).bone
   const [rot, pos] = [0, 1].map((ch) => own(reached, ch, model, propOf(plan)))
   if (kind === 'on') {
-    const [sr, sp] = clubKeys(reached, model, plan, frameList(0, g))
+    const [sr, sp] = batonKeys(reached, model, plan, frameList(0, g))
     const after = (o: typeof rot): ngbtool.Key[] => {
       const keys: ngbtool.Key[] = [[g + SWITCH, o.at(g + SWITCH)], ...o.keys.filter(([f]) => f > g + SWITCH)]
       return keys[keys.length - 1][0] < L ? [...keys, [L, o.at(L)]] : keys
     }
-    return withClub(reached, [...sr, ...after(rot)], [...sp, ...after(pos)], bone)
+    return withBaton(reached, [...sr, ...after(rot)], [...sp, ...after(pos)], bone)
   }
-  const [sr, sp] = clubKeys(reached, model, plan, frameList(g + SWITCH, L))
+  const [sr, sp] = batonKeys(reached, model, plan, frameList(g + SWITCH, L))
   const before = (o: typeof rot): ngbtool.Key[] => [[0, o.at(0)], ...o.keys.filter(([f]) => f > 0 && f < g), [g, o.at(g)]]
-  return withClub(reached, [...before(rot), ...sr], [...before(pos), ...sp], bone)
+  return withBaton(reached, [...before(rot), ...sr], [...before(pos), ...sp], bone)
 }

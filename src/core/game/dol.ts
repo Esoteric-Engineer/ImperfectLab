@@ -1271,7 +1271,7 @@ const AIR_EVENT_SITE: [number, string] = [0x80058c94, '9421fec0']
 
 export interface AirThrowCharacter {
   internal: string
-  drop: number // club height above the thrower, less aim height above the target
+  drop: number // baton height above the thrower, less aim height above the target
 }
 
 export function airThrow(dol: Uint8Array, chars: AirThrowCharacter[]): Uint8Array {

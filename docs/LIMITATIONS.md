@@ -139,7 +139,7 @@ The `projectile` swap (manifest [`projectile`](FORMAT.md#projectile)):
 
 - **Only changed moves launch it:** moves taken from a base that shoots, and imported clips with a `shot` time, which launch from a hand (or `bone`). The rest stay melee.
 - **No flight sound,** as there is no shot of the base's to take it from.
-- **Daredevil's baton throws launch it too,** with the club still flying. `base_moves.no_throw: in_hand` keeps the club in the hand.
+- **Daredevil's baton throws launch it too,** with the baton still flying. `base_moves.no_throw: in_hand` keeps the baton in the hand.
 
 ## Removed projectiles
 `projectile.remove` (manifest [`projectile`](FORMAT.md#projectile)):
@@ -162,13 +162,13 @@ So a patch of several characters fits only a few that need tuning: two with 10-l
 A Daredevil-based character's `throw_reach` (`base_moves`, [`FORMAT.md`](FORMAT.md)):
 
 - **What it hits.** The target must be in front, more than 4 m away and no more than 10 m above or below.
-- **Clips on the throw moves.** A `move_anims` clip on `SuperAttackFar`, `RangedAttack` or `DodgeExitSuperAttack` holds still while the club is out, so the move runs longer than the clip (about 27 frames at 35 m).
+- **Clips on the throw moves.** A `move_anims` clip on `SuperAttackFar`, `RangedAttack` or `DodgeExitSuperAttack` holds still while the baton is out, so the move runs longer than the clip (about 27 frames at 35 m).
 - **Memory and space.** The character has its own copy of Daredevil's animations (about 2.7 MB on the disc), so a match against Daredevil loads both. It needs its own tuning file, so it takes a line in the tuning list (above).
-- **`main.dol` changes.** `fn_8019DB24` (animation time setter) is rewritten in place so that a club that hits comes back from where it hit.
+- **`main.dol` changes.** `fn_8019DB24` (animation time setter) is rewritten in place so that a baton that hits comes back from where it hit.
 
 Turning the throw off (`no_throw`):
 
-- **`in_hand`** pins the club to the hand from the release. The club's long hit volume stays on, so the move hits up close, and `attack_damage_throw` still applies.
+- **`in_hand`** pins the baton to the hand from the release. The baton's long hit volume stays on, so the move hits up close, and `attack_damage_throw` still applies.
 - **`attack_far`** plays `Daredevil_MobilityAttack.nad` (the Attack far lunge) instead, with its damage. Super attack far still costs its energy.
 - **The CPU still attempts to use these moves from afar.**
 - **Memory** is the same as a swapped move.
@@ -192,21 +192,21 @@ A Daredevil-based character's `holster` (`base_moves`, [`FORMAT.md`](FORMAT.md))
 
 - **Only power-on and power-off reach for it.** Any other move that has the prop somewhere else than the move before it (the ranged attack outside power mode, or a move set in hand outside it) slides it between the back and the hand while the game fades into the animation.
 - **The arm reach is approximate.** Power-on and power-off keep their length (Wolverine's power-on is 10 frames), so the reach is quick and the arm can pass through the head or shoulder. The prop jumps from the back to the hand.
-- **Animations that aren't the character's own** show the prop where the club would be: cutscenes, and the victim's side of an opponent's throw.
-- **Intros keep the prop on the back**, unless the intro has a new animation, which carries it on the club bone (`R Forearm prop`).
+- **Animations that aren't the character's own** show the prop where the baton would be: cutscenes, and the victim's side of an opponent's throw.
+- **Intros keep the prop on the back**, unless the intro has a new animation, which carries it on the baton bone (`R Forearm prop`).
 - **Daredevil's own power-on** has flagged torso tracks (bone words `0x10000` and up) that the holster ignores, so the prop may sit a little off the back early in it.
-- **The cable must be off**, since it is drawn from the forearm to the club.
+- **The cable must be off**, since it is drawn from the forearm to the baton.
 - **The fingers keep their grip** from the `IKClaws` clip, which the game plays over every animation, even with the prop on the back.
-- **Memory and space** are as for swapped moves: the character has its own copy of the base's animations, and the club's keys on the back add about 115 KB to it.
+- **Memory and space** are as for swapped moves: the character has its own copy of the base's animations, and the baton's keys on the back add about 115 KB to it.
 
 ## Grip
 
 A Daredevil-based character's `grip` (`base_moves`, [`FORMAT.md`](FORMAT.md)):
 
-- **The prop doesn't move within the hand.** Daredevil's twirls are gone, and so is the club resting along the forearm outside power mode.
+- **The prop doesn't move within the hand.** Daredevil's twirls are gone, and so is the baton resting along the forearm outside power mode.
 - **A left-hand throw starts a little to the right of the body** before curving back.
-- **Only the throws fly:** the baton throw, the super rise attack and the air throw. The super swing attack, the air attacks and the super block swing the club up to 1.2 m out on its cable; with a grip it stays in the hand, so their club hits reach less far.
-- **In the left hand the prop is drawn on bone 59** (`L Forearm prop`). Animations that aren't the character's own, such as the victim's side of an opponent's throw, leave it where it is modeled, following the left forearm. In the right hand they show it where the club would be, as with the holster.
+- **Only the throws fly:** the baton throw, the super rise attack and the air throw. The super swing attack, the air attacks and the super block swing the baton up to 1.2 m out on its cable; with a grip it stays in the hand, so their hits reach less far.
+- **In the left hand the prop is drawn on bone 59** (`L Forearm prop`). Animations that aren't the character's own, such as the victim's side of an opponent's throw, leave it where it is modeled, following the left forearm. In the right hand they show it where the baton would be, as with the holster.
 - **A cutscene with a new animation** is left as that animation has it.
 - **Left-hand throws can't aim up or down.** The game aims the far super attack and the air throw by bending the right arm, which the left-hand prop doesn't hang from, so its throws fly level and only hit opponents at about the same height.
 - **The cable must be off in the left hand**, since it is drawn from the right forearm.
@@ -216,7 +216,7 @@ A Daredevil-based character's `shield_throw` (`base_moves`, [`FORMAT.md`](FORMAT
 
 - **Only the far super attack and the ranged attacks throw.** The dodge exit super attack and the super rise attack keep the prop in the hand and hit up close.
 - **The thrown shield is silent in flight** and deals the PSP's 21 damage, which the baton throw damage doesn't change.
-- **While it's away the prop is shrunk to nothing on its bone**, so the club's up-close hit volume, if a move uses it then, sits at the forearm.
+- **While it's away the prop is shrunk to nothing on its bone**, so the baton's up-close hit volume, if a move uses it then, sits at the forearm.
 
 ## Gun
 
@@ -244,7 +244,7 @@ A grenade (`added_projectiles.grenade`, [`FORMAT.md`](FORMAT.md)).
 
 - **It is drawn only in a throwing move, until its throw time.** A throw cut short hides it without throwing.
 - **One throw per move.** A move with several launches throws one grenade, at the first launch event.
-- **A throw keeps the move's own hits.** On Daredevil's club attacks, the club's return is left out of a throw, since it would skip past the release.
+- **A throw keeps the move's own hits.** On Daredevil's baton attacks, the baton's return is left out of a throw, since it would skip past the release.
 - **The arc is fixed:** 16 m/s ahead and 6 m/s up, aimed by the game at the opponent.
 - **No launch effect.** A base whose shots draw one from field 94 gets an empty launch-effect slot for the throw; with none left (Megalith, Van Roekel) the throw draws the base's.
 - **Storage.** `grenade.s` and its table move the start of the arena about 1.8 KB later (136 bytes more per extra character). The grenade's tuning field (177) needs the character's own tuning file, so it takes a line in the tuning list (above). The frag explosion takes 833 bytes of the effect cache; a stock explosion takes none, but its fireball texture comes from the owner's bundle into the character's.
@@ -393,7 +393,7 @@ Moves that stretch a limb out and back (`move_reach`, [`FORMAT.md`](FORMAT.md)):
 
 - **A hit goes at most 1 m a frame**, as faster passes targets between frames, so a long reach slows the move: a 20 m super attack far takes 40 frames out and back.
 - **A stretched super attack far needs the character's own tuning file**, since its distance is also its target range: a line in the tuning list (above). On a Daredevil base the arm hit the opponent about 10 m out. On a Spider-Man base it hit nothing, as his far attack is a web pull.
-- **Daredevil's moves that hit with his club's long volume hit from the stretched arm instead**, and a long baton throw can't be combined with a stretched super attack far or super rise attack.
+- **Daredevil's moves that hit with his baton's long volume hit from the stretched arm instead**, and a long baton throw can't be combined with a stretched super attack far or super rise attack.
 - **The arm doesn't come back from where it hits.**
 - **A stretched grab moves the thrower to `distance` from the opponent**, so a grab started nearer or farther shifts the thrower back or forward.
 - **A long grab doesn't pull the opponent in.** Their side of the throw plays where they stood, and the hand follows the line's end on them, posed on a stand-in of their body class. It trails briefly when they're launched. Daredevil's opponent animation ends before his cable lets go, so the hand waits where they were.

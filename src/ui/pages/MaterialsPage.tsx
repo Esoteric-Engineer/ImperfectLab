@@ -373,7 +373,7 @@ function MaterialCard({ index, thumbs }: { index: number; thumbs: Thumbs }) {
                 {(sk?.nodes ?? []).map((n) => <option key={n.index} value={n.index}>{n.index} {n.name}</option>)}
                 {m.bind !== null && sk && m.bind >= sk.nodes.length && <option value={m.bind}>{m.bind} {m.bind === gunAt ? 'Gun' : m.bind === swapAt ? 'Gun swap' : '(not on this base)'}</option>}
               </select>
-              <span className="note">Set to a bone for a prop (Daredevil's club is 39)</span>
+              <span className="note">Set to a bone for a prop (Daredevil's baton is 39)</span>
             </div>
           </details>
         </div>

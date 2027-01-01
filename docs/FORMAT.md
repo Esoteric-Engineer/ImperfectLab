@@ -268,16 +268,16 @@ Every base without its own ranged pickup (all but Spider-Man, Venom, Magneto and
 
 Daredevil (`daredevil`):
 - `throw_reach`: 8-35, how far the baton throw reaches, in meters.
-- `throw_cable`: a boolean, default `true`. `false` removes the cable drawn from the forearm to the club.
-- `no_throw`: turns the baton throw off. `in_hand` keeps move animations with the club in the hand, hitting up close. `attack_far` plays the Attack far animation instead, with its damage, except in moves changed on the Moves page (`moves`, `move_anims`, `move_idle`, `move_reach`). Can't be combined with `throw_reach`.
-- `air_throw`: `true` makes the `SuperJumpAttack` throw the club from the air at the nearest opponent. Can't be combined with `no_throw`, nor with `SuperJumpAttack` in `moves`, `move_anims`, `move_idle` or `move_reach`, nor with `holster.drawn.SuperJumpAttack: false`.
+- `throw_cable`: a boolean, default `true`. `false` removes the cable drawn from the forearm to the baton.
+- `no_throw`: turns the baton throw off. `in_hand` keeps move animations with the baton in the hand, hitting up close. `attack_far` plays the Attack far animation instead, with its damage, except in moves changed on the Moves page (`moves`, `move_anims`, `move_idle`, `move_reach`). Can't be combined with `throw_reach`.
+- `air_throw`: `true` makes the `SuperJumpAttack` throw the baton from the air at the nearest opponent. Can't be combined with `no_throw`, nor with `SuperJumpAttack` in `moves`, `move_anims`, `move_idle` or `move_reach`, nor with `holster.drawn.SuperJumpAttack: false`.
 - `air_throw_reach`: 8-35, how far the air throw reaches, in meters. Requires `air_throw`. Defaults to the baton throw's reach (`throw_reach`, or Daredevil's).
-- `throw_return`: `true` bounces the thrown club back when it hits a fighter, as it does off a prop, instead of flying on to its full reach. Can't be combined with `no_throw` or `shield_throw`.
-- `holster`: optional, carries what is fixed to game bone 39 (the club) on the back outside power mode and in the versus intros, and ends the baton throw's catch in the power-stand grip. Requires `throw_cable: false` and a prop on bone 39.
+- `throw_return`: `true` bounces the thrown baton back when it hits a fighter, as it does off a prop, instead of flying on to its full reach. Can't be combined with `no_throw` or `shield_throw`.
+- `holster`: optional, carries what is fixed to game bone 39 (the baton) on the back outside power mode and in the versus intros, and ends the baton throw's catch in the power-stand grip. Requires `throw_cable: false` and a prop on bone 39.
   - `position`: three numbers from -0.6 to 0.6, the prop's middle from the chest bone in meters.
   - `rotation`: three numbers from -180 to 180, degrees about X, Y and Z, rotating the prop from the middle.
   - `drawn` (optional): move id -> `true` (in hand) or `false` (on the back), overriding the default of in hand for power-stand, `Super*` states, `RangedAttack` and `DodgeExitSuperAttack` and on the back otherwise. `PowerOn`, `PowerOff` and `IKClaws` can't be listed, and `SuperAttackFar`, `RangedAttack`, `DodgeExitSuperAttack`, `SuperRiseAttack` and, with `air_throw`, `SuperJumpAttack` can't be `false`.
-- `grip`: optional, holds what is fixed to game bone 39 (the club) in one hand, where the model has it. Requires a prop on bone 39.
+- `grip`: optional, holds what is fixed to game bone 39 (the baton) in one hand, where the model has it. Requires a prop on bone 39.
   - `hand`: `right` or `left`, default `right`. `left` requires `throw_cable: false`, nothing else fixed to game bone 59, and no left-hand `z_button.gun`.
   - `position`: three numbers from -0.6 to 0.6, default `[0, 0, 0]`, meters moved from where the prop is modeled, in the hand's frame at bind (X the character's right, Y forward, Z up).
   - `rotation`: three numbers from -180 to 180, default `[0, 0, 0]`, degrees about X, Y and Z, turning the prop about its middle.
@@ -392,7 +392,7 @@ Optional, left out when Z does nothing (default). Holding Z runs every action gi
 
 ### `props`
 Optional, left out when empty. Up to 4 props, each held in a hand during its moves and holstered on the body otherwise. Only bases with prop bones (the male skeleton's 38-41, 58 and 59) can have props. Each prop:
-- `bone`: integer 0-255, the game bone the prop is fixed to (by `model.mapping` or a material's `bind`). It has to be a prop bone of the base that Daredevil's club, the gun and other props don't use.
+- `bone`: integer 0-255, the game bone the prop is fixed to (by `model.mapping` or a material's `bind`). It has to be a prop bone of the base that Daredevil's baton, the gun and other props don't use.
 - `hand`: `right` or `left` (default `right`), the hand that holds it.
 - `anchor`: one of `projectile.bone`'s, the bone it is holstered on.
 - `holster`: optional, the `position` and `rotation` of the prop's middle from `anchor`, as `z_button.gun.holster`'s (default zero).
@@ -403,7 +403,7 @@ Optional, left out when there is none. Projectiles a character throws on moves o
 
 #### `added_projectiles.grenade`
 The part of the model on a prop bone, thrown by `moves` as a projectile that explodes on contact or when its fuse runs out. Only bases with prop bones can have one.
-- `bone`: integer 0-255, the game bone the grenade is fixed to (by `model.mapping` or a material's `bind`). A prop bone that the club, the gun and `props` don't use.
+- `bone`: integer 0-255, the game bone the grenade is fixed to (by `model.mapping` or a material's `bind`). A prop bone that the baton, the gun and `props` don't use.
 - `moves`: the moves that throw it, by `moves` id, at most 8 (default `SuperAttackFar` and `SuperJumpAttack`). Not the opponent's moves or ones the game never plays.
 - `fuse`: milliseconds, 500 to 10000 (default 3000).
 - `explosion`: `grenade` (default, a frag blast), or a stock explosion: `ironman`, `humantorch`, `megalith`, `defcon`, `magneto` or `biohazard`.
