@@ -3,7 +3,7 @@ import * as effectsets from '../../core/build/effectsets'
 import { GLIDE, RANGE_GRAB, RANGE_GRAB_FLY, WALL_JUMPS } from '../../core/build/moves'
 import * as R from '../../core/game/roster'
 import * as mapping from '../../core/model/mapping'
-import { addedState, auraOff, type Credit, type BaseMoves, baseMovesOf, CUTSCENE_KINDS, defaultStats, fliesOrGlides, FLYERS, PICKUP_BASES, rangeGrabs, STUN_BASES, WALL } from '../../core/package/imperfect'
+import { addedState, auraOff, CHAINED_DODGE_BASES, type Credit, type BaseMoves, baseMovesOf, CUTSCENE_KINDS, defaultStats, fliesOrGlides, FLYERS, PICKUP_BASES, rangeGrabs, STUN_BASES, WALL } from '../../core/package/imperfect'
 import type { AutoMap } from '../../core/model/mapping'
 import { ColorButton, ImageView, Note } from '../components/common'
 import { engine } from '../engine'
@@ -44,6 +44,7 @@ export function CharacterPage() {
       if (!FLYERS.includes(key)) delete c.gameplay.flight
       if (!PICKUP_BASES.includes(key)) delete c.gameplay.range_grab
       if (!rangeGrabs(c)) delete c.gameplay.pickup_range
+      if (!CHAINED_DODGE_BASES.includes(key)) delete c.gameplay.chained_dodge
       if (c.gameplay.low_energy_stun === STUN_BASES.includes(key)) delete c.gameplay.low_energy_stun
       const dropped = WALL.filter((w) => c.gameplay[w.key] && w.bases.includes(key))
       for (const w of dropped) delete c.gameplay[w.key]

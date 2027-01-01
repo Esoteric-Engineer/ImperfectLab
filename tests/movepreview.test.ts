@@ -74,6 +74,14 @@ describe.skipIf(!ISO)('move preview', () => {
     expect(r.notes.some((n) => n.includes('approximate'))).toBe(true)
   })
 
+  it('plays a dodge from a base without a dodge loop', () => {
+    const c = character('daredevil')
+    const states = () => ok(service().movePreview(c, 'DodgeForward')).variants.map((v) => v.state)
+    expect(states()).toEqual(['DodgeForward', 'DodgeForwardLoop'])
+    c.moves.DodgeForward = 'wolverine'
+    expect(states()).toEqual(['DodgeForward'])
+  })
+
   it('rebuilds when a setting the animations depend on changes', () => {
     const s = service()
     const c = character('daredevil')

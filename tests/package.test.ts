@@ -1127,6 +1127,20 @@ describe('round trip', () => {
     expect(unplayed()).toBe(true)
   })
 
+  it('saves and loads chained dodges turned off, and warns where there are none', () => {
+    const c = character()
+    c.base = 'daredevil'
+    c.gameplay = { chained_dodge: false }
+    expect(imperfect.fromManifest(imperfect.manifest(c), new Map(c.files)).gameplay).toEqual({ chained_dodge: false })
+    const m = structuredClone(imperfect.manifest(c)) as { stats: { gameplay: Record<string, unknown> } }
+    m.stats.gameplay.chained_dodge = true
+    expect(() => imperfect.fromManifest(m, new Map(c.files))).toThrow(LabError)
+    const warned = () => imperfect.problems(c).filter(([l, msg]) => l === 'warning' && msg.includes('chained')).length
+    expect(warned()).toBe(0)
+    c.base = 'wolverine'
+    expect(warned()).toBe(1)
+  })
+
   it('saves and loads the wall rules, and warns off walls', () => {
     const c = character()
     c.base = 'daredevil'

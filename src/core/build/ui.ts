@@ -11,6 +11,11 @@ import * as images from './images'
 export const NEW_ID = 18
 export const P = 'Apt/clash/'
 const TILE_TEMPLATE = 4
+// the third row's depths: 9 backings, then 9 tiles
+const ROW_DEPTH = 2, ROW_DEPTHS = 32
+const TILE_BACK = 62, TILE_BACK_COLOR = 0xff091f2c
+// the first tile's cover; the rest of its row goes down by 2
+const FIRST_COVER = 116
 
 export class Archive extends Array<nbig.ArchiveFile> {
   tag: Uint8Array = nbig.TAG
@@ -125,14 +130,19 @@ export function patchThumbs(data: Uint8Array, aliasId: number, pics: [RgbaImage,
   const places = new Map<string, number>()
   for (const [it, nm] of apt.framePlaces(holder, 0)) if (nm) places.set(nm, it)
 
-  const src0 = places.get('thumb0')!, src9 = places.get('thumb9')!, above = places.get(`thumb${id - 9}`)!
-  const y0 = f32be(apt.d, src0 + 36), y9 = f32be(apt.d, src9 + 36)
+  const slot = id - NEW_ID
+  const above = places.get(`thumb${id - 9}`), top = places.get(`thumb${id - 18}`)
+  if (above === undefined || top === undefined) throw new LabError(`the select screen has no tiles above slot ${id}`)
+  const step = [32, 36].map((o) => f32be(apt.d, above + o) - f32be(apt.d, top + o))
+  const at = [32, 36].map((o, i) => f32be(apt.d, above + o) + step[i])
+  if (slot === 0) makeRow(apt, holder, step[1])
+  apt.addFrameItem(holder, 0, tileBack(apt, d.get('geo')![1], at, ROW_DEPTH + slot))
   const rec = apt.slice(above, above + 64)
-  putF32be(rec, 36, y9 + (y9 - y0))
-  const depths = apt.framePlaces(holder, 0).map(([it]) => i32be(apt.d, it + 8))
-  putU32be(rec, 8, (Math.max(...depths) + 2) >>> 0)
+  at.forEach((v, i) => putF32be(rec, 32 + 4 * i, v))
+  putU32be(rec, 8, ROW_DEPTH + 9 + slot)
   putU32be(rec, 52, apt.appendStr(`thumb${id}`))
   apt.addFrameItem(holder, 0, apt.append(rec))
+  addCover(apt, slot, step)
 
   for (const block of apt.frameActions(holder, 0)) {
     const pool = apt.pool(block)
@@ -153,6 +163,49 @@ export function patchThumbs(data: Uint8Array, aliasId: number, pics: [RgbaImage,
   }
   const [a, c] = apt.build()
   return rebuild(files, a, c, replaced)
+}
+
+// Opens depths for the third row under the other two, which hide its black outlines, and moves the strip that trims the last row down to it.
+function makeRow(apt: Apt, holder: number, step: number) {
+  const places = apt.framePlaces(holder, 0)
+  const strip = places.find(([it]) => i32be(apt.d, it + 8) > 1 && apt.u32(apt.character(apt.u32(it + 12))) === 1)
+  if (!strip) throw new LabError("the select screen's strip under the tiles was not found")
+  putF32be(apt.d, strip[0] + 36, f32be(apt.d, strip[0] + 36) + step)
+  for (const [it] of places) {
+    const depth = i32be(apt.d, it + 8)
+    if (depth >= ROW_DEPTH) apt.put32(it + 8, depth + ROW_DEPTHS)
+  }
+}
+
+// Dark blue behind a tile's see-through edges.
+function tileBack(apt: Apt, geo: Uint8Array, at: number[], depth: number): number {
+  const shape = apt.character(TILE_BACK)
+  const record = apt.u32(shape) === 1 ? gshtool.readGeo(geo).find(([r]) => r === apt.u32(shape + 24)) : undefined
+  if (!record?.[1].flat().some((it) => it.kind === 'solid' && it.color >>> 0 === TILE_BACK_COLOR)) throw new LabError("the select screen's tile backing was not found")
+  const rec = new Uint8Array(64)
+  const words: [number, number][] = [[0, 3], [4, 6], [8, depth], [12, TILE_BACK], [40, 0xffffffff], [56, 0xffffffff]]
+  for (const [o, v] of words) putU32be(rec, o, v)
+  // fits the shape inside the tile's black outline
+  const matrix = [1.108, 0, 0, 1.196, at[0] + 30.24, at[1] + 14.29]
+  matrix.forEach((v, i) => putF32be(rec, 16 + 4 * i, v))
+  return apt.append(rec)
+}
+
+// Black cover that fades off a tile as the screen opens.
+function addCover(apt: Apt, slot: number, step: number[]) {
+  const movie = apt.aptOff
+  let found = false
+  for (let f = 0; f < apt.u32(movie + 8); f++) {
+    for (const [it] of apt.framePlaces(movie, f)) {
+      if (i32be(apt.d, it + 8) !== FIRST_COVER - 2 * slot) continue
+      const rec = apt.slice(it, it + 64)
+      putU32be(rec, 8, FIRST_COVER + 2 + 2 * slot)
+      step.forEach((v, i) => putF32be(rec, 32 + 4 * i, f32be(rec, 32 + 4 * i) + 2 * v))
+      apt.addFrameItem(movie, f, apt.append(rec))
+      found = true
+    }
+  }
+  if (!found) throw new LabError("the select screen's tile covers were not found")
 }
 
 export function tileSizes(data: Uint8Array): [number, number][] {

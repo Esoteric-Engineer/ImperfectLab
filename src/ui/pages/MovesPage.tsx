@@ -10,7 +10,7 @@ import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
 import { formatG, megabytes } from '../../core/format'
 import { keys, label } from '../../core/game/roster'
-import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, projectSize, propTakenBones, removeUnusedAnimations, defaultHolster, fliesOrGlides, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, MAX_TOTAL, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, SIZE_WARNING, STUN_BASES, THROW_REACH, throwReachName, unusedAnimations, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
+import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, CHAINED_DODGE_BASES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, projectSize, propTakenBones, removeUnusedAnimations, defaultHolster, fliesOrGlides, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, MAX_TOTAL, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, SIZE_WARNING, STUN_BASES, THROW_REACH, throwReachName, unusedAnimations, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
 import type { BoneLine, MeshData } from '../../core/preview'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { MovePreviewDialog } from '../components/MovePreviewDialog'
@@ -103,6 +103,7 @@ export function MovesPage() {
       {(mine || ownMoves) && <h4>More move options</h4>}
       {mine && WALL.some((w) => !w.bases.includes(c.base)) && <WallMoves cat={cat!} />}
       {mine && WALL.some((w) => onWalls(c, w.key)) && <WallRules />}
+      {mine && CHAINED_DODGE_BASES.includes(c.base) && <ChainedDodge />}
       {mine && recoverAdded(cat!).length > 0 && <KnockdownRecovery cat={cat!} />}
       {mine && <Gliding cat={cat!} />}
       {mine && NO_SHOTS.includes(c.base) && <ProjectileMoves cat={cat!} />}
@@ -578,6 +579,17 @@ function WallMoves({ cat }: { cat: Catalog }) {
   )
 }
 
+function ChainedDodge() {
+  const c = store.character
+  return (
+    <ToggleCard title="No chained dodge" checked={c.gameplay.chained_dodge === false} onChange={(on) => {
+      if (on) c.gameplay.chained_dodge = false
+      else delete c.gameplay.chained_dodge
+      store.touch('character')
+    }} note={`${label(c.base)} chains dodges while the stick is held forward or back. With this on, chaining is disabled and each dodge plays once.`} />
+  )
+}
+
 const DIVE = GAMEPLAY.wall_dive_range
 const DIVE_DEFAULT = 4.6
 
@@ -917,7 +929,7 @@ function BaseMoves() {
         {back && <><br />When the thrown club hits an enemy it bounces back at once, as it does off a prop, instead of flying on to its full reach. The air throw still flies its full reach.</>}
         {air && <><br />The air throw makes the super jump attack throw the club from the air, aimed at the opponent's height (up to 45° down), instead of diving at them. It hits with the baton throw's damage. Its reach is the baton throw's unless the air throw reach is set: the shorter the reach, the sooner the club comes back and the shorter the hover.</>}
         {airReach && !reach && <><br />The air throw reach also makes the club's hit {formatG(basemoves.HIT_REACH)} m longer at each end, so the club's ground moves hit a little further too.</>}
-        {shield && <><br />The shield throw is PSP Captain America's: Super + Attack at range (super attack far) throws the prop, with the ranged attack's animation, as a projectile that survives what it hits (21 damage), and the prop on the arm is hidden until it's back, with a glint. {mv.shield_throw!.return === 'physics' ? 'As on the PSP it flies on physics and bounces off people and walls; it comes back only if a bounce brings it within reach, and otherwise reappears on the arm after 2 seconds.' : 'It turns back after a hit, a bounce or 20 m and flies to the hand, harmless on the way back; one that can\'t get back reappears on the arm after 4 seconds.'} While it's away it can't be thrown again, and while it's on the arm the character takes 10% less damage (20% while blocking). Every other move keeps the prop in the hand, so the grip has to be set.</>}
+        {shield && <><br />PSP Captain America Shield Throw: Super attack far and ranged attacks throw the prop, with the ranged attack's animation, as a projectile that survives what it hits (21 damage). {mv.shield_throw!.return === 'physics' ? 'It bounces off enemies and walls, and comes back only if a bounce brings it within reach, otherwise reappearing on the arm after 2 seconds.' : 'After a hit, a bounce, or 20 m of flight, it flies back without dealing damage. One that can\'t get back reappears on the arm after 4 seconds.'} While it's away it can't be thrown again, and while it's on the arm the character takes 10% less damage (20% while blocking).</>}
       </>}>
         <table className="gameplay grid">
         <thead><tr><th>Value</th><th className="num">Base</th><th>New</th></tr></thead>

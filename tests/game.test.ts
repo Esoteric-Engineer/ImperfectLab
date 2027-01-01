@@ -28,7 +28,7 @@ import * as shaders from '../src/core/build/shaders'
 import * as shield from '../src/core/build/shield'
 import * as shotmod from '../src/core/build/shot'
 import { batchTints, buildBatch, checkBatch, ordinal } from '../src/core/build/batch'
-import { Builder, pullStay, report, tuningFields } from '../src/core/build/patch'
+import { Builder, CHAINED_DODGE_BIT, pullStay, report, tuningFields } from '../src/core/build/patch'
 import * as templates from '../src/core/build/templates'
 import * as trails from '../src/core/build/trails'
 import * as tuning from '../src/core/build/tuning'
@@ -50,7 +50,7 @@ import { Model } from '../src/core/model/glb'
 import * as mapping from '../src/core/model/mapping'
 import { Skeleton } from '../src/core/model/skeleton'
 import * as imperfect from '../src/core/package/imperfect'
-import { gameSource, ISO, makeGlb, pngBytes } from './helpers'
+import { convertedTwice, gameSource, ISO, makeGlb, pngBytes } from './helpers'
 
 const DOOM_EDITS: [number, string | number[]][] = [[0x4c7ac0, 'plr_doctordoom'], [0x4c7ae0, 'DOCTOR DOOM'], [0x4c7b00, [7, 4, 3, 6, 5, 4, 0, 0]],
   [0x4c80b0, 'plr_altDoctordoom'], [0x4c8148, [0, 0, 0, 0x13]]]
@@ -68,6 +68,38 @@ function tinted(base: string): imperfect.Character {
   c.overrides = auto.overrides
   c.aura = { mode: 'tint', tint: 'all', color: '#45FF42', alt_color: '#B109D3' }
   return c
+}
+
+// The select screen's added tiles follow on from the two rows above them: place, draw order, backing and fade.
+function thirdRow(apt: Apt, count: number) {
+  const at = (it: number) => [32, 36].map((o) => f32be(apt.d, it + o)), depth = (it: number) => apt.i32(it + 8)
+  const holder = Array.from({ length: apt.u32(apt.aptOff + 20) }, (_, n) => apt.character(n))
+    .find((c) => c && apt.u32(c) === 5 && apt.framePlaces(c, 0).some(([, n]) => n === 'thumb18'))!
+  const places = apt.framePlaces(holder, 0), depths = places.map(([it]) => depth(it))
+  const tile = (id: number) => places.find(([, n]) => n === `thumb${id}`)![0]
+  const row = (r: number, n = 9) => Array.from({ length: n }, (_, i) => depth(tile(9 * r + i)))
+  const backs = places.filter(([it]) => apt.u32(it + 12) === 62).map(([it]) => it)
+  expect(new Set(depths).size).toBe(depths.length)
+  expect(backs.length).toBe(count)
+  const order = [1, ...backs.map(depth), ...row(2, count), ...row(1), ...row(0)]
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  for (let i = 0; i < count; i++) {
+    const [top, above, added] = [i, 9 + i, 18 + i].map((id) => at(tile(id)))
+    added.forEach((v, k) => expect(v - above[k]).toBeCloseTo(above[k] - top[k], 3))
+    at(backs[i]).forEach((v, k) => expect(v - added[k]).toBeCloseTo([30.24, 14.29][k], 3))
+    let covered = 0
+    for (let f = 0; f < apt.u32(apt.aptOff + 8); f++) {
+      const cover = (d: number) => apt.framePlaces(apt.aptOff, f).find(([it]) => depth(it) === d)?.[0]
+      const first = cover(116 - 2 * i), mine = cover(118 + 2 * i)
+      expect(mine === undefined).toBe(first === undefined)
+      if (first === undefined || mine === undefined) continue
+      covered++
+      for (const o of [4, 12, 16, 28, 40, 44]) expect(apt.u32(mine + o)).toBe(apt.u32(first + o))
+      at(mine).forEach((v, k) => expect(v - at(first)[k]).toBeCloseTo(added[k] - top[k], 2))
+    }
+    expect(covered).toBeGreaterThan(20)
+  }
+  expect(convertedTwice(apt)).toEqual([])
 }
 
 describe.skipIf(!ISO)('main.dol', () => {
@@ -1276,8 +1308,9 @@ describe.skipIf(!ISO)('game', () => {
     expect(names.slice(-21)).toEqual(['OTHER', 'SYNTH', ...names.slice(-19, -1), 20])
     expect(names[names.length - 19]).toBe('~kT_VANROEKEL')
     expect(main.find((v) => v.includes('kGlobal_Max_NumChar'))!.slice(-1)).toEqual([20])
-    const thumbs = new Map(movie('screens/clashCharSelect_thumbs.big').exports())
+    const tiles = movie('screens/clashCharSelect_thumbs.big'), thumbs = new Map(tiles.exports())
     expect(thumbs.has('char18') && thumbs.has('char19')).toBe(true)
+    thirdRow(tiles, 2)
     expect(report([a, b], r)).toContain('roster records 19 to 20')
   })
 
@@ -1354,7 +1387,8 @@ describe.skipIf(!ISO)('game', () => {
     expect(names.slice(-28, -19)).toEqual(chars.map((c) => c.displayName).reverse())
     expect(names[names.length - 1]).toBe(27)
     expect(main.find((v) => v.includes('kGlobal_Max_NumChar'))!.slice(-1)).toEqual([27])
-    const thumbs = new Map(movie('screens/clashCharSelect_thumbs.big').exports())
+    const tiles = movie('screens/clashCharSelect_thumbs.big'), thumbs = new Map(tiles.exports())
+    thirdRow(tiles, 9)
     for (let id = 18; id < 27; id++) expect(thumbs.has(`char${id}`), `char${id}`).toBe(true)
     for (let id = 18; id < 27; id++) expect(r!.sets.has(`${ui.P}portraits/c${id}_p0.big`) || r!.adds.has(`${ui.P}portraits/c${id}_p0.big`), `c${id}_p0`).toBe(true)
     expect(report(chars, r!)).toContain('roster records 19 to 27')
@@ -1655,6 +1689,8 @@ describe.skipIf(!ISO)('base moves', () => {
     expect(events('rangedattack')).toContainEqual([projectiles.SPAWN, projectiles.LAUNCH_INDEX])
     expect(events('rangedattack').some(([t]) => [0x56, 0x57, 0x53].includes(t))).toBe(false)
     expect(set.get('superrangedattack')!.anim).toBe(set.get('rangedattack')!.anim)
+    expect(set.get('superrangedattack')!.opts).toContain('noloop')
+    expect(set.get('superrangedattack')!.opts).not.toContain('endpause')
     expect(set.get('superattackfar')!.anim).toBe(set.get('rangedattack')!.anim)
     expect(R.u32(T.get('act_Synth').get(0x32))! & shield.RANGED_ABILITY).toBe(shield.RANGED_ABILITY)
     for (const state of ['dodgeexitsuperattack']) {
@@ -1901,6 +1937,60 @@ describe.skipIf(!ISO)('moves', () => {
       const theirs = records(src().entry(`Bundles/wolverine-t${i}.ngb`))
       expect(ngbtool.sameMotion(built.get(anim.toLowerCase())!, moves.remapRecord(theirs.get('wolverine_superairtackle.nad')!, map))).toBe(true)
     }
+  })
+
+  const shorter: [string, number][] = [['DodgeForward', 45], ['DodgeBack', 45], ['WallAttackStart', 22], ['SuperWallAttackStart', 12], ['SuperJumpAttackDesc', 56]]
+  it.each(shorter)('gives every base %s from bases with fewer states', (id, pairs) => {
+    const t = new R.Templates(src().entry('Misc/Global.not'))
+    const cat = catalog(), move = moves.MOVE_IDS.get(id)!
+    let built = 0
+    for (const key of R.keys()) {
+      const mine = moves.animations(cat, key, move)
+      if (!mine) continue
+      const offered = new Set(moves.options(cat, key, move).flatMap((o) => o.from))
+      const same = (a: (string | null)[]) => a.every((x, i) => (x ?? '').toLowerCase() === (mine[i] ?? '').toLowerCase())
+      const base = new R.BaseCharacter(src(), key, t)
+      for (const from of R.keys()) {
+        const theirs = from === key ? null : moves.animations(cat, from, move)
+        if (!theirs || same(theirs)) continue
+        expect(offered.has(from), `${from} on ${key}`).toBe(true)
+        const gone = move.states.filter((_, i) => mine[i] !== null && theirs[i] === null)
+        if (!gone.length) continue
+        built++
+        const mf = moves.motionFiles(src(), base, 'Synth', { [id]: from })
+        const set = nmstool.parse(mf.files.get('Motions/Synth.nms')!)
+        const names = new Set([...mf.files].filter(([n]) => n.endsWith('.ngb')).flatMap(([, d]) => ngbtool.events(d).map(([n]) => n.toLowerCase())))
+        const now = moves.resolved(src(), set, (a) => names.has(a.toLowerCase()))
+        move.states.forEach((s, i) => {
+          const m = now.get(s.toLowerCase())
+          if (theirs[i] === null) expect(m, `${s} from ${from} on ${key}`).toBeUndefined()
+          else expect(m!.anim.toLowerCase().startsWith(theirs[i]!.replace(/\.nad$/i, '').slice(0, 20).toLowerCase()), `${s} from ${from} on ${key}`).toBe(true)
+        })
+        const others = Object.entries(cat[key].motions).filter(([s]) => !move.states.some((x) => x.toLowerCase() === s))
+        expect(others.filter(([s, a]) => now.get(s)?.anim.toLowerCase() !== a.toLowerCase())).toEqual([])
+        expect(mf.notes.some((n) => n.includes(`no ${gone.join(' or ')}, as on`))).toBe(true)
+      }
+    }
+    expect(built).toBe(pairs)
+  })
+
+  it('refuses a donor with none of the move', () => {
+    const base = new R.BaseCharacter(src(), 'daredevil')
+    expect(() => moves.motionFiles(src(), base, 'Synth', { WallAttackStart: 'storm' })).toThrow('has no WallAttackStart')
+  })
+
+  it('turns off chained dodges by their ability bit', () => {
+    const t = new R.Templates(src().entry('Misc/Global.not'))
+    expect(R.keys().filter((k) => new R.BaseCharacter(src(), k, t).abilities & CHAINED_DODGE_BIT).sort()).toEqual([...imperfect.CHAINED_DODGE_BASES].sort())
+    const bits = (gameplay: imperfect.Gameplay) => {
+      const c = daredevil()
+      c.gameplay = gameplay
+      const g = new R.Templates(new Builder(src(), c).build().sets.get('Misc/Global.not')!)
+      return ['plr_Synth', 'plr_altSynth'].map((n) => R.u32(g.prop(n, R.P_ABILITIES))!)
+    }
+    const on = bits({}), off = bits({ chained_dodge: false })
+    expect(on.every((v) => v & CHAINED_DODGE_BIT)).toBe(true)
+    expect(off).toEqual(on.map((v) => (v & ~CHAINED_DODGE_BIT) >>> 0))
   })
 
   it('plays Wolverine\'s idle in place of his run and first attack', () => {
