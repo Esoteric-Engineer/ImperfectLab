@@ -38,14 +38,15 @@ uniform float alpha;
 out vec4 frag;
 void main() {
   vec4 base = has_tex == 1 ? texture(tex, v_uv) : vec4(0.72, 0.72, 0.76, 1.0);
-  float light = 0.35 + 0.65 * abs(normalize(v_nrm).z);
+  vec3 n = normalize(v_nrm);
+  // a double-sided material's two copies overlap, and the one facing away can win
+  if (!gl_FrontFacing && n.z < 0.0) n = -n;
+  float light = 0.35 + 0.65 * abs(n.z);
   vec3 c = base.rgb * light;
   if (cel == 1) {
-    vec3 n = normalize(v_nrm);
     float s = 0.5 + 0.5 * dot(n, vec3(${KEY.join(', ')})), t = ${FACING} * max(n.z, 0.0);
     c = min(base.rgb * textureLod(env, vec2(s, t), 0.0).rgb + textureLod(env, vec2(s, 1.0 - t), 0.0).rgb, 1.0);
   } else if (has_env == 1) {
-    vec3 n = normalize(v_nrm);
     c = min(c + texture(env, vec2(0.5 + 0.5 * n.x, 0.5 - 0.5 * n.y)).rgb * env_strength, 1.0);
   }
   if (show_heat == 1) {
@@ -126,6 +127,7 @@ export class Viewport {
   lines: BoneLine[] = []
   highlight: string | number | null = null
   showBones = true
+  showFinish = true
   yaw = 0.0
   pitch = 0.15
   dist = 3.0
@@ -224,6 +226,11 @@ export class Viewport {
 
   setShowBones(on: boolean) {
     this.showBones = on
+    this.update()
+  }
+
+  setShowFinish(on: boolean) {
+    this.showFinish = on
     this.update()
   }
 
@@ -421,8 +428,8 @@ export class Viewport {
       }
       gl.uniform1f(u('alpha'), g.alpha)
       gl.uniform1i(u('has_tex'), g.texture ? 1 : 0)
-      gl.uniform1i(u('has_env'), g.env ? 1 : 0)
-      gl.uniform1i(u('cel'), g.cel ? 1 : 0)
+      gl.uniform1i(u('has_env'), g.env && this.showFinish ? 1 : 0)
+      gl.uniform1i(u('cel'), g.cel && this.showFinish ? 1 : 0)
       gl.uniform1f(u('env_strength'), g.envStrength)
       gl.activeTexture(gl.TEXTURE1)
       gl.bindTexture(gl.TEXTURE_2D, g.env)

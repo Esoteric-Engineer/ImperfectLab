@@ -6,6 +6,7 @@ import { Model } from '../src/core/model/glb'
 import * as mapping from '../src/core/model/mapping'
 import { Skeleton } from '../src/core/model/skeleton'
 import * as imperfect from '../src/core/package/imperfect'
+import * as cel from '../src/core/build/cel'
 import * as shaders from '../src/core/build/shaders'
 import * as moves from '../src/core/build/moves'
 import { animChoice, animGlb } from '../src/core/build/moveanim'
@@ -115,6 +116,18 @@ describe.skipIf(!ISO)('move preview', () => {
     expect(theirs).not.toBe(own)
     expect(c.moves).toEqual({})
     expect(ok(s.movePreview(c, 'Attack1', 'daredevil')).variants[0].rec.name).toBe(own)
+  })
+
+  it("carries the custom model's metallic finishes and cel shading", async () => {
+    const s = service()
+    const c = character('wolverine', true)
+    await s.importModel(c.glb!)
+    const look = () => ok(s.movePreview(c, 'Attack1')).custom!.map((m) => [m.env?.width ?? null, m.envStrength, m.cel])
+    expect(look()).toEqual([[null, 0, false]])
+    c.cel = imperfect.defaultCel()
+    expect(look()).toEqual([[cel.SIZE, 1, true]])
+    c.materials[0].finish = { envmap: 'GE_env_polishedMetal', intensity: 0.5 }
+    expect(look()).toEqual([[256, 0.5, false]])
   })
 
   it('plays an imported clip on a glide state over its donor', () => {
