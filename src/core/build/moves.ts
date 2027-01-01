@@ -1484,7 +1484,8 @@ function shieldMoves(src: GameSource, own: nmstool.MotionSet, bundles: Map<strin
   }
   if (!thrower) throw new LabError('the shield throw needs a ranged attack that launches (event 0x04), and this one does not')
   const added = !resolved(src, own, holds(bundles)).has(shieldmod.ADDED.toLowerCase())
-  if (added) own.set({ state: shieldmod.ADDED, anim: thrower.anim, opts: thrower.opts })
+  // The ranged state never stops its clip, so a held last frame would block the energy recharge
+  if (added) own.set({ state: shieldmod.ADDED, anim: thrower.anim, opts: thrower.opts.filter((o) => o.toLowerCase() !== 'endpause') })
   const far = resolved(src, own, holds(bundles)).get(shieldmod.FAR)
   if (far && far.anim.toLowerCase() !== thrower.anim.toLowerCase()) {
     displaced.add(far.anim.toLowerCase())

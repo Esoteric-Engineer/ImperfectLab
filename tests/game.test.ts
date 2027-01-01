@@ -1655,6 +1655,8 @@ describe.skipIf(!ISO)('base moves', () => {
     expect(events('rangedattack')).toContainEqual([projectiles.SPAWN, projectiles.LAUNCH_INDEX])
     expect(events('rangedattack').some(([t]) => [0x56, 0x57, 0x53].includes(t))).toBe(false)
     expect(set.get('superrangedattack')!.anim).toBe(set.get('rangedattack')!.anim)
+    expect(set.get('superrangedattack')!.opts).toContain('noloop')
+    expect(set.get('superrangedattack')!.opts).not.toContain('endpause')
     expect(set.get('superattackfar')!.anim).toBe(set.get('rangedattack')!.anim)
     expect(R.u32(T.get('act_Synth').get(0x32))! & shield.RANGED_ABILITY).toBe(shield.RANGED_ABILITY)
     for (const state of ['dodgeexitsuperattack']) {
