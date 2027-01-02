@@ -39,3 +39,13 @@ export function hlsToRgb(h: number, l: number, s: number): [number, number, numb
   const m1 = 2.0 * l - m2
   return [v(m1, m2, h + ONE_THIRD), v(m1, m2, h), v(m1, m2, h - ONE_THIRD)]
 }
+
+export function hexRgb(color: string): [number, number, number] {
+  const c = color.replace(/^#+/, '')
+  return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4, 6), 16)]
+}
+
+export function hexAlpha(color: string): number {
+  const c = color.replace(/^#+/, '')
+  return c.length >= 8 ? parseInt(c.slice(6, 8), 16) : 255
+}

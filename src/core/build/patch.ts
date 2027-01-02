@@ -24,7 +24,7 @@ import * as bundle from '../model/bundle'
 import { Fit, type MaterialSlots, type Tri } from '../model/fit'
 import { Model } from '../model/glb'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraOff, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, isOff, longThrows, type Material, MAX_VOICE_SECONDS, noWallRunUp, POWER_AURA, problems, rangeGrabs, type Placement, type Pose, voiceFile, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
+import { airThrows, auraOff, auraSet, clothPanels, FLYERS, givesShot, glides, glintOf, GLINT_HANDS, shieldThrows, throwReturns, type Character, type GunSide, damageStages, gunOf, hasCutscenes, image as readImage, isOff, launchesBaton, longThrows, type Material, MAX_VOICE_SECONDS, noWallRunUp, POWER_AURA, problems, rangeGrabs, ricochets, type Placement, type Pose, voiceFile, WALL, wallDiveRange, type WallKey, type ZCostume, zTexture } from '../package/imperfect'
 import * as auraparts from './auraparts'
 import * as blood from './blood'
 import * as cel from './cel'
@@ -45,6 +45,7 @@ import * as grenade from './grenade'
 import * as projectiles from './projectiles'
 import * as props from './props'
 import * as projectileswap from './projectileswap'
+import * as ricochet from './ricochet'
 import * as shield from './shield'
 import * as shotmod from './shot'
 import * as holster from './holster'
@@ -88,6 +89,7 @@ export class Result {
   shot: D.ShotCharacter | null = null
   laser: D.LaserCharacter | null = null
   shield: D.ShieldCharacter | null = null
+  ricochet: D.ShieldCharacter | null = null
   blood: D.BloodCharacter | null = null
   guns: D.GunCharacter[] = []
   pulls: D.PullCharacter[] = []
@@ -96,6 +98,7 @@ export class Result {
   shots: D.ShotCharacter[] = []
   lasers: D.LaserCharacter[] = []
   shields: D.ShieldCharacter[] = []
+  ricochets: D.ShieldCharacter[] = []
   bloods: D.BloodCharacter[] = []
 }
 
@@ -196,8 +199,9 @@ export class Builder {
     if (this.r.cache !== null) this.r.dol = D.growEffectCache(this.r.dol, this.r.cache)
     if (mirrors(c)) this.r.dol = D.mirrorSkip(this.r.dol)
     if (splitsCharge(c)) this.r.dol = D.chargeRate(this.r.dol)
-    if (airThrows(c) || this.r.shield || throwReturns(c) || glides(c)) {
-      this.r.dol = D.moveHooks(this.r.dol, airThrows(c) ? [airThrowCharacter(c)] : [], this.r.shield ? [this.r.shield] : [], throwReturns(c) ? [c.internalName] : [], glides(c))
+    const launched = [this.r.shield, this.r.ricochet].filter((x) => x !== null)
+    if (airThrows(c) || launched.length || throwReturns(c) || glides(c)) {
+      this.r.dol = D.moveHooks(this.r.dol, airThrows(c) ? [airThrowCharacter(c)] : [], launched, throwReturns(c) ? [c.internalName] : [], glides(c))
     }
     if (throwsDamage(c)) this.r.dol = D.throwDamage(this.r.dol)
     if (ownSounds(c)) this.r.dol = D.soundBanks(this.r.dol, [c.internalName])
@@ -238,6 +242,12 @@ export class Builder {
     this.r.adds = new Map([...this.uiAdds, ...this.bundleAdds, ...this.r.adds])
     const sh = this.c.baseMoves.shield_throw
     if (sh) this.r.shield = shield.character(this.c.internalName, sh.return, this.shieldSparkle!, shieldBone(this.c), this.shieldBind!, this.c.size)
+    const rico = this.c.baseMoves.ricochet
+    if (rico) {
+      const { throw_reach: far, air_throw_reach: air } = this.c.baseMoves
+      const reach = far ?? new tuning.Tuning(this.src, this.base).num(tuning.AIM_RANGE)
+      this.r.ricochet = ricochet.character(this.c.internalName, rico, reach, airThrows(this.c) ? (air ?? reach) : 0, this.shieldSparkle!, shieldBone(this.c), this.shieldBind!, this.c.size)
+    }
     if (this.c.props.length) this.r.props = this.propsEntry()
     if (pulls(this.c)) this.r.pull = this.pullEntry()
     return this.r
@@ -467,9 +477,9 @@ export class Builder {
         if (!alt && missing.length) this.note(`projectile: ${base.label} has no ${missing.join(', ')} bone, so the beams that end there start at the feet`)
       }
       const ownModels: ngmtool.Model[] = []
-      if (shieldThrows(c)) {
+      if (launchesBaton(c)) {
         const bone = shieldBone(c), prop = shield.propTris(copy, bone)
-        if (!prop.size) throw new LabError(`the shield throw throws what is fixed to game bone ${basemoves.BATON}, and nothing is`)
+        if (!prop.size) throw new LabError(`the ${shieldThrows(c) ? 'shield throw' : 'baton ricochet'} throws what is fixed to game bone ${basemoves.BATON}, and nothing is`)
         const center = holster.center(prop.values(), bone)
         shield.marker(render, bone, center, sk.nodes[bone].pos as [number, number, number])
         const lit = mats.map((_, i) => shield.materialName(c.internalName, alt, included[i].suffix))
@@ -590,7 +600,7 @@ export class Builder {
   effects(): [[string, string] | null, Map<number, string[]> | null, nottool.Template[], [string | null, string | null] | null] {
     const c = this.c
     const tinted = c.aura.mode === 'tint', fire = flames.hasAny(c.flames), trailed = trails.hasAny(c.trails), theirs = Object.values(c.moveEffects).includes('theirs'), lined = paintsReach(c), eyed = eyes.hasAny(c.eyes), clothed = cloth.hasAny(c.cloth)
-    const shoots = c.projectile.on, beam = laserOf(c), shielded = shieldThrows(c), set = effectsets.setOf(auraSet(c)), sheen = glintOf(c), off = auraOff(c)
+    const shoots = c.projectile.on, beam = laserOf(c), shielded = launchesBaton(c), set = effectsets.setOf(auraSet(c)), sheen = glintOf(c), off = auraOff(c)
     if (!tinted && !set && !off.length && !fire && !trailed && !theirs && !lined && !eyed && !clothed && !gunOf(c) && !shoots && !beam && !shielded && !sheen && !c.grenade && !c.shot && !c.blood) return [null, null, [], null]
     const fx = this.nfx()
     const before = fx.used()
@@ -647,12 +657,21 @@ export class Builder {
       this.note(`projectile: ${shot.label} tinted ${colors} ${shot.given ? `as ${this.base.label}'s projectile (it had none)` : `in place of ${this.base.label}'s`}, in tuning field${shot.fields.length === 1 ? '' : 's'} ${shot.fields.join(', ')}, from ${boneShots(c) ? `the ${c.projectile.bone} bone at (${c.projectile.position.map((v) => formatG(v)).join(', ')})` : `${this.base.label}'s own launch points`}${borrowed.length ? `; textures ${borrowed.join(', ')} borrowed` : ''}${copied.length ? `; ${copied.join(', ')} copied from ${shot.donor.label}'s models` : ''}`)
     }
     if (shielded) {
-      const how = c.baseMoves.shield_throw!.return
-      const { trail, sparkle } = shield.effects(fx, c.internalName)
+      const tint = c.baseMoves.ricochet?.trail
+      const { trails, sparkle } = shield.effects(fx, c.internalName, tint)
       this.shieldSparkle = sparkle
-      extra.push(...shield.templatesFor(c.internalName, how, trail))
       power = new Map([...(power ?? []), [shield.FIELD, shield.fieldValues(c.internalName, tuning.SLOTS)]])
-      this.note(`shield throw: the throw launches ${shield.templateName(c.internalName, false)} from tuning field ${shield.FIELD} (PSP Captain America's: ${shield.DAMAGE} damage, ${how === 'physics' ? 'bounces off what it hits and is caught when it comes back within reach' : 'turns back after a hit or 20 m and flies to the hand'}); the shield on the arm is hidden while it flies, and takes 10-20% off the damage while it's there`)
+      const how = c.baseMoves.shield_throw?.return
+      if (how) {
+        extra.push(...shield.templatesFor(c.internalName, how, trails))
+        this.note(`shield throw: the throw launches ${shield.templateName(c.internalName, false)} from tuning field ${shield.FIELD} (PSP Captain America's: ${shield.DAMAGE} damage, ${how === 'physics' ? 'bounces off what it hits and is caught when it comes back within reach' : 'turns back after a hit or 20 m and flies to the hand'}); the shield on the arm is hidden while it flies, and takes 10-20% off the damage while it's there`)
+      } else {
+        const r = c.baseMoves.ricochet!, { min_bounces: lo, max_bounces: hi, damage: own } = r
+        const hit = own ?? damage.throwDamage(c.gameplay, new tuning.Tuning(this.src, this.base).num(tuning.FIELDS[damage.KEYS[damage.THROW_TIER]] as number))
+        extra.push(...ricochet.templatesFor(c.internalName, r, hit, trails))
+        const looks = tint && [tint.color, tint.alt_color].map((v, i) => (trails[i] ? v : 'hidden'))
+        this.note(`baton ricochet: the throws launch ${shield.templateName(c.internalName, false)} from tuning field ${shield.FIELD}, hitting for ${hit} ${r.knockback ? 'and knocking opponents back' : 'and making opponents stumble'}, with ${lo === hi ? lo : `${lo} to ${hi}`} bounce${hi === 1 ? '' : 's'}${r.repeat_hits ? '' : ', hitting each opponent and object once'}${r.debris ? '' : ', ignoring loose pieces'}; it returns ${formatG(r.return_time)} s after it's dropped or lost${looks ? `; its trail is ${looks[0] === looks[1] ? looks[0] : looks.join(' and ')}` : ''}`)
+      }
     }
     const gr = c.grenade
     if (gr) {
@@ -944,7 +963,7 @@ export class Builder {
   motions(): string | null {
     const c = this.c
     if (!ownMotions(c)) return null
-    const thrown = c.baseMoves.throw_reach
+    const thrown = ricochets(c) ? undefined : c.baseMoves.throw_reach
     const fx = Object.keys(c.moveReach).length ? this.nfx() : null
     const shooter = this.gunPlan()
     const anims = animsOf(c, c.glb ? (this.model ?? new Model(c.glb)) : null)
@@ -955,7 +974,7 @@ export class Builder {
       const out = effectsets.withEvents(set, state, rec, this.setKs, borrowed)
       return shots && !borrowed && moves.shoots(state) ? effectsets.handShot(out, shots, !boneShots(c)) : out
     } : null
-    const m = moves.motionFiles(this.src, this.base, c.internalName, c.moves, thrown, c.moveEffects, this.moveFx, c.moveReach, fx, c.size, c.moveIdle, this.onBack(), throwsDamage(c), shooter, boneShots(c) ? projectiles.LAUNCH_INDEX : null, anims, noShots(c), noThrow(c), airThrowPlan(c), this.gripProp(), shieldThrows(c), fxEvents, null, givesShot(c), this.grenadeMoves(), this.shotMoves())
+    const m = moves.motionFiles(this.src, this.base, c.internalName, c.moves, thrown, c.moveEffects, this.moveFx, c.moveReach, fx, c.size, c.moveIdle, this.onBack(), throwsDamage(c), shooter, boneShots(c) ? projectiles.LAUNCH_INDEX : null, anims, noShots(c), noThrow(c), airThrowPlan(c), this.gripProp(), shieldThrows(c), fxEvents, null, givesShot(c), this.grenadeMoves(), this.shotMoves(), ricochets(c))
     if (shooter) this.r.gun = this.gunEntry(shooter)
     if (c.grenade) this.r.grenade = this.grenadeEntry(m)
     if (c.shot) this.r.shot = { internal: c.internalName, pierce: c.shot.pierce ? [...new Set(this.propShot!.names)] : [] }
@@ -1114,7 +1133,7 @@ export class Builder {
 
 // Whether the character gets its own motion set and animation bundles (Builder.motions).
 export function ownMotions(c: Character): boolean {
-  return Boolean(effectsets.setOf(auraSet(c))?.events.length) || gunOf(c) !== null || c.baseMoves.throw_reach !== undefined || c.baseMoves.holster !== undefined || c.baseMoves.grip !== undefined || throwsDamage(c) || Object.keys(c.moves).length > 0 || Object.keys(c.moveAnims).length > 0 || Object.keys(c.moveReach).some((id) => !reach.PULLS.includes(id)) || c.moveIdle.length > 0 || c.size !== 1 || boneShots(c) || c.projectile.remove || c.baseMoves.no_throw !== undefined || airThrows(c) || shieldThrows(c) || c.grenade !== null || c.shot !== null
+  return Boolean(effectsets.setOf(auraSet(c))?.events.length) || gunOf(c) !== null || c.baseMoves.throw_reach !== undefined || c.baseMoves.holster !== undefined || c.baseMoves.grip !== undefined || throwsDamage(c) || Object.keys(c.moves).length > 0 || Object.keys(c.moveAnims).length > 0 || Object.keys(c.moveReach).some((id) => !reach.PULLS.includes(id)) || c.moveIdle.length > 0 || c.size !== 1 || boneShots(c) || c.projectile.remove || c.baseMoves.no_throw !== undefined || airThrows(c) || launchesBaton(c) || c.grenade !== null || c.shot !== null
 }
 
 export const boneShots = (c: Character): boolean => c.projectile.on && c.projectile.from === 'bone'
@@ -1224,7 +1243,7 @@ export function pullStay(c: Character, limb: reach.Limb, ids: string[]): D.PullS
 export const stretchReturns = (c: Character) => reach.RETURNS.some((id) => c.moveReach[id])
 export const mirrors = (c: Character) => longThrows(c) || stretchReturns(c)
 export const airThrowCharacter = (c: Character): D.AirThrowCharacter => ({ internal: c.internalName, drop: basemoves.AIM_FROM * c.size - basemoves.AIM_AT })
-export const airThrowPlan = (c: Character): moves.AirThrow | null => (c.baseMoves.air_throw ? { reach: c.baseMoves.air_throw_reach } : null)
+export const airThrowPlan = (c: Character): moves.AirThrow | null => (c.baseMoves.air_throw ? { reach: ricochets(c) ? undefined : c.baseMoves.air_throw_reach } : null)
 export const splitsCharge = (c: Character) => c.gameplay.energy_regen !== undefined || c.gameplay.energy_charge !== undefined
 export const throwsDamage = (c: Character) => c.gameplay.attack_damage_throw !== undefined
 export const impersonates = (c: Character) => Boolean(c.zButton?.impersonate && Object.values(c.zButton.impersonate).some(Boolean))
@@ -1336,6 +1355,7 @@ export function report(characters: Character | Character[], result: Result): str
   else lines.push(`main.dol: roster records 19 to ${18 + chars.length} in a new data section, select-screen limits 18 -> ${18 + chars.length}`, `main.dol: arena starts at 0x${D.arenaLo(result.dol!).toString(16).toUpperCase()}`)
   if (chars.some(mirrors)) lines.push('main.dol: fn_8019DB24 mirrors a long throw\'s or stretch\'s return on a hit')
   if (chars.some(throwReturns)) lines.push('main.dol: fn_800E7A4C brings a thrown baton back on a fighter hit, as on a prop')
+  if (chars.some(ricochets)) lines.push('main.dol: the thrown baton flies as a projectile, and each bounce (fn_8009EA20, fn_8009EE60) sends it to another target or home')
   if (chars.some(glides)) lines.push('main.dol: fn_800C0F48, fn_800CBF20, fn_800D3398 and fn_800D3DC0 turn flight into a glide for actors with ability 0x80000: no take-off from the ground or while rising, no climb, a steady sink, flying on through the super air ranged attack, and a landing')
   if (chars.some(airThrows)) lines.push('main.dol: fn_800DDCB4 aims the air throw\'s super jump attack at the opponent\'s height, and event 0x7F clears that aim')
   if (chars.some(splitsCharge)) lines.push('main.dol: fn_8009D71C adds tuning field 245 to the energy recharge rate while holding R')

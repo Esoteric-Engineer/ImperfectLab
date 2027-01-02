@@ -3,6 +3,7 @@ import { animChoice, clipList, parseChoice, stateClips, type Timing, type Travel
 import type { Changes } from '../../core/build/moveexport'
 import { addOptions, animatable, animations, CATEGORIES, GLIDE, hasHits, shotAt, type Catalog, LOW_ENERGY_STUN, type Move, MOVE_IDS, MOVES, options, RANGE_GRAB, RANGE_GRAB_FLY, RECOVER, UNPLAYED, WALL_JUMPS } from '../../core/build/moves'
 import * as basemoves from '../../core/build/basemoves'
+import * as damage from '../../core/build/damage'
 import * as projectileswap from '../../core/build/projectileswap'
 import { holdable, propBones } from '../../core/build/props'
 import { batonTip, giveProjectile, launchable, launchMoves, rangedAdded, shooters, takeShots } from '../projectiles'
@@ -10,7 +11,7 @@ import * as holster from '../../core/build/holster'
 import * as reach from '../../core/build/reach'
 import { formatG, megabytes } from '../../core/format'
 import { keys, label } from '../../core/game/roster'
-import { airThrowClashes, airThrows, throwReturns, animFiles, BASE_MOVES, CHAINED_DODGE_BASES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, projectSize, propTakenBones, removeUnusedAnimations, defaultHolster, fliesOrGlides, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, MAX_TOTAL, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, SIZE_WARNING, STUN_BASES, THROW_REACH, throwReachName, unusedAnimations, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
+import { airThrowClashes, airThrows, defaultRicochet, RICOCHET_BOUNCES, RICOCHET_DAMAGE, RICOCHET_RETURN, RICOCHET_TRAIL, type Ricochet, type RicochetTrail, ricochets, throwReturns, animFiles, BASE_MOVES, CHAINED_DODGE_BASES, copyCharacter, defaultGrip, defaultHeldProp, type HeldProp, PROJECTILE_BONES, PROPS_MAX, projectSize, propTakenBones, removeUnusedAnimations, defaultHolster, fliesOrGlides, FLYERS, GAMEPLAY, givesShot, GLIDE_SINK, GLIDE_SINK_DEFAULT, GLIDE_SPEED, type GripHand, type Holster as HolsterPlan, HOLSTER_POSITION, HOLSTER_ROTATION, longHitStretch, longThrows, MAX_TOTAL, type MoveEffect, NO_SHOTS, type NoThrow, onWalls, PICKUP_BASES, shieldThrows, type ShieldReturn, SIZE_WARNING, STUN_BASES, THROW_REACH, throwReachName, unusedAnimations, type Wall, WALL, type WallKey } from '../../core/package/imperfect'
 import type { BoneLine, MeshData } from '../../core/preview'
 import { ColorButton, Note, NumberInput, OptionCard, ToggleCard, Warning } from '../components/common'
 import { MovePreviewDialog } from '../components/MovePreviewDialog'
@@ -856,6 +857,7 @@ function StretchRow({ move, plan }: { move: Move; plan: reach.Summary | null }) 
   const far = (kind: reach.Kind) => (kind === 'line' ? 'out to the opponent' : kind === 'jump' ? 'longer' : 'further')
   const range = plan?.kind === 'jump' ? reach.JUMP_DISTANCE : reach.DISTANCE
   const lock = move.id === 'SuperAttackFar' && c.baseMoves.throw_reach !== undefined ? 'The baton throw reach changes this move: untick it above to stretch the move'
+    : ricochets(c) && basemoves.THROW_MOVES.includes(move.id) ? 'The baton ricochet throws with this move: untick it above to stretch the move'
     : reach.RETURNS.includes(move.id) && longThrows(c) ? `${sentence(throwReachName(c))} needs the baton's long hit segment: untick it above to stretch the move`
       : move.id === basemoves.AIR_STATE && airThrows(c) ? 'The air throw plays here: untick it above to stretch the move' : undefined
   return (
@@ -896,6 +898,30 @@ function StretchRow({ move, plan }: { move: Move; plan: reach.Summary | null }) 
   )
 }
 
+function RicochetHit({ rico, normal, onChange }: { rico: Ricochet | undefined; normal: number | undefined; onChange: (r: Ricochet) => void }) {
+  const trail = rico?.trail
+  const paint = (next: Partial<RicochetTrail>) => onChange({ ...rico!, trail: { ...trail!, ...next } })
+  return (
+    <>
+      <tr>
+        <td><label className="check" title={rico ? undefined : 'Tick the baton ricochet above to set its damage'}><input type="checkbox" checked={rico?.damage !== undefined} disabled={!rico || normal === undefined}
+          onChange={(e) => onChange({ ...rico!, damage: e.target.checked ? normal : undefined })} /> Ricochet damage</label></td>
+        <td className="num">{normal ?? '-'}</td>
+        <td><NumberInput disabled={rico?.damage === undefined} min={RICOCHET_DAMAGE[0]} max={RICOCHET_DAMAGE[1]} step={1} value={rico?.damage ?? null} onChange={(v) => onChange({ ...rico!, damage: Math.round(v) })} /></td>
+      </tr>
+      <tr>
+        <td><label className="check" title={rico ? undefined : 'Tick the baton ricochet above to color its trail'}><input type="checkbox" checked={trail !== undefined} disabled={!rico}
+          onChange={(e) => onChange({ ...rico!, trail: e.target.checked ? { color: RICOCHET_TRAIL, alt_color: RICOCHET_TRAIL } : undefined })} /> Ricochet trail color</label></td>
+        <td className="num">white, blue glow</td>
+        <td>{trail ? <>
+          <span className="check">Costume 1 <ColorButton color={trail.color} alpha onChange={(color) => paint({ color })} /></span><br />
+          <span className="check">Costume 2 <ColorButton color={trail.alt_color} alpha onChange={(alt_color) => paint({ alt_color })} /></span>
+        </> : '-'}</td>
+      </tr>
+    </>
+  )
+}
+
 // Options for one base's own moves; only Daredevil's so far.
 function BaseMoves() {
   const c = store.character
@@ -912,9 +938,12 @@ function BaseMoves() {
   const airReach = mv.air_throw_reach !== undefined
   const shield = shieldThrows(c)
   const back = throwReturns(c)
+  const rico = mv.ricochet
+  const throwChanged = basemoves.THROW_MOVES.find((id) => c.moves[id] || c.moveReach[id] || c.moveIdle.includes(id))
+  const ricoClash = off ? 'The baton throw is off: tick it back on to ricochet the baton' : shield ? 'The shield throw is on: untick it to ricochet the baton' : c.projectile.on || c.projectile.remove ? 'The Projectiles page replaces or removes projectiles: untick that to ricochet the baton' : throwChanged ? `${MOVE_IDS.get(throwChanged)!.label} is changed on this page: set it back to ricochet the baton` : undefined
   const backClash = off ? 'The baton throw is off: tick it back on to bounce the baton back off an enemy' : shield ? 'The shield throw is on: it has its own return' : undefined
   const clash = airThrowClashes(c)[0]
-  const shieldClash = reach ? 'The baton throw reach is set: untick it to throw the shield' : off ? 'The baton throw is off: tick it back on to throw the shield' : air ? 'The air throw throws the baton: untick it to throw the shield' : back ? 'The baton bounces back off an enemy: untick that to throw the shield' : undefined
+  const shieldClash = reach ? 'The baton throw reach is set: untick it to throw the shield' : off ? 'The baton throw is off: tick it back on to throw the shield' : air ? 'The air throw throws the baton: untick it to throw the shield' : back ? 'The baton bounces back off an enemy: untick that to throw the shield' : rico ? 'The baton ricochet is on: untick it to throw the shield' : undefined
   const stretchedTitle = longHit ? `${sentence(longHit)} is stretched below and takes the baton's long hit segment: untick it to set the reach` : undefined
   return (
     <>
@@ -926,16 +955,18 @@ function BaseMoves() {
         {longHit && <><br />{sentence(longHit)} is stretched below, so the throw reaches can't be changed.</>}
         {mv.no_throw === 'in_hand' && <><br />With the throw off, super attack far, ranged attack and dodge exit super attack keep their animation, but the baton stays in the hand and hits up close.</>}
         {mv.no_throw === 'attack_far' && <><br />With the throw off, super attack far, ranged attack and dodge exit super attack play the "Attack far" lunge instead and hit with its damage. Super moves still cost their energy, and any of them changed above keeps its animation.</>}
-        {back && <><br />When the thrown baton hits an enemy it bounces back at once, as it does off a prop, instead of flying on to its full reach. The air throw still flies its full reach.</>}
-        {air && <><br />The air throw makes the super jump attack throw the baton from the air, aimed at the opponent's height (up to 45° down), instead of diving at them. It hits with the baton throw's damage. Its reach is the baton throw's unless the air throw reach is set: the shorter the reach, the sooner the baton comes back and the shorter the hover.</>}
-        {airReach && !reach && <><br />The air throw reach also makes the baton's hit {formatG(basemoves.HIT_REACH)} m longer at each end, so the baton's ground moves hit a little further too.</>}
+        {back && !rico && <><br />When the thrown baton hits an enemy it bounces back at once, as it does off a prop, instead of flying on to its full reach. The air throw still flies its full reach.</>}
+        {back && rico && <><br />With the baton ricochet on, only the super rise attack's baton still uses "On enemy hit".</>}
+        {rico && <><br />Baton ricochet: {label(c.base)} can move, jump and attack as soon as the baton leaves the hand. It bounces off opponents, objects, walls and the ground. Up to the minimum it always looks for another bounce; from there to the maximum it only takes one that's near the way back. Its hits knock opponents back, as the baton's do, or only make them stumble with that unticked. A throw can come back to the same opponent or object after another bounce; with that unticked it hits each of them once, and only walls and the ground again. The leftover pieces of broken barrels, crates and scenery can be walked through but still count as something to bounce off; with that unticked the baton ignores them. If something blocks it after its last bounce it drops: walk over it to pick it up, or it returns by itself after the time set. 0 brings it back right away.<br />It hits fighters and objects for the baton throw's damage on the Stats page unless its own is set. The trail color tints the streak and glow behind it: dark colors are faint, and a fully transparent color (0%) hides them.</>}
+        {air && <><br />The air throw makes the super jump attack throw the baton from the air, aimed at the opponent's height (up to 45° down), instead of diving at them. {rico ? 'It ricochets like the other throws.' : "It hits with the baton throw's damage."} Its reach is the baton throw's unless the air throw reach is set{rico ? '.' : ': the shorter the reach, the sooner the baton comes back and the shorter the hover.'}</>}
+        {airReach && !reach && !rico && <><br />The air throw reach also makes the baton's hit {formatG(basemoves.HIT_REACH)} m longer at each end, so the baton's ground moves hit a little further too.</>}
         {shield && <><br />PSP Captain America Shield Throw: Super attack far and ranged attacks throw the prop, with the ranged attack's animation, as a projectile that survives what it hits (21 damage). {mv.shield_throw!.return === 'physics' ? 'It bounces off enemies and walls, and comes back only if a bounce brings it within reach, otherwise reappearing on the arm after 2 seconds.' : 'After a hit, a bounce, or 20 m of flight, it flies back without dealing damage. One that can\'t get back reappears on the arm after 4 seconds.'} While it's away it can't be thrown again, and while it's on the arm the character takes 10% less damage (20% while blocking).</>}
       </>}>
         <table className="gameplay grid">
         <thead><tr><th>Value</th><th className="num">Base</th><th>New</th></tr></thead>
         <tbody>
           <tr>
-            <td><label className="check" title={reach ? undefined : off ? 'The baton throw is off: tick it back on to set its reach' : shield ? 'The shield throw is on: the shield flies until it hits something' : stretchedTitle}><input type="checkbox" checked={reach} disabled={(farSwapped || longHit !== null || off || shield) && !reach} onChange={(e) => {
+            <td><label className="check" title={reach ? undefined : off ? 'The baton throw is off: tick it back on to set its reach' : shield ? 'The shield throw is on: the shield flies until it hits something' : stretchedTitle}><input type="checkbox" checked={reach} disabled={(farSwapped || (longHit !== null && !rico) || off || shield) && !reach} onChange={(e) => {
               if (e.target.checked) mv.throw_reach = 35
               else delete mv.throw_reach
               edited()
@@ -947,7 +978,7 @@ function BaseMoves() {
             }} /> m</span></td>
           </tr>
           <tr>
-            <td><label className="check" title={off ? undefined : reach ? 'The baton throw reach is set: untick it to turn the throw off' : air ? 'The air throw throws the baton: untick it to turn the throw off' : shield ? 'The shield throw is on: untick it to turn the throw off' : back ? 'The baton bounces back off an enemy: untick that to turn the throw off' : undefined}><input type="checkbox" checked={off} disabled={(reach || air || shield || back) && !off} onChange={(e) => {
+            <td><label className="check" title={off ? undefined : reach ? 'The baton throw reach is set: untick it to turn the throw off' : air ? 'The air throw throws the baton: untick it to turn the throw off' : shield ? 'The shield throw is on: untick it to turn the throw off' : back ? 'The baton bounces back off an enemy: untick that to turn the throw off' : rico ? 'The baton ricochet is on: untick it to turn the throw off' : undefined}><input type="checkbox" checked={off} disabled={(reach || air || shield || back || rico !== undefined) && !off} onChange={(e) => {
               if (e.target.checked) mv.no_throw = 'in_hand'
               else delete mv.no_throw
               edited()
@@ -965,6 +996,41 @@ function BaseMoves() {
             <td className="num">passes through</td>
             <td>{back ? 'bounces back' : '-'}</td>
           </tr>
+          <tr>
+            <td><label className="check" title={rico ? undefined : ricoClash}><input type="checkbox" checked={rico !== undefined} disabled={!rico && ricoClash !== undefined} onChange={(e) => {
+              if (e.target.checked) {
+                mv.ricochet = defaultRicochet()
+                mv.throw_cable = false
+              } else delete mv.ricochet
+              edited()
+            }} /> Baton ricochet</label></td>
+            <td className="num">off</td>
+            <td><span>Min <NumberInput disabled={!rico} min={RICOCHET_BOUNCES[0]} max={RICOCHET_BOUNCES[1]} step={1} value={rico?.min_bounces ?? null} onChange={(v) => {
+              const min = Math.round(v)
+              mv.ricochet = { ...rico!, min_bounces: min, max_bounces: Math.max(min, rico!.max_bounces) }
+              edited()
+            }} /> Max <NumberInput disabled={!rico} min={rico?.min_bounces} max={RICOCHET_BOUNCES[1]} step={1} value={rico?.max_bounces ?? null} onChange={(v) => {
+              mv.ricochet = { ...rico!, max_bounces: Math.round(v) }
+              edited()
+            }} /> bounces</span><br />
+            <span>Returns <NumberInput disabled={!rico} min={RICOCHET_RETURN[0]} max={RICOCHET_RETURN[1]} step={0.5} value={rico?.return_time ?? null} onChange={(v) => {
+              mv.ricochet = { ...rico!, return_time: Math.round(v * 10) / 10 }
+              edited()
+            }} /> s after it drops or is lost</span><br />
+            <label className="check"><input type="checkbox" checked={rico?.knockback ?? false} disabled={!rico} onChange={(e) => {
+              mv.ricochet = { ...rico!, knockback: e.target.checked }
+              edited()
+            }} /> Hits knock opponents back</label><br />
+            <label className="check"><input type="checkbox" checked={rico?.repeat_hits ?? false} disabled={!rico} onChange={(e) => {
+              mv.ricochet = { ...rico!, repeat_hits: e.target.checked }
+              edited()
+            }} /> Can hit the same opponent or object again</label><br />
+            <label className="check"><input type="checkbox" checked={rico?.debris ?? false} disabled={!rico} onChange={(e) => {
+              mv.ricochet = { ...rico!, debris: e.target.checked }
+              edited()
+            }} /> Can bounce off leftover pieces of broken objects</label></td>
+          </tr>
+          <RicochetHit rico={rico} normal={bv ? damage.throwDamage(c.gameplay, bv.gameplay[damage.KEYS[damage.THROW_TIER]]) : undefined} onChange={(r) => { mv.ricochet = r; edited() }} />
           <tr>
             <td><label className="check" title={!air && clash ? sentence(clash) : !air && shield ? 'The shield throw is on: untick it to throw the baton from the air' : undefined}><input type="checkbox" checked={air} disabled={!air && (clash !== undefined || shield)} onChange={(e) => {
               if (e.target.checked) mv.air_throw = true
@@ -1039,7 +1105,7 @@ function BaseMoves() {
           </tr>
         </tbody>
       </table>
-      {gripped && mv.grip!.hand === 'left' && !off && !shield && <Warning title="Left-hand throws can't aim up or down">
+      {gripped && mv.grip!.hand === 'left' && !off && !shield && !rico && <Warning title="Left-hand throws can't aim up or down">
         The game aims the far super attack{air ? ' and the air throw' : ''} by bending {label(c.base)}'s right arm, so a baton thrown from the left hand doesn't have much success with hitting opponents above or below Daredevil. Using the right hand is recommended.
       </Warning>}
       {held && <Holster />}

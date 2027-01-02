@@ -76,7 +76,7 @@ export const GAMEPLAY: Record<string, [number, number, boolean]> = {
   ...Object.fromEntries(COSTS.map((c): [string, [number, number, boolean]] => [c.key, [FALLBACK.includes(c.key) ? 0.1 : 0, 100, false]])),
   ...Object.fromEntries(RECHARGE.map((r): [string, [number, number, boolean]] => [r.key, [0, 100, false]])),
 }
-export const BASE_MOVES: Record<string, (keyof BaseMoves)[]> = { daredevil: ['throw_reach', 'throw_cable', 'holster', 'no_throw', 'air_throw', 'air_throw_reach', 'grip', 'shield_throw', 'throw_return'] }
+export const BASE_MOVES: Record<string, (keyof BaseMoves)[]> = { daredevil: ['throw_reach', 'throw_cable', 'holster', 'no_throw', 'air_throw', 'air_throw_reach', 'grip', 'shield_throw', 'throw_return', 'ricochet'] }
 export const NO_THROW = ['in_hand', 'attack_far'] as const
 export type NoThrow = (typeof NO_THROW)[number]
 export type WallKey = 'wall_climb' | 'wall_run'
@@ -110,6 +110,26 @@ export type ShieldReturn = (typeof SHIELD_RETURNS)[number]
 export interface ShieldThrow {
   return: ShieldReturn
 }
+
+export const RICOCHET_BOUNCES: [number, number] = [1, 10]
+export const RICOCHET_DAMAGE: [number, number] = [1, 1000]
+export const RICOCHET_RETURN: [number, number] = [0, 30]
+export const RICOCHET_TRAIL = '#D7E1FF'
+export interface RicochetTrail {
+  color: string
+  alt_color: string
+}
+export interface Ricochet {
+  min_bounces: number
+  max_bounces: number
+  knockback: boolean
+  repeat_hits: boolean
+  debris: boolean // bounces off the loose pieces of broken objects
+  return_time: number // seconds until a dropped or lost baton is back in the hand
+  damage?: number // left out: the baton throw's
+  trail?: RicochetTrail // left out: a white streak and a blue glow
+}
+export const defaultRicochet = (): Ricochet => ({ min_bounces: 1, max_bounces: 3, knockback: true, repeat_hits: true, debris: true, return_time: 5 })
 export const defaultGrip = (hand: GripHand): Grip => ({ hand, position: [0, 0, 0], rotation: [0, 0, 0] })
 export { GUN_BULLETS, GUN_DAMAGE, GUN_ENERGY, GUN_PLACES, type GunPlace }
 export const GUN_SIDES = ['right', 'left'] as const
@@ -303,6 +323,7 @@ export interface BaseMoves {
   grip?: Grip
   throw_return?: boolean
   shield_throw?: ShieldThrow
+  ricochet?: Ricochet
 }
 
 export interface Flames {
@@ -837,6 +858,8 @@ export type Problem = ['error' | 'warning' | 'note', string]
 
 export const airThrows = (c: Character) => Boolean(c.baseMoves.air_throw)
 export const shieldThrows = (c: Character) => Boolean(c.baseMoves.shield_throw)
+export const ricochets = (c: Character) => Boolean(c.baseMoves.ricochet)
+export const launchesBaton = (c: Character) => shieldThrows(c) || ricochets(c)
 export const throwReturns = (c: Character) => Boolean(c.baseMoves.throw_return)
 export const glides = (c: Character) => Boolean(c.gameplay.glide)
 export const fliesOrGlides = (c: Character) => glides(c) || (FLYERS.includes(c.base) && c.gameplay.flight !== false)
@@ -858,7 +881,7 @@ export function addedState(c: Character, id: string): boolean {
 // the moves whose thrown baton the game brings back on a hit (motions 0x33 and 0x36)
 export const RETURN_MOVES = ['SuperAttackFar', 'SuperRiseAttack']
 // a throw flying further than the base's
-export const longThrows = (c: Character) => c.baseMoves.throw_reach !== undefined || (airThrows(c) && c.baseMoves.air_throw_reach !== undefined)
+export const longThrows = (c: Character) => !ricochets(c) && (c.baseMoves.throw_reach !== undefined || (airThrows(c) && c.baseMoves.air_throw_reach !== undefined))
 export const throwReachName = (c: Character) => (c.baseMoves.throw_reach !== undefined ? 'the baton throw reach' : 'the air throw reach')
 // a stretch that moves the baton's long hit segment to an arm
 export const longHitStretch = (c: Character) => (c.moveReach.SuperAttackFar ? 'super attack far' : c.moveReach.SuperRiseAttack ? 'super rise attack' : null)
@@ -882,6 +905,21 @@ export function shieldThrowClashes(c: Character): string[] {
   if (c.baseMoves.throw_cable !== false) out.push('the cable runs to the baton, which the shield throw leaves in flight: set the baton cable to off on the Moves page')
   if (c.projectile.on) out.push("the shield is the character's projectile, so another can't be swapped in: untick the projectile swap")
   if (c.projectile.remove) out.push('the projectile removal takes out the launch the shield throw needs: untick one of them')
+  return out
+}
+
+export function ricochetClashes(c: Character): string[] {
+  const out: string[] = []
+  if (!c.mapping.has(BATON) && !c.materials.some((m) => m.include && m.bind === BATON)) out.push(`the baton ricochet throws what is fixed to game bone ${BATON}, and nothing is: fix a prop to it on the Materials page`)
+  if (c.baseMoves.no_throw) out.push('the baton ricochet needs the baton throw, which is off: untick one on the Moves page')
+  if (c.baseMoves.shield_throw) out.push('the shield throw and the baton ricochet both launch what the hand holds: untick one on the Moves page')
+  if (c.baseMoves.throw_cable !== false) out.push('the cable runs to the baton, which the ricochet leaves in flight: set the baton cable to off on the Moves page')
+  if (c.projectile.on) out.push("the baton is the character's projectile, so another can't be swapped in: untick the projectile swap or the baton ricochet")
+  if (c.projectile.remove) out.push('the projectile removal takes out the launch the baton ricochet needs: untick one of them')
+  for (const id of THROW_MOVES) {
+    const how = c.moves[id] ? 'is taken from another character' : c.moveReach[id] ? 'is stretched' : c.moveIdle.includes(id) ? 'plays the idle' : null
+    if (how) out.push(`the baton ricochet throws with ${MOVE_IDS.get(id)!.label.toLowerCase()}, which ${how}: set it back on the Moves page, or untick the ricochet`)
+  }
   return out
 }
 
@@ -995,7 +1033,7 @@ export function problems(c: Character): Problem[] {
     if (c.baseMoves.grip.hand === 'left' && c.baseMoves.throw_cable !== false) out.push(['error', 'the cable runs from the right forearm, and the baton is held in the left hand: set the baton cable to off on the Moves page'])
     if (!c.mapping.has(BATON) && !c.materials.some((m) => m.include && m.bind === BATON)) out.push(['error', `the grip holds what is fixed to game bone ${BATON}, and nothing is: fix a prop to it on the Materials page`])
     if (c.baseMoves.grip.hand === 'left') {
-      if (!c.baseMoves.no_throw && !shieldThrows(c)) out.push(['warning', 'a baton thrown from the left hand flies level and can\'t aim up or down: hold it in the right hand to aim'])
+      if (!c.baseMoves.no_throw && !launchesBaton(c)) out.push(['warning', 'a baton thrown from the left hand flies level and can\'t aim up or down: hold it in the right hand to aim'])
       if (gunOf(c) && gunBone(c.base, gunOf(c)!.side) === LEFT_BATON) out.push(['error', `a baton in the left hand and a gun in the left hand both need game bone ${LEFT_BATON}: hold one of them in the right hand`])
       if (c.mapping.has(LEFT_BATON) || c.materials.some((m) => m.include && m.bind === LEFT_BATON)) out.push(['error', `a baton in the left hand is drawn on game bone ${LEFT_BATON}, which something else is fixed to: fix it to another bone on the Materials page`])
     }
@@ -1007,10 +1045,11 @@ export function problems(c: Character): Problem[] {
     }
   }
   if (shieldThrows(c)) for (const m of shieldThrowClashes(c)) out.push(['error', m])
+  if (ricochets(c)) for (const m of ricochetClashes(c)) out.push(['error', m])
   if (throwReturns(c)) {
     if (c.baseMoves.no_throw) out.push(['error', 'the baton is set to come back off a fighter, but the baton throw is off: untick one on the Moves page'])
     if (shieldThrows(c)) out.push(['error', 'the shield throw has its own return, so the baton coming back off a fighter does nothing: untick one on the Moves page'])
-    if (RETURN_MOVES.every((id) => c.moves[id] || c.moveAnims[id] || c.moveIdle.includes(id))) out.push(['warning', 'super attack far and super rise attack are both changed on the Moves page, so no baton throw is left to come back off a fighter'])
+    if (RETURN_MOVES.every((id) => c.moves[id] || c.moveAnims[id] || c.moveIdle.includes(id) || (ricochets(c) && THROW_MOVES.includes(id)))) out.push(['warning', `super attack far ${ricochets(c) ? 'ricochets and super rise attack is' : 'and super rise attack are both'} changed on the Moves page, so no baton throw is left to come back off a fighter`])
   }
   if (c.baseMoves.air_throw_reach !== undefined && !c.baseMoves.air_throw) out.push(['error', 'the air throw reach is set but the air throw is off: tick it on the Moves page'])
   if (airThrows(c)) for (const m of airThrowClashes(c)) out.push(['error', m])
@@ -1722,7 +1761,7 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
       glow: p.glow ? color(p.glow, 'glow') : null,
     }
   }
-  const mv = keys(m.base_moves ?? {}, ['throw_reach', 'throw_cable', 'range_grab', 'holster', 'no_throw', 'air_throw', 'air_throw_reach', 'grip', 'shield_throw', 'throw_return'], 'base_moves')
+  const mv = keys(m.base_moves ?? {}, ['throw_reach', 'throw_cable', 'range_grab', 'holster', 'no_throw', 'air_throw', 'air_throw_reach', 'grip', 'shield_throw', 'throw_return', 'ricochet'], 'base_moves')
   c.baseMoves = {}
   const reach = num(mv.throw_reach, 'base_moves.throw_reach', THROW_REACH[0], THROW_REACH[1])
   if (reach !== null) c.baseMoves.throw_reach = reach
@@ -1756,6 +1795,20 @@ export function fromManifest(m0: unknown, files: Map<string, Uint8Array>): Chara
     const how = str(t.return ?? 'physics', 'base_moves.shield_throw.return', 16)!
     if (!(SHIELD_RETURNS as readonly string[]).includes(how)) throw new LabError(`manifest: base_moves.shield_throw.return is one of ${SHIELD_RETURNS.join(', ')}`)
     c.baseMoves.shield_throw = { return: how as ShieldReturn }
+  }
+  if (mv.ricochet !== null && mv.ricochet !== undefined) {
+    const t = keys(mv.ricochet, ['min_bounces', 'max_bounces', 'knockback', 'repeat_hits', 'debris', 'return_time', 'damage', 'trail'], 'base_moves.ricochet'), d = defaultRicochet()
+    const min = num(t.min_bounces, 'base_moves.ricochet.min_bounces', RICOCHET_BOUNCES[0], RICOCHET_BOUNCES[1], true, true) ?? d.min_bounces
+    const max = num(t.max_bounces, 'base_moves.ricochet.max_bounces', RICOCHET_BOUNCES[0], RICOCHET_BOUNCES[1], true, true) ?? Math.max(d.max_bounces, min)
+    if (max < min) throw new LabError('manifest: base_moves.ricochet.max_bounces is at least min_bounces')
+    const on = (k: 'knockback' | 'repeat_hits' | 'debris') => (t[k] === undefined || t[k] === null ? d[k] : typed<boolean>(t[k], 'boolean', `base_moves.ricochet.${k}`))
+    c.baseMoves.ricochet = { min_bounces: min, max_bounces: max, knockback: on('knockback'), repeat_hits: on('repeat_hits'), debris: on('debris'), return_time: num(t.return_time, 'base_moves.ricochet.return_time', RICOCHET_RETURN[0], RICOCHET_RETURN[1]) ?? d.return_time }
+    const hit = num(t.damage, 'base_moves.ricochet.damage', RICOCHET_DAMAGE[0], RICOCHET_DAMAGE[1], true, true)
+    if (hit !== null) c.baseMoves.ricochet.damage = hit
+    if (t.trail !== null && t.trail !== undefined) {
+      const tr = keys(t.trail, ['color', 'alt_color'], 'base_moves.ricochet.trail'), one = color(tr.color ?? RICOCHET_TRAIL, 'base_moves.ricochet.trail.color')
+      c.baseMoves.ricochet.trail = { color: one, alt_color: color(tr.alt_color ?? one, 'base_moves.ricochet.trail.alt_color') }
+    }
   }
   for (const k of Object.keys(c.baseMoves)) {
     if (baseMovesOf(c.base).includes(k as keyof BaseMoves)) continue

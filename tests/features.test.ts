@@ -15,6 +15,7 @@ const CASES: [DolFeature, (c: imperfect.Character) => void][] = [
   ['charge_rate', (c) => { c.gameplay = { energy_regen: 0 } }],
   ['air_throw', (c) => { c.baseMoves = { air_throw: true } }],
   ['shield_throw', (c) => { c.baseMoves = { shield_throw: { return: 'physics' } } }],
+  ['ricochet', (c) => { c.baseMoves = { ricochet: imperfect.defaultRicochet() } }],
   ['throw_return', (c) => { c.baseMoves = { throw_return: true } }],
   ['throw_damage', (c) => { c.gameplay = { attack_damage_throw: 40 } }],
   ['sounds', (c) => { c.sounds = { 1: { game: 'ironman:0' } } }],

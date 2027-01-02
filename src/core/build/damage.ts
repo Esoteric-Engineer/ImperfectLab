@@ -9,6 +9,10 @@ export const THROW_PARAM = 5
 export const THROW_FIELD = 217
 export const THROW_TIER = 2
 
+// `base` is the base character's Damage 3.
+export const throwDamage = (gameplay: Record<string, unknown>, base: number): number =>
+  Math.round((gameplay[THROW_KEY] ?? gameplay[KEYS[THROW_TIER]] ?? base) as number)
+
 const TIERS: Record<string, number> = {
   LowAttack: 0,
   Attack1: 1, Attack2: 1, Attack3: 1, Attack4: 1, AttackFar: 1, JumpAttackDesc: 1, AirAttack: 1, AirThrow: 1, AirThrowFemale: 1, AirThrowBrute: 1,

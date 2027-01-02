@@ -8,7 +8,8 @@ import * as nottool from '../mnroi/nottool'
 import * as bundle from '../model/bundle'
 import type { Tri } from '../model/fit'
 import type { Vec3 } from '../model/glb'
-import type { ShieldReturn } from '../package/imperfect'
+import type { RicochetTrail, ShieldReturn } from '../package/imperfect'
+import { hexAlpha, hexRgb } from './colorsys'
 import type { Effects } from './effects'
 import * as holster from './holster'
 import { FIRE, LAUNCH_INDEX, PICK, repick, respawn, SPAWN_KIND } from './projectiles'
@@ -26,6 +27,8 @@ export const DAMAGE = 21
 const LIFE: Record<ShieldReturn, number> = { physics: 2000, fly_back: 4000 }
 const RADIUS_BODY = 0.25
 const ELASTICITY = 0.7
+// reactions 0x7F (a hit of Daredevil's baton) and 0x6F (fn_8002FD50)
+export const KNOCKBACK = 0x810, STUMBLE = 0x210
 // baton volume on and off, hit skip, mirror skip: the projectile hits instead
 const BATON_EVENTS = [0x56, 0x57, 0x53, 0x7e]
 
@@ -47,11 +50,19 @@ function vVec([x, y, z]: Vec3): Uint8Array {
   return v
 }
 
-export function template(internal: string, alt: boolean, how: ShieldReturn): nottool.Template {
+export interface Flight {
+  life: number // ms
+  damage: number
+  speed: number
+  mass: number
+  knockback?: boolean
+}
+
+export function template(internal: string, alt: boolean, flight: Flight): nottool.Template {
   const t = new nottool.Template(nottool.name32(templateName(internal, alt)), [], new Uint8Array([0]))
   t.set(0x00, nottool.vStr('_projectile'))
   t.set(P.TYPE, nottool.vInt(4))
-  t.set(P.TIMER, nottool.vInt(LIFE[how]))
+  t.set(P.TIMER, nottool.vInt(flight.life))
   // sphere body as DefCon's shot has; the PSP's 7 builds it from the mesh
   t.set(P.COLLIDETYPE, nottool.vInt(1))
   t.set(P.RADIUS, nottool.vFloat(RADIUS_BODY))
@@ -59,14 +70,14 @@ export function template(internal: string, alt: boolean, how: ShieldReturn): not
   t.set(P.MODEL, nottool.vStr(modelName(internal, alt)))
   t.set(P.SOUNDTYPE, nottool.vInt(2))
   t.set(P.FLAGS, nottool.vInt(0x401))
-  t.set(P.DAMAGE, nottool.vInt(DAMAGE))
+  t.set(P.DAMAGE, nottool.vInt(flight.damage))
   t.set(P.DAMAGETYPE, nottool.vInt(0))
-  t.set(P.DAMAGEFLAGS, nottool.vInt(0x210))
+  t.set(P.DAMAGEFLAGS, nottool.vInt(flight.knockback ? KNOCKBACK : STUMBLE))
   t.set(P.PHYSICS, nottool.vInt(5))
-  t.set(P.VELOCITY, vVec([0, 70, 0]))
+  t.set(P.VELOCITY, vVec([0, flight.speed, 0]))
   t.set(P.ROTVEL, vVec([0, 0, 0]))
   t.set(P.FRICTION, nottool.vFloat(15))
-  t.set(P.MASS, nottool.vFloat(500))
+  t.set(P.MASS, nottool.vFloat(flight.mass))
   t.set(P.ELASTICITY, nottool.vFloat(ELASTICITY))
   return t
 }
@@ -91,23 +102,59 @@ function onMarker(body: string[]): string[] {
     .map((l) => (nfxtool.tokens(l)[0]?.toLowerCase() === 'area' ? `area ${SPARKLE_AREA}` : l))
 }
 
-// The trail uses only textures every match loads (Bundles/global)
-export function effects(fx: Effects, internal: string): { trail: string; sparkle: string } {
-  const prefix = `${fx.prefix(internal)}sh`
-  const streak = add(fx, TRAIL, ['startcol (200,215,225,255)', 'endcol (0,150,170,220)', 'startsize 0.3', 'endsize 0', 'part_life 0.25',
-    'sampledelay 0.02', 'renderradius 20', 'max_particles 15'], prefix)
-  const glow = add(fx, PARTSYS, ['max_particles 1', 'part_size0 1', 'part_size1 0.5', 'type_flags2 0x80001', 'material GE_PAR_LensFlare1_blue',
-    'startcol (180,180,180,180)', 'turbulence 0.0', 'gravity 0.0', 'partfadein 0.0', 'spawn_delay 0.0', 'duration 0.0', 'part_life 0.4'], prefix)
-  const trail = add(fx, CONTROLLER, [`effectname ${streak}`, `effectname ${glow}`, 'renderradius -1', 'flags 0x400'], prefix)
-  const sparkle = fx.tinted([SPARKLE], '', prefix, (_type, body) => onMarker(body)).get(SPARKLE.toLowerCase())
-  if (!sparkle) throw new LabError(`game.nfx has no ${SPARKLE}`)
-  return { trail, sparkle }
+// Costume 1's trail and costume 2's, null when hidden
+export type Trails = [string | null, string | null]
+
+// Without a material the game draws the streak white, whatever its colors
+const PLAIN = {
+  streak: ['startcol (200,215,225,255)', 'endcol (0,150,170,220)', 'startsize 0.3'],
+  glow: ['material GE_PAR_LensFlare1_blue', 'startcol (180,180,180,180)'],
 }
 
-export function templatesFor(internal: string, how: ShieldReturn, trail: string): nottool.Template[] {
+function tinted(color: string): typeof PLAIN {
+  const rgb = hexRgb(color).join(','), alpha = (full: number) => Math.round((full * hexAlpha(color)) / 255)
+  return {
+    streak: ['material GE_tracer', `startcol (${alpha(200)},${rgb})`, `endcol (0,${rgb})`, 'startsize 0.2'],
+    glow: ['material GE_PAR_lensFlare_01_BW', `startcol (${alpha(180)},${rgb})`],
+  }
+}
+
+// Uses only textures every match loads (Bundles/global)
+function trail(fx: Effects, prefix: string, look = PLAIN): string {
+  const streak = add(fx, TRAIL, [...look.streak, 'endsize 0', 'part_life 0.25', 'sampledelay 0.02', 'renderradius 20', 'max_particles 15'], prefix)
+  const glow = add(fx, PARTSYS, ['max_particles 1', 'part_size0 1', 'part_size1 0.5', 'type_flags2 0x80001', ...look.glow,
+    'turbulence 0.0', 'gravity 0.0', 'partfadein 0.0', 'spawn_delay 0.0', 'duration 0.0', 'part_life 0.4'], prefix)
+  return add(fx, CONTROLLER, [`effectname ${streak}`, `effectname ${glow}`, 'renderradius -1', 'flags 0x400'], prefix)
+}
+
+export function effects(fx: Effects, internal: string, tint?: RicochetTrail): { trails: Trails; sparkle: string } {
+  const prefix = `${fx.prefix(internal)}sh`
+  const one = (color?: string) => (color === undefined ? trail(fx, prefix) : hexAlpha(color) ? trail(fx, prefix, tinted(color)) : null)
+  const trails: Trails = [one(tint?.color), one(tint?.alt_color)]
+  const sparkle = fx.tinted([SPARKLE], '', prefix, (_type, body) => onMarker(body)).get(SPARKLE.toLowerCase())
+  if (!sparkle) throw new LabError(`game.nfx has no ${SPARKLE}`)
+  return { trails, sparkle }
+}
+
+export function bytes(fresh: () => Effects, tint?: RicochetTrail): number {
+  const fx = fresh()
+  const before = fx.used()
+  effects(fx, 'xx', tint)
+  return fx.used() - before
+}
+
+// The effects' size depends only on how many trails show.
+export const costKey = (tint?: RicochetTrail): 'plain' | 'one' | 'two' | 'hidden' => {
+  if (!tint) return 'plain'
+  const shown = new Set([tint.color, tint.alt_color].filter((c) => hexAlpha(c)).map((c) => `${hexRgb(c).join()},${hexAlpha(c)}`))
+  return shown.size === 2 ? 'two' : shown.size ? 'one' : 'hidden'
+}
+
+export function templatesFor(internal: string, how: ShieldReturn, trails: Trails, flight: Flight = { life: LIFE[how], damage: DAMAGE, speed: THROW_SPEED, mass: 500 }): nottool.Template[] {
   return [false, true].map((alt) => {
-    const t = template(internal, alt, how)
-    t.set(P.EFFECT1, nottool.vStr(trail))
+    const t = template(internal, alt, flight)
+    const trail = trails[alt ? 1 : 0]
+    if (trail) t.set(P.EFFECT1, nottool.vStr(trail))
     return t
   })
 }

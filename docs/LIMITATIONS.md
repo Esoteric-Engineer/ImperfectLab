@@ -186,6 +186,18 @@ Bouncing back off a fighter (`throw_return`):
 - **Only works for super attack far and super rise attack.**
 - **A move swapped from another character** comes back only if its animation has Daredevil's return event (0x53).
 
+Ricochet (`ricochet`):
+
+- **The hand is empty while the baton is away**, and the ricochet throws can't start until it's back. Hits that rely on the baton land at the forearm.
+- **The super rise attack doesn't ricochet.**
+- **The baton doesn't steer.** It flies straight to each bounce, no farther than the throw reach (or 15 m, if that's longer), and bounces off whatever gets in the way.
+- **Short throws often come straight back.** Past the minimum, a target can't be more than 1 m farther from the character than the baton is, and the detour can't exceed one and a half times the way back plus 6 m.
+- **Low walls, railings and slopes can be missed:** walls are only looked for in twelve directions, level with the baton.
+- **With `repeat_hits` off, an object it has already hit can still be in the way.** The baton bounces off it, which counts as a bounce but does no damage.
+- **The minimum isn't always met.** With nothing in reach and no ground below, the baton comes back early.
+- **The base's throw animations lose their follow-through**, ending 10 frames after the release.
+- **Memory and space** are as for swapped moves, and it needs its own tuning file, so it takes a line in the tuning list (above).
+
 ## Holster
 
 A Daredevil-based character's `holster` (`base_moves`, [`FORMAT.md`](FORMAT.md)):

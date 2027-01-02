@@ -25,6 +25,7 @@ import { powerArms, type Retimed } from './strikes'
 import type { Effects } from './effects'
 import { EFFECT_FIELDS, effectNames, OWN_EFFECTS, Slots } from './effectslots'
 import * as projectiles from './projectiles'
+import * as ricochetmod from './ricochet'
 import * as shieldmod from './shield'
 import * as shotmod from './shot'
 import * as reach from './reach'
@@ -804,7 +805,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   size = 1, idle: string[] = [], onBack: holster.Plan | null = null, throwDamage = false, shooter: gun.Plan | null = null,
   spawn: number | null = null, anims: MoveAnims | null = null, noShots: NoShots | null = null, noThrow: NoShots | null = null, airThrow: AirThrow | null = null,
   grip: holster.Prop | null = null, shield = false, fxEvents: ((state: string, rec: ngbtool.Record, borrowed: boolean) => ngbtool.Record) | null = null,
-  reworked: Set<string> | null = null, given = false, grenade: GrenadeMoves | null = null, shot: ShotMoves | null = null): MotionFiles {
+  reworked: Set<string> | null = null, given = false, grenade: GrenadeMoves | null = null, shot: ShotMoves | null = null, ricochet = false): MotionFiles {
   const set = motionSetOf(base), stem = stemOf(set), name = internal.toLowerCase()
   const own = nmstool.parse(src.entry(`Motions/${set}`))
   const bundles = loadBundles(src, stem)
@@ -836,12 +837,12 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   if (airThrow && noThrow) throw new LabError('the air throw throws the baton, but the baton throw is off')
   const flights = new Map<string, Flying>()
   let longPick: { anim: string; reach: number } | null = null
-  if (throwReach !== undefined || throwDamage || arm || keepBaton || airThrow || grip) {
+  if (throwReach !== undefined || throwDamage || arm || keepBaton || airThrow || grip || ricochet) {
     const main = bundles.get('') ?? []
     const at = main.findIndex((r) => r.name.toLowerCase() === basemoves.THROW)
     if (at < 0) throw new LabError(`${base.label}'s animations have no ${basemoves.THROW}`)
     let rec = main[at]
-    if (keepBaton) rec = holster.inHand(rec, models[0], holster.armOf(new Skeleton(models[0], base.body)).hand)
+    if (keepBaton || (ricochet && !grip)) rec = holster.inHand(rec, models[0], holster.armOf(new Skeleton(models[0], base.body)).hand)
     if (arm && !grip) {
       const anim = own.motions().get('powerstand')?.anim.toLowerCase()
       const stand = main.find((r) => r.name.toLowerCase() === anim)
@@ -1216,6 +1217,8 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
     notes.push(`projectile: ${moved} animation${moved === 1 ? '' : 's'} launch from the new point`)
   }
   if (shield) notes.push(shieldMoves(src, own, bundles, displaced))
+  const launched = ricochet ? ricochetMoves(src, own, bundles, displaced, airThrow !== null, (id) => anims?.picks[id] !== undefined) : null
+  if (launched) notes.push(launched.note)
   if (shooter) notes.push(...gunMoves(src, base, own, bundles, models[0], shooter, size, plainModel))
   // Reworks every played record whose role isn't null, one copy per role and record.
   const rework = (roleOf: (m: nmstool.Motion) => holster.Role | null, make: (role: holster.Role, anim: string, rec: ngbtool.Record) => ngbtool.Record): number => {
@@ -1243,6 +1246,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
       })
       for (const m of states) own.set({ ...m, anim: named })
       displaced.add(anim)
+      if (launched?.anims.has(anim)) launched.anims.add(named.toLowerCase())
       held++
     }
     return held
@@ -1251,7 +1255,7 @@ export function motionFiles(src: GameSource, base: R.BaseCharacter, internal: st
   let thrownHeld = 0
   const gripped = (prop: holster.Prop, anim: string, rec: ngbtool.Record): ngbtool.Record => {
     // the shield throw launches the prop instead of flying it
-    const flying = shield ? null : (flights.get(anim) ?? selfFlight(rec, models[0], size))
+    const flying = shield || launched?.anims.has(anim) ? null : (flights.get(anim) ?? selfFlight(rec, models[0], size))
     if (!flying) return holster.holdProp(rec, models[0], prop)
     thrownHeld++
     return holster.throwHeld(rec, models[0], prop, holster.flightOf(models[0], flying.rec, flying.release, flying.caught, flying.toSrc, flying.toOut))
@@ -1448,40 +1452,58 @@ function shotMoves(src: GameSource, own: nmstool.MotionSet, bundles: Map<string,
   return notes
 }
 
-// Ranged attack records launch the shield and other attacks don't.
-function shieldMoves(src: GameSource, own: nmstool.MotionSet, bundles: Map<string, ngbtool.Record[]>, displaced: Set<string>): string {
-  const groups = new Map<string, [boolean, string, nmstool.Motion[]]>()
+// Attacks that `launches` returns null for no longer launch anything.
+function launchMoves(src: GameSource, own: nmstool.MotionSet, bundles: Map<string, ngbtool.Record[]>, displaced: Set<string>,
+  launches: (state: string) => string | null, toThrow: (rec: ngbtool.Record, how: string) => ngbtool.Record, endPause = true): { launched: nmstool.Motion[]; stopped: number } {
+  const groups = new Map<string, [string | null, string, nmstool.Motion[]]>()
   for (const m of resolved(src, own, holds(bundles)).values()) {
     const category = MOVE_IDS.get(MOVE_OF.get(m.state.toLowerCase()) ?? '')?.category
-    if (!category || category === 'Carrying and weapons' || category === 'Throws') continue
-    const throws = shieldmod.STATES.includes(m.state.toLowerCase())
-    const key = `${throws} ${m.anim.toLowerCase()}`
-    if (!groups.has(key)) groups.set(key, [throws, m.anim.toLowerCase(), []])
+    if (!category || category === 'Carrying and weapons') continue
+    const how = launches(m.state.toLowerCase())
+    const key = `${how} ${m.anim.toLowerCase()}`
+    if (!groups.has(key)) groups.set(key, [how, m.anim.toLowerCase(), []])
     groups.get(key)![2].push(m)
   }
-  let launched = 0, stopped = 0
-  let thrower: nmstool.Motion | null = null
-  for (const [throws, anim, states] of groups.values()) {
+  let stopped = 0
+  const launched: nmstool.Motion[] = []
+  for (const [how, anim, states] of groups.values()) {
     const found = SLOTS.flatMap((slot): [string, ngbtool.Record][] => {
       const rec = bundles.get(slot)?.find((r) => r.name.toLowerCase() === anim)
       return rec ? [[slot, rec]] : []
     })
     if (!found.length) continue
-    if (throws && !found[0][1].events.some(([, t]) => t === projectiles.FIRE)) continue
-    const out = found.map(([, rec]) => (throws ? shieldmod.throwRecord(rec) : shieldmod.noLaunch(rec)))
+    if (how !== null && !found[0][1].events.some(([, t]) => t === projectiles.FIRE)) continue
+    const out = found.map(([, rec]) => (how !== null ? toThrow(rec, how) : shieldmod.noLaunch(rec)))
     if (!out.some((r, i) => r !== found[i][1])) continue
     const named = ownName(out[0])
     found.forEach(([slot], i) => {
       const into = bundles.get(slot)!
       if (!into.some((r) => r.name.toLowerCase() === named.toLowerCase())) into.push({ ...out[i], name: named })
     })
-    for (const m of states) own.set({ ...m, anim: named })
+    for (const m of states) own.set({ ...m, anim: named, ...(how !== null && !endPause && { opts: m.opts.filter((o) => o.toLowerCase() !== 'endpause') }) })
     displaced.add(anim)
-    if (throws) {
-      launched++
-      thrower ??= { ...states[0], anim: named }
-    } else stopped++
+    if (how !== null) launched.push({ ...states[0], anim: named })
+    else stopped++
   }
+  return { launched, stopped }
+}
+
+// Imported clips play to the end, and the base's are cut short after the release.
+function ricochetMoves(src: GameSource, own: nmstool.MotionSet, bundles: Map<string, ngbtool.Record[]>, displaced: Set<string>, air: boolean,
+  imported: (id: string) => boolean): { anims: Set<string>; note: string } {
+  const throws = new Map([...basemoves.THROW_MOVES, ...(air ? [basemoves.AIR_STATE] : [])].map((id) => [id.toLowerCase(), imported(id) ? 'whole' : 'cut']))
+  const { launched, stopped } = launchMoves(src, own, bundles, displaced, (state) => throws.get(state) ?? null, (rec, how) => ricochetmod.throwRecord(rec, how === 'cut'), false)
+  if (!launched.length) throw new LabError('the baton ricochet needs a baton throw that launches (event 0x04), and none of them does')
+  return {
+    anims: new Set(launched.map((m) => m.anim.toLowerCase())),
+    note: `baton ricochet: ${launched.length} throw animation${launched.length === 1 ? '' : 's'} launch the baton, and other moves can start ${ricochetmod.FREE} frames after the release${stopped ? `; ${stopped} other animation${stopped === 1 ? '' : 's'} no longer launch anything` : ''}`,
+  }
+}
+
+// Ranged attack records launch the shield and other attacks don't.
+function shieldMoves(src: GameSource, own: nmstool.MotionSet, bundles: Map<string, ngbtool.Record[]>, displaced: Set<string>): string {
+  const { launched: throwers, stopped } = launchMoves(src, own, bundles, displaced, (state) => (shieldmod.STATES.includes(state) ? 'throw' : null), (rec) => shieldmod.throwRecord(rec))
+  const launched = throwers.length, thrower = throwers[0]
   if (!thrower) throw new LabError('the shield throw needs a ranged attack that launches (event 0x04), and this one does not')
   const added = !resolved(src, own, holds(bundles)).has(shieldmod.ADDED.toLowerCase())
   // The ranged state never stops its clip, so a held last frame would block the energy recharge

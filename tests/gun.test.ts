@@ -296,15 +296,22 @@ describe('gun', () => {
     expect(out.pointers.length).toBe(5)
   })
 
-  it("counts the laser and the gun's effects in the tint's budget, from exact measures or from a disc's figures", () => {
+  it("counts the laser's, the gun's and the baton's effects in the tint's budget, from exact measures or from a disc's figures", () => {
     const c = imperfect.newCharacter()
-    const m: budget.Measure = { laser: () => 1000, gun: (f) => (f ? 300 : 200), grenade: () => 0, blood: () => 0 }
+    const m: budget.Measure = { laser: () => 1000, gun: (f) => (f ? 300 : 200), grenade: () => 0, blood: () => 0, baton: (t) => (t ? 60 : 50) }
     const plain = budget.sharedBytes(c, m)
     c.zButton = { stealth: null, costume: null, stats: null, size: null, bullet: null, laser: imperfect.defaultLaser(), impersonate: null, requires: {}, gun: imperfect.defaultGun('right') }
     expect(budget.sharedBytes(c, m) - plain).toBe(1300)
-    const fig = budget.fromFigures({ laser: [10, 20], gun: [1, 2, 3], grenade: 0, blood: { one: 0, two: 0, hidden: 0, half: 0 } })
+    const fig = budget.fromFigures({ laser: [10, 20], gun: [1, 2, 3], grenade: 0, blood: { one: 0, two: 0, hidden: 0, half: 0 }, baton: { plain: 4, one: 5, two: 6, hidden: 7 } })
     expect([fig.laser(imperfect.defaultLaser()), fig.laser({ ...imperfect.defaultLaser(), alt_color: '#00FF00' })]).toEqual([10, 20])
     expect([fig.gun(undefined), fig.gun(true), fig.gun({ color: '#FF0000', alt_color: '#ff0000' }), fig.gun({ color: '#FF0000', alt_color: '#00FF00' })]).toEqual([1, 2, 2, 3])
     expect(budget.sharedBytes(c, budget.fromFigures(undefined))).toBe(plain)
+    const trail = (color: string, alt_color: string) => ({ color, alt_color })
+    expect([undefined, trail('#FF0000', '#ff0000ff'), trail('#FF0000', '#00FF0000'), trail('#FF0000', '#FF000080'), trail('#FF000000', '#00FF0000')].map(fig.baton)).toEqual([4, 5, 5, 6, 7])
+    const d = imperfect.newCharacter()
+    d.baseMoves = { shield_throw: { return: 'physics' } }
+    expect(budget.sharedBytes(d, m) - plain).toBe(50)
+    d.baseMoves = { ricochet: { ...imperfect.defaultRicochet(), trail: trail('#FF0000', '#FF0000') } }
+    expect(budget.sharedBytes(d, m) - plain).toBe(60)
   })
 })

@@ -11,7 +11,7 @@ import * as nfxtool from '../mnroi/nfxtool'
 import * as nvbtool from '../mnroi/nvbtool'
 import { AURA_TINTS, type Cloth, type Eyes, type Flames, type Trails } from '../package/imperfect'
 import * as auraparts from './auraparts'
-import { hlsToRgb, rgbToHls } from './colorsys'
+import { hexAlpha, hexRgb, hlsToRgb, rgbToHls } from './colorsys'
 import * as effectsets from './effectsets'
 import * as flames from './flames'
 import { type BuildTarget, effectPrefix, GAMECUBE } from './target'
@@ -202,16 +202,7 @@ export function copyPrefix(internal: string, alt: boolean, rules: EffectRules = 
   return effectPrefix(internal, rules) + (alt ? 'a' : 'f')
 }
 
-export function hexRgb(color: string): [number, number, number] {
-  const c = color.replace(/^#+/, '')
-  return [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4, 6), 16)]
-}
-
-// The opacity of #RRGGBBAA, 0-255 (255 when there is no AA).
-export function hexAlpha(color: string): number {
-  const c = color.replace(/^#+/, '')
-  return c.length >= 8 ? parseInt(c.slice(6, 8), 16) : 255
-}
+export { hexAlpha, hexRgb }
 
 export function tint(rgb: number[], target: number[]): [number, number, number] {
   const [, l] = rgbToHls(...(rgb.map((c) => Math.max(0.0, Math.min(255.0, c)) / 255.0) as [number, number, number]))

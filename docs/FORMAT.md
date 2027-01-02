@@ -283,6 +283,17 @@ Daredevil (`daredevil`):
   - `rotation`: three numbers from -180 to 180, default `[0, 0, 0]`, degrees about X, Y and Z, turning the prop about its middle.
 - `shield_throw`: optional, PSP Captain America's shield throw in place of the baton throw: `SuperAttackFar` and `SuperRangedAttack` launch what is fixed to game bone 39 as a projectile. Requires a prop on bone 39, `grip`, `throw_cable: false`, no `no_throw`, `throw_reach` or `air_throw`, and no `projectile` swap or removal.
   - `return`: `physics` (default, as on the PSP) or `fly_back` (turns back to the hand).
+- `ricochet`: optional, launches what is fixed to game bone 39 (the baton) as a bouncing projectile in `SuperAttackFar`, `RangedAttack`, `DodgeExitSuperAttack` and, with `air_throw`, `SuperJumpAttack`. Requires a prop on bone 39 and `throw_cable: false`. Can't be combined with `no_throw` or `shield_throw`, nor with a `projectile` swap or removal, nor with `SuperAttackFar`, `RangedAttack` or `DodgeExitSuperAttack` in `moves`, `move_idle` or `move_reach`.
+  - `min_bounces`: a whole number from 1 to 10, default 1, the bounces it makes before it may come back.
+  - `max_bounces`: a whole number from `min_bounces` to 10, default 3 (or `min_bounces`, if higher), the bounces after which it comes back.
+  - `knockback`: `true` (default) knocks back the fighters it hits, as the base's baton throw does; `false` makes them stumble, as `shield_throw` does.
+  - `repeat_hits`: `true` (default) lets a throw hit the same fighter or object again after another bounce; `false` makes it hit each of them once.
+  - `debris`: `true` (default) lets it bounce off the loose pieces that broken objects leave behind; `false` makes it ignore them.
+  - `return_time`: seconds from 0 to 30, default 5, until a baton that was dropped or fell off the arena is back in the hand by itself.
+  - `damage`: optional, a whole number from 1 to 1000, what each hit takes from a fighter or an object. Left out, it's the baton throw's: `gameplay.attack_damage_throw`, else `attack_damage_3`, else the base's own.
+  - `trail`: optional, the color of the streak and glow behind it. Left out, the streak is white and the glow blue.
+    - `color`, `alt_color`: `#RRGGBB` or `#RRGGBBAA`, per costume. `color` left out is `#D7E1FF`, `alt_color` left out is `color`. Opacity `00` hides it.
+  - `throw_reach` and `air_throw_reach` set how far it flies before the first bounce, and `throw_return` only affects `SuperRiseAttack`.
 
 ### `moves`
 Moves taken from other bases: move id -> the base (not the character's own) whose animations it gets. Ids are motion-set state names, listed in `MOVES` in `src/core/build/moves.ts`; a throw or a sequence is one id covering its parts (`SuperThrow` includes the female, brute and victim versions).

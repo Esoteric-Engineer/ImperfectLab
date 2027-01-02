@@ -292,6 +292,63 @@ describe('round trip', () => {
     rejected(read({}, 'wolverine'), 'Daredevil')
   })
 
+  it('saves and loads the baton ricochet, which needs the prop and the baton throws as they are', () => {
+    const c = character()
+    c.base = 'daredevil'
+    c.baseMoves = { ricochet: imperfect.defaultRicochet() }
+    const errors = (x: imperfect.Character) => imperfect.problems(x).filter(([l]) => l === 'error').map(([, m]) => m).join(' ')
+    expect(errors(c)).toContain('bone 39')
+    expect(errors(c)).toContain('cable')
+    c.materials[0].bind = 39
+    c.baseMoves.throw_cable = false
+    expect(errors(c)).toBe('')
+    const clash = (edit: (x: imperfect.Character) => void, text: string) => {
+      const d = imperfect.load(imperfect.save(c))
+      edit(d)
+      expect(errors(d)).toContain(text)
+    }
+    clash((x) => (x.baseMoves.no_throw = 'in_hand'), 'baton throw, which is off')
+    clash((x) => (x.baseMoves.shield_throw = { return: 'physics' }), 'both launch what the hand holds')
+    clash((x) => (x.projectile.remove = true), 'projectile removal')
+    clash((x) => (x.projectile.on = true), "another can't be swapped in")
+    clash((x) => (x.moves = { RangedAttack: 'elektra' }), 'taken from another character')
+    clash((x) => (x.moveReach = { SuperAttackFar: { distance: 9 } }), 'is stretched')
+    clash((x) => (x.moveIdle = ['DodgeExitSuperAttack']), 'plays the idle')
+    c.baseMoves = { ...c.baseMoves, throw_reach: 20, air_throw: true, air_throw_reach: 12, throw_return: true, grip: imperfect.defaultGrip('left'), ricochet: { min_bounces: 2, max_bounces: 10, knockback: false, repeat_hits: false, debris: false, return_time: 2.5, damage: 45, trail: { color: '#FF0000', alt_color: '#00FF0000' } } }
+    expect(errors(c)).toBe('')
+    expect(imperfect.problems(c).some(([, m]) => m.includes("can't aim up or down"))).toBe(false)
+    expect(imperfect.longThrows(c)).toBe(false)
+    expect(imperfect.load(imperfect.save(c)).baseMoves).toEqual(c.baseMoves)
+    const glb = makeGlb()
+    const read = (v: Json, base = 'daredevil') => withManifest({ 'model/model.glb': glb }, (m) => { m.base = base; m.base_moves = { ricochet: v } })
+    const bounces = (v: Json) => imperfect.load(read(v)).baseMoves.ricochet
+    expect(bounces({})).toEqual({ min_bounces: 1, max_bounces: 3, knockback: true, repeat_hits: true, debris: true, return_time: 5 })
+    expect(bounces({ min_bounces: 5 })).toMatchObject({ min_bounces: 5, max_bounces: 5 })
+    expect(bounces({ max_bounces: 1 })).toMatchObject({ min_bounces: 1, max_bounces: 1 })
+    expect(bounces({ knockback: false })).toMatchObject({ knockback: false })
+    expect(bounces({ repeat_hits: false })).toMatchObject({ knockback: true, repeat_hits: false })
+    expect(bounces({ debris: false, return_time: 0 })).toMatchObject({ debris: false, return_time: 0 })
+    expect(bounces({ return_time: 2.5 })).toMatchObject({ debris: true, return_time: 2.5 })
+    expect(bounces({ damage: 12 })).toMatchObject({ damage: 12 })
+    expect(bounces({ damage: null, trail: null, debris: null, return_time: null })).toEqual(imperfect.defaultRicochet())
+    expect(bounces({ trail: {} })!.trail).toEqual({ color: imperfect.RICOCHET_TRAIL, alt_color: imperfect.RICOCHET_TRAIL })
+    expect(bounces({ trail: { color: '#FF000080' } })!.trail).toEqual({ color: '#FF000080', alt_color: '#FF000080' })
+    for (const v of [0, 1001, 2.5]) rejected(read({ damage: v }), 'ricochet.damage')
+    rejected(read({ trail: { color: 'red' } }), 'ricochet.trail.color')
+    rejected(read({ trail: { alt_color: 7 } }), 'ricochet.trail.alt_color')
+    rejected(read({ trail: { colour: '#FF0000' } }), 'ricochet.trail')
+    rejected(read({ knockback: 'yes' }), 'ricochet.knockback')
+    rejected(read({ repeat_hits: 1 }), 'ricochet.repeat_hits')
+    rejected(read({ debris: 'no' }), 'ricochet.debris')
+    for (const v of [-1, 30.5, '5']) rejected(read({ return_time: v }), 'ricochet.return_time')
+    rejected(read({ min_bounces: 0 }), 'ricochet.min_bounces')
+    rejected(read({ max_bounces: 11 }), 'ricochet.max_bounces')
+    rejected(read({ min_bounces: 1.5 }), 'ricochet.min_bounces')
+    rejected(read({ min_bounces: 4, max_bounces: 2 }), 'at least min_bounces')
+    rejected(read({ bounces: 2 }), 'ricochet')
+    rejected(read({}, 'wolverine'), 'Daredevil')
+  })
+
   it('saves and loads moves held apart from the holster default', () => {
     const c = character()
     c.base = 'daredevil'

@@ -1,11 +1,11 @@
-import { airThrows, type Character, damageStages, glides, gunOf, longThrows, noWallRunUp, shieldThrows, throwReturns, wallDiveRange } from '../package/imperfect'
+import { airThrows, type Character, damageStages, glides, gunOf, longThrows, noWallRunUp, ricochets, shieldThrows, throwReturns, wallDiveRange } from '../package/imperfect'
 import { hasAny as hasCel } from './cel'
 import { writesDepth } from './cloth'
 import { laserOf, ownSounds, pulls, splitsCharge, stretchReturns, throwsDamage } from './patch'
 
 // What a character needs from main.dol patches, for targets that have to provide it another way.
 export type DolFeature =
-  | 'long_throw' | 'stretch_return' | 'charge_rate' | 'air_throw' | 'shield_throw' | 'throw_return' | 'throw_damage' | 'sounds'
+  | 'long_throw' | 'stretch_return' | 'charge_rate' | 'air_throw' | 'shield_throw' | 'ricochet' | 'throw_return' | 'throw_damage' | 'sounds'
   | 'z_energy' | 'z_stealth' | 'z_costume' | 'z_stats' | 'z_size' | 'z_bullet_time' | 'damage_stages' | 'gun' | 'laser'
   | 'impersonate_moves' | 'impersonate_model' | 'impersonate_stats' | 'glide' | 'gun_burst' | 'gun_flash' | 'gun_cutscenes' | 'props' | 'grenade' | 'shot' | 'shot_pierce'
   | 'wall_run_up' | 'wall_dive' | 'blood' | 'cel' | 'range_pull' | 'cloth_depth' | 'cloth_body'
@@ -18,6 +18,7 @@ export function dolFeatures(c: Character): DolFeature[] {
     ['charge_rate', splitsCharge(c)],
     ['air_throw', airThrows(c)],
     ['shield_throw', shieldThrows(c)],
+    ['ricochet', ricochets(c)],
     ['throw_return', throwReturns(c)],
     ['throw_damage', throwsDamage(c)],
     ['sounds', ownSounds(c)],

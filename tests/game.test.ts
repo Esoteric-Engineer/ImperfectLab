@@ -23,6 +23,7 @@ import * as projectiles from '../src/core/build/projectiles'
 import * as props from '../src/core/build/props'
 import * as projectileswap from '../src/core/build/projectileswap'
 import * as reach from '../src/core/build/reach'
+import * as ricochet from '../src/core/build/ricochet'
 import { buildSecret } from '../src/core/build/secret'
 import * as shaders from '../src/core/build/shaders'
 import * as shield from '../src/core/build/shield'
@@ -240,6 +241,54 @@ describe.skipIf(!ISO)('main.dol', () => {
     expect(f32be(out, cap + 0xd8)).toBeCloseTo(0.7, 5)
     expect(equal(D.moveHooks(dol, [{ internal: 'Synth', drop: 0.85 }], []), D.airThrow(dol, [{ internal: 'Synth', drop: 0.85 }]))).toBe(true)
     expect(() => D.moveHooks(out, [], [entry('Synth')])).toThrow(LabError)
+  })
+
+  it('adds the ricochet\'s touch and wall hooks and longer table, for a disc with a shield thrower too', () => {
+    const dol = gameSource().dol
+    const thrower = (internal: string): D.ShieldCharacter => shield.character(internal, 'fly_back', 'sysh0', 39, [0.5, 0, 1.4], 1)
+    const bouncer = ricochet.character('Cap', { min_bounces: 2, max_bounces: 7, knockback: true, repeat_hits: false, debris: true, return_time: 5 }, 20, 12, 'casp0', 39, [0.5, 0, 1.4], 1)
+    const out = D.moveHooks(dol, [], [thrower('Synth'), bouncer], ['Cap'])
+    const word = (d: Uint8Array, va: number) => u32be(d, D.fileOffset(d, va))
+    const target = (va: number) => va + (((word(out, va) & 0x3fffffc) << 6) >> 6)
+    const sh = target(0x800f14d8)
+    const at = D.RICOCHET_AT
+    for (const [va, old, to] of [[0x800f14d8, 0x4bf5eee1, at.spawn], [0x801a4a0c, 0x801e00ec, at.pose], [0x800cc124, 0x7c601b78, at.pressed],
+      [0x80030188, 0x4804e511, at.damage], [0x800de9bc, 0x4bfb932d, at.play], [0x800a033c, 0x4bfff9c9, at.hit], [0x8009ebe0, 0x48001375, at.touch], [0x8009eeac, 0x48000e59, at.wall], [0x800a0804, 0x4bffa849, at.air]]) {
+      expect(word(dol, va)).toBe(old)
+      expect(word(out, va) & 0xfc000003).toBe(0x48000001)
+      expect(target(va) - sh).toBe(to)
+    }
+    for (const to of [at.spawn, at.pose, at.touch, at.wall, at.air]) expect(word(out, sh + to) >>> 16).toBe(0x9421)
+    const code = D.fileOffset(out, sh)
+    const names = latin1(out.subarray(code, code + 0x2800))
+    const synth = code + names.indexOf('plr_synth'), cap = code + names.indexOf('plr_cap')
+    expect(cap - synth).toBe(0x100)
+    expect(u32be(out, synth - 4)).toBe(2)
+    expect([...out.subarray(synth - 4 - 4 * 0xc0, synth - 4)].every((b) => b === 0)).toBe(true)
+    expect([out[synth + 0xa1], out[cap + 0xa1]]).toEqual([1, 2])
+    expect([...out.subarray(synth + 0xdc, synth + 0x100)].every((b) => b === 0)).toBe(true)
+    expect([u32be(out, cap + 0xdc), u32be(out, cap + 0xe0), u32be(out, cap + 0xf8), u32be(out, cap + 0xfc)]).toEqual([2, 7, 5000, 0x6f0001])
+    expect([f32be(out, cap + 0xe4), f32be(out, cap + 0xe8), f32be(out, cap + 0xec)]).toEqual([20, 12, 20])
+    const plain = D.moveHooks(dol, [], [thrower('Synth')])
+    for (const va of [0x8009ebe0, 0x8009eeac, 0x800a0804]) expect(word(plain, va)).toBe(word(dol, va))
+    expect(() => D.moveHooks(out, [], [bouncer])).toThrow(LabError)
+  })
+
+  it('keeps a lost ricochet baton for its return time, and leaves loose pieces out of its targets', () => {
+    for (const [return_time, debris] of [[5, true], [0, false], [30, false]] as const) {
+      const r = { ...imperfect.defaultRicochet(), return_time, debris }
+      const entry = ricochet.character('Cap', r, 20, 0, 'casp0', 39, [0.5, 0, 1.4], 1), { lifeMs } = entry
+      expect(lifeMs).toBe(20000 + return_time * 1000)
+      for (const t of ricochet.templatesFor('Cap', r, 30, [null, null])) expect(R.u32(t.get(0x04))).toBeGreaterThan(lifeMs)
+      const out = D.moveHooks(gameSource().dol, [], [entry])
+      const at = latin1(out).indexOf('plr_cap')
+      expect([u32be(out, at + 0xbc), u32be(out, at + 0xf8), u32be(out, at + 0xfc)]).toEqual([lifeMs, return_time * 1000, debris ? 0x6f0000 : 0x670000])
+    }
+  })
+
+  it('catches a small character\'s ricochet baton from as far as a full-size one\'s', () => {
+    const radius = (size: number) => ricochet.character('Cap', imperfect.defaultRicochet(), 20, 0, 'casp0', 39, [0.5, 0, 1.4], size).radius
+    expect([0.1, 0.5, 1, 2].map(radius)).toEqual([1, 1, 1, 2])
   })
 
   it('sends listed characters\' fighter hits to the prop hit\'s baton return', () => {
@@ -1703,6 +1752,143 @@ describe.skipIf(!ISO)('base moves', () => {
     expect(imperfect.problems(c).some(([l, m]) => l === 'error' && m.includes('Baton held in'))).toBe(true)
   })
 
+  it('launches the baton for the ricochet from every baton throw, and frees the thrower right after', () => {
+    const c = daredevil()
+    c.materials[0].bind = basemoves.BATON
+    c.baseMoves = { throw_cable: false, throw_reach: 20, ricochet: { ...imperfect.defaultRicochet(), min_bounces: 2, max_bounces: 4 } }
+    c.gameplay = { attack_damage_throw: 30 }
+    const r = new Builder(src(), c).build()
+    const T = new R.Templates(r.sets.get('Misc/Global.not')!)
+    for (const alt of [false, true]) {
+      const t = T.get(shield.templateName('Synth', alt))
+      expect([0x06, 0x07, 0x4a, 0x4b, 0x4d].map((id) => R.u32(t.get(id)))).toEqual([3, 1, 0x401, 30, shield.KNOCKBACK])
+      expect(R.u32(t.get(0x04))).toBeGreaterThan(20000)
+      const [, models] = ngmtool.read(r.adds.get(`Bundles/synth${alt ? '_alt' : ''}.ngm`)!)
+      expect(models.some((m) => m.name === shield.modelName('Synth', alt))).toBe(true)
+      expect(models[0].attachments.some(([n, k, i]) => n === basemoves.BATON && k === projectiles.SPAWN_KIND && i === projectiles.LAUNCH_INDEX)).toBe(true)
+    }
+    expect(R.u32(T.get('act_Synth').get(0x32))! & shield.RANGED_ABILITY).toBe(0)
+    const nvb = nvbtool.parseNvb(r.adds.get('Misc/PLAYER_Synth.nvb')!)
+    const fields = nvbtool.parseNdb(src().entry('Misc/defaults.ndb')).fields('PLAYER')
+    expect(nvb.slots(tuning.AIM_RANGE, fields[tuning.AIM_RANGE][1])!.map((v) => new DataView(v.buffer, v.byteOffset).getFloat32(0, true))).toEqual(new Array(tuning.SLOTS).fill(20))
+    const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions()
+    const recs = ngbtool.parse(r.adds.get('Bundles/synth.ngb')!)
+    const clip = (state: string) => recs.find((x) => x.name.toLowerCase() === set.get(state)!.anim.toLowerCase())!
+    for (const state of ricochet.STATES) {
+      const rec = clip(state), types = rec.events.map(([, t]) => t)
+      const fire = projectiles.firstShot(rec)!
+      expect(types.some((t) => [0x56, 0x57, 0x53, 0x39, 0x3a, basemoves.MIRROR_EVENT].includes(t))).toBe(false)
+      expect(types.filter((t) => t === projectiles.FIRE).length).toBe(1)
+      expect(rec.events.filter(([, t]) => t === ricochet.ALLOW_CANCEL).map(([f]) => f)).toEqual([fire + ricochet.FREE])
+      expect(rec.length).toBe(fire + ricochet.FOLLOW)
+      expect(Math.max(...rec.events.map(([f]) => f), ...rec.tracks.flatMap(([, , k]) => k.map(([f]) => f)))).toBeLessThanOrEqual(rec.length)
+      expect(set.get(state)!.opts).not.toContain('endpause')
+    }
+    expect(clip('superriseattack').events.some(([, t]) => t === projectiles.FIRE)).toBe(false)
+    expect(r.shield).toBeNull()
+    expect(r.ricochet).toMatchObject({ internal: 'Synth', bone: basemoves.BATON, ricochet: { min: 2, max: 4, reach: 20, airReach: 0, leg: 20, once: false, debris: true } })
+    expect(r.notes.some((n) => n.includes('hitting for 30') && n.includes('2 to 4 bounces'))).toBe(true)
+    const plain = new Builder(src(), { ...daredevil(), gameplay: c.gameplay }).build().dol!
+    expect(equal(r.dol!, D.moveHooks(plain, [], [r.ricochet!]))).toBe(true)
+  })
+
+  it('ricochets the air throw too, in either hand, and lets an imported throw play on', () => {
+    const c = daredevil()
+    c.materials[0].bind = basemoves.BATON
+    c.baseMoves = { throw_cable: false, air_throw: true, air_throw_reach: 12, throw_return: true, grip: imperfect.defaultGrip('left'), ricochet: { ...imperfect.defaultRicochet(), knockback: false } }
+    const r = new Builder(src(), c).build()
+    expect(R.u32(new R.Templates(r.sets.get('Misc/Global.not')!).get(shield.templateName('Synth', false)).get(0x4d))).toBe(shield.STUMBLE)
+    expect(r.ricochet).toMatchObject({ bone: basemoves.LEFT_BATON, ricochet: { airReach: 12 } })
+    const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions()
+    const recs = ngbtool.parse(r.adds.get('Bundles/synth.ngb')!)
+    const air = recs.find((x) => x.name.toLowerCase() === set.get(basemoves.AIR_STATE.toLowerCase())!.anim.toLowerCase())!
+    expect(air.events.filter(([, t]) => t === projectiles.FIRE).length).toBe(1)
+    expect(air.events.some(([, t]) => t === ricochet.ALLOW_CANCEL)).toBe(true)
+    const rec = ngbtool.parse(src().entry('Bundles/daredevil.ngb')).find((x) => x.name === 'Daredevil_RangedAttack.nad')!
+    expect(ricochet.throwRecord(rec, false).length).toBe(rec.length)
+    expect(ricochet.throwRecord(rec, true).length).toBe(projectiles.firstShot(rec)! + ricochet.FOLLOW)
+  })
+
+  it('launches no second baton from a borrowed throw, for the ricochet and the shield throw', () => {
+    for (const thrown of [{ ricochet: imperfect.defaultRicochet() }, { shield_throw: { return: 'physics' as const } }]) {
+      const c = daredevil()
+      c.materials[0].bind = basemoves.BATON
+      c.baseMoves = { throw_cable: false, grip: imperfect.defaultGrip('right'), ...thrown }
+      c.moves = { SuperThrow: 'johnnyohm' }
+      const r = new Builder(src(), c).build()
+      const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions()
+      const recs = [...r.adds].filter(([n]) => n.endsWith('.ngb')).flatMap(([, b]) => ngbtool.parse(b))
+      const fires = (state: string) => recs.find((x) => x.name.toLowerCase() === set.get(state)!.anim.toLowerCase())!.events.filter(([, t]) => t === projectiles.FIRE).length
+      const states = moves.MOVES.find((m) => m.id === 'SuperThrow')!.states.map((s) => s.toLowerCase()).filter((s) => recs.some((x) => x.name.toLowerCase() === set.get(s)?.anim.toLowerCase()))
+      expect(states.length).toBe(6)
+      expect(states.map(fires)).toEqual(states.map(() => 0))
+      expect(fires('rangedattack')).toBe(1)
+    }
+  })
+
+  it('keeps a fixed grip\'s baton in the hand through a ricochet throw, with a gun too', () => {
+    const c = daredevil()
+    for (const [bone, joint] of [[basemoves.BATON, 'mixamorig:RightHandRing2'], [basemoves.LEFT_BATON, 'mixamorig:LeftHandRing2']] as const) {
+      c.mapping.set(bone, joint)
+      c.overrides.set(joint, bone)
+    }
+    c.baseMoves = { throw_cable: false, grip: imperfect.defaultGrip('right'), ricochet: imperfect.defaultRicochet() }
+    c.zButton = { stealth: null, costume: null, stats: null, size: null, bullet: null, laser: null, impersonate: null, requires: {}, gun: imperfect.defaultGun('left') }
+    const r = new Builder(src(), c).build()
+    const set = nmstool.parse(r.adds.get('Motions/Synth.nms')!).motions()
+    const recs = ngbtool.parse(r.adds.get('Bundles/synth.ngb')!)
+    for (const state of ricochet.STATES) {
+      const rec = recs.find((x) => x.name.toLowerCase() === set.get(state)!.anim.toLowerCase())!
+      const [, , keys] = rec.tracks.find(([b, ch]) => b === basemoves.BATON && ch === 1)!
+      expect(Math.max(...keys.map(([, k]) => Math.hypot(...ngbtool.translation(k))))).toBeLessThan(0.2)
+    }
+  })
+
+  it('gives the ricochet its own damage and trail color, and hides a transparent trail', () => {
+    const built = (edit: Partial<imperfect.Ricochet>, gameplay: imperfect.Character['gameplay'] = {}) => {
+      const c = daredevil()
+      c.materials[0].bind = basemoves.BATON
+      c.gameplay = gameplay
+      c.baseMoves = { throw_cable: false, ricochet: { ...imperfect.defaultRicochet(), ...edit } }
+      const r = new Builder(src(), c).build()
+      const T = new R.Templates(r.sets.get('Misc/Global.not')!)
+      const by = new Map(nfxtool.blocks(nfxtool.readNfx(r.sets.get('Misc/game.nfx')!)).map((b) => [b.name, b]))
+      const look = (alt: boolean) => {
+        const name = R.text(T.get(shield.templateName('Synth', alt)).get(0x28))
+        if (!name) return null
+        const parts = by.get(name)!.lines.map(nfxtool.tokens).filter(([k]) => k === 'effectname').map(([, n]) => by.get(n)!)
+        return parts.map((b) => b.lines.map(nfxtool.tokens).filter(([k]) => ['startcol', 'endcol', 'material'].includes(k)).map(([, v]) => v))
+      }
+      return { hit: R.u32(T.get(shield.templateName('Synth', false)).get(0x4b)), looks: [look(false), look(true)], notes: r.notes.join(' ') }
+    }
+    const plain = built({})
+    const blue = [['(200,215,225,255)', '(0,150,170,220)'], ['GE_PAR_LensFlare1_blue', '(180,180,180,180)']]
+    expect(plain.hit).toBe(15)
+    expect(plain.looks).toEqual([blue, blue])
+    expect(plain.notes).not.toContain('its trail is')
+    expect(built({}, { attack_damage_3: 22 }).hit).toBe(22)
+    expect(built({}, { attack_damage_3: 22, attack_damage_throw: 30 }).hit).toBe(30)
+    const own = built({ damage: 50, trail: { color: '#FF000080', alt_color: '#00FF0000' } }, { attack_damage_throw: 30 })
+    expect(own.hit).toBe(50)
+    expect(own.looks).toEqual([[['GE_tracer', '(100,255,0,0)', '(0,255,0,0)'], ['GE_PAR_lensFlare_01_BW', '(90,255,0,0)']], null])
+    expect(own.notes).toContain('hitting for 50')
+    expect(own.notes).toContain('its trail is #FF000080 and hidden')
+    expect(built({ trail: { color: '#FF000000', alt_color: '#00000000' } }).looks).toEqual([null, null])
+  })
+
+  it('puts a ricochet and a shield throw on one disc', () => {
+    const a = daredevil(), b = daredevil()
+    for (const c of [a, b]) c.materials[0].bind = basemoves.BATON
+    a.baseMoves = { throw_cable: false, ricochet: imperfect.defaultRicochet() }
+    b.internalName = 'Other'
+    b.displayName = 'OTHER'
+    b.baseMoves = { throw_cable: false, grip: imperfect.defaultGrip('right'), shield_throw: { return: 'physics' } }
+    const r = buildBatch(src(), [a, b])
+    expect(r.ricochets.map((x) => x.internal)).toEqual(['Synth'])
+    expect(r.shields.map((x) => x.internal)).toEqual(['Other'])
+    expect(u32be(r.dol!, D.fileOffset(r.dol!, 0x8009ebe0))).not.toBe(0x48001375)
+  })
+
   it('refuses a reach on a throw that is off', () => {
     const c = daredevil()
     c.baseMoves = { no_throw: 'in_hand', throw_reach: 20 }
@@ -3005,6 +3191,23 @@ describe.skipIf(!ISO)('gun', () => {
     const plain = pair(), shooting = pair()
     for (const c of shooting) c.zButton = { stealth: null, costume: null, stats: null, size: null, bullet: null, laser: null, impersonate: null, requires: {}, gun: { ...imperfect.defaultGun('right'), flash: { color: '#FF8000', alt_color: '#00A0FF' } } }
     expect(batchTints(src(), shooting)[1]).toBeGreaterThan(batchTints(src(), plain)[1])
+  })
+
+  it("measures the baton's effect bytes for the pages as the build does, and counts them alone and in a batch", () => {
+    const fig = budget.fromFigures(effectFigures(src())), exact = budget.measure(() => new effects.Effects(src().entry('Misc/game.nfx')))
+    const looks = [undefined, ...[['#FF8000', '#FF8000'], ['#FF8000', '#00A0FF80'], ['#FF8000', '#00A0FF00'], ['#FF800000', '#00A0FF00']].map(([color, alt_color]) => ({ color, alt_color }))]
+    for (const t of looks) {
+      expect(exact.baton(t)).toBeGreaterThan(0)
+      expect(Math.abs(fig.baton(t) - exact.baton(t))).toBeLessThan(16)
+    }
+    const pair = (baseMoves: imperfect.Character['baseMoves']) => [
+      { ...tinted('daredevil'), aura: imperfect.newCharacter().aura, baseMoves }, { ...tinted('storm'), internalName: 'Other', aura: { mode: 'tint' as const, tint: 'all', color: '#40A0FF', alt_color: '#50FF50' } }]
+    const [plain] = pair({})
+    for (const moves of [{ ricochet: imperfect.defaultRicochet() }, { shield_throw: { return: 'physics' as const } }]) {
+      const [c] = pair(moves)
+      expect(budget.sharedBytes(c, exact) - budget.sharedBytes(plain, exact)).toBe(exact.baton(undefined))
+      expect(batchTints(src(), pair(moves))[1]).toBeGreaterThan(batchTints(src(), pair({}))[1])
+    }
   })
 
   it("keeps the muzzle flash off the launch-effect fields the character's own and swapped moves pick", () => {

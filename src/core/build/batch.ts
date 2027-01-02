@@ -8,7 +8,7 @@ import * as nfxtool from '../mnroi/nfxtool'
 import { Model } from '../model/glb'
 import * as mapping from '../model/mapping'
 import { Skeleton } from '../model/skeleton'
-import { airThrows, auraOff, auraSet, glides, glintOf, noWallRunUp, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
+import { airThrows, auraOff, auraSet, glides, glintOf, launchesBaton, noWallRunUp, throwReturns, type Character, gunOf, hasCutscenes, problems as characterProblems, type Problem } from '../package/imperfect'
 import * as auraparts from './auraparts'
 import * as blood from './blood'
 import * as cel from './cel'
@@ -22,6 +22,7 @@ import { impersonationData } from './impersonate'
 import * as moves from './moves'
 import * as laser from './laser'
 import * as projectileswap from './projectileswap'
+import * as shield from './shield'
 import { motionSetName, SLOTS } from './moves'
 import { airThrowCharacter, Builder, impersonates, mirrors, ownMotions, ownSounds, paintsReach, type PatchOutput, type Progress, Result, splitsCharge, throwsDamage, tuningFields, wallDives, write, zCharacters, healthCharacters, propShotDonor } from './patch'
 import { type BuildTarget, GAMECUBE } from './target'
@@ -63,6 +64,7 @@ export function batchTints(source: GameSource, chars: Batch, target: BuildTarget
     if (c.grenade && grenade.EXPLOSIONS[c.grenade.explosion]?.template === null) grenade.fragEffect(fx, `x${i}`)
     if (c.shot) projectileswap.copies(source, bases[i], fx, propShotDonor(c), `x${i}`, templates.namer(bases[i].t, `x${i}s`), () => null)
     if (c.blood) blood.build(fx, c.blood, `x${i}`)
+    if (launchesBaton(c)) shield.effects(fx, `x${i}`, c.baseMoves.ricochet?.trail)
     if (c.moveLines.color === null && c.moveLines.alt_color === null) return
     const prefixes: [string, string] = [`x${i}f`, `x${i}a`]
     if (Object.values(c.moveEffects).includes('theirs')) moves.planEffects(source, bases[i], c.moveEffects, fx, c.moveLines, prefixes, [], moves.movedEffects(source, bases[i], c.moves))
@@ -150,6 +152,7 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   r.bloods = results.flatMap((x) => (x.blood ? [x.blood] : []))
   r.lasers = results.flatMap((x) => (x.laser ? [x.laser] : []))
   r.shields = results.flatMap((x) => (x.shield ? [x.shield] : []))
+  r.ricochets = results.flatMap((x) => (x.ricochet ? [x.ricochet] : []))
   r.notes = [...notes, ...results.flatMap((x, i) => x.notes.map((n) => `${batch[i].displayName}: ${n}`))]
   const caches = results.map((x) => x.cache).filter((x) => x !== null)
   if (!target.patchDol) {
@@ -167,8 +170,9 @@ export function buildBatch(source: GameSource, chars: Batch, progress: Progress 
   }
   if (batch.some(mirrors)) r.dol = D.mirrorSkip(r.dol)
   if (batch.some(splitsCharge)) r.dol = D.chargeRate(r.dol)
-  if (batch.some(airThrows) || r.shields.length || batch.some(throwReturns) || batch.some(glides)) {
-    r.dol = D.moveHooks(r.dol, batch.filter(airThrows).map(airThrowCharacter), r.shields, batch.filter(throwReturns).map((c) => c.internalName), batch.some(glides))
+  const launched = [...r.shields, ...r.ricochets]
+  if (batch.some(airThrows) || launched.length || batch.some(throwReturns) || batch.some(glides)) {
+    r.dol = D.moveHooks(r.dol, batch.filter(airThrows).map(airThrowCharacter), launched, batch.filter(throwReturns).map((c) => c.internalName), batch.some(glides))
   }
   if (batch.some(throwsDamage)) r.dol = D.throwDamage(r.dol)
   if (batch.some(ownSounds)) r.dol = D.soundBanks(r.dol, batch.filter(ownSounds).map((c) => c.internalName))
@@ -217,7 +221,7 @@ function claims(c: Character): Set<string> {
 }
 
 // Whether the character gets its own tuning file, and so a line in Misc/nvblist.txt (Builder.tuning).
-const tuned = (c: Character) => gunOf(c) !== null || c.projectile.on || c.aura.mode === 'tint' || auraSet(c) !== 'base' || glintOf(c) !== null || Object.keys(tuningFields(c)).length > 0 || hasCutscenes(c.cutscenes) || Object.values(c.moveEffects).includes('theirs') || paintsReach(c)
+const tuned = (c: Character) => gunOf(c) !== null || c.projectile.on || c.aura.mode === 'tint' || auraSet(c) !== 'base' || glintOf(c) !== null || Object.keys(tuningFields(c)).length > 0 || hasCutscenes(c.cutscenes) || Object.values(c.moveEffects).includes('theirs') || paintsReach(c) || launchesBaton(c)
 
 const gameBundle = (source: GameSource, name: string) => ['ngm', 'tpl'].reduce((n, ext) => n + (source.index.byName.get(`bundles/${name}.${ext}`)?.size ?? 0), 0)
 const builtBundle = (adds: Map<string, Uint8Array>, name: string) => ['ngm', 'tpl'].reduce((n, ext) => n + (adds.get(`Bundles/${name}.${ext}`)?.length ?? 0), 0)

@@ -104,7 +104,7 @@ export function modelInfo(m: Model): ModelInfo {
   }
 }
 
-// The laser's, the gun's, the grenade's and the blood's effect bytes on this disc.
+// The laser's, the gun's, the grenade's, the blood's and the baton's effect bytes on this disc.
 const figures = new WeakMap<GameSource, budget.Figures>()
 export function effectFigures(src: GameSource): budget.Figures {
   let out = figures.get(src)
@@ -113,7 +113,7 @@ export function effectFigures(src: GameSource): budget.Figures {
       out = budget.figures(budget.measure(() => new effects.Effects(src.entry('Misc/game.nfx'))), imperfect.defaultLaser())
     } catch (e) {
       if (!(e instanceof LabError)) throw e
-      out = { laser: [0, 0], gun: [0, 0, 0], grenade: 0, blood: { one: 0, two: 0, hidden: 0, half: 0 } }
+      out = { laser: [0, 0], gun: [0, 0, 0], grenade: 0, blood: { one: 0, two: 0, hidden: 0, half: 0 }, baton: { plain: 0, one: 0, two: 0, hidden: 0 } }
     }
     figures.set(src, out)
   }
@@ -774,7 +774,7 @@ export class Service {
       const fx = Object.keys(c.moveReach).length ? new effects.Effects(src.entry('Misc/game.nfx')) : null
       try {
         const anims = animsOf(c, this.model, (d) => this.clipFile(d))
-        mf = moves.motionFiles(src, base, c.internalName, c.moves, c.baseMoves.throw_reach, {}, null, c.moveReach, fx, c.size, c.moveIdle, onBackPlan(c, center, grip), false, shooter, null, anims, noShots(c), null, airThrowPlan(c), grip, false, null, new Set(reworked), imperfect.givesShot(c))
+        mf = moves.motionFiles(src, base, c.internalName, c.moves, imperfect.ricochets(c) ? undefined : c.baseMoves.throw_reach, {}, null, c.moveReach, fx, c.size, c.moveIdle, onBackPlan(c, center, grip), false, shooter, null, anims, noShots(c), null, airThrowPlan(c), grip, false, null, new Set(reworked), imperfect.givesShot(c), null, null, imperfect.ricochets(c))
       } catch (e) {
         if (!(e instanceof LabError)) throw e
         return e.message

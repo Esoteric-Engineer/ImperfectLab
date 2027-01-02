@@ -40,7 +40,7 @@ describe.skipIf(!ISO)('build targets on the disc', () => {
     const fx = new Effects(stock(), JOINED)
     expect(fx.clone().rules).toBe(JOINED)
     expect(gun.tracer(fx, 'Synth').startsWith('synth_gn')).toBe(true)
-    expect(Object.values(shield.effects(fx, 'Synth')).every((n) => n.startsWith('synth_sh'))).toBe(true)
+    expect(Object.values(shield.effects(fx, 'Synth')).flat().every((n) => n!.startsWith('synth_sh'))).toBe(true)
     const gc = new Effects(stock())
     expect(gun.tracer(gc, 'Synth').startsWith('sygn')).toBe(true)
   })
